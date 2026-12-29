@@ -1,0 +1,55 @@
+{
+  "_note": "資料結構模板（所有數值均為示例佔位，請勿視為明道中學真實座標；待核實平面圖與空拍資料後填入正式 campus.json）",
+  "campus": {
+    "name": "私立明道高級中學",
+    "address": "414 臺中市烏日區中山路一段497號",
+    "coordinateSystem": "1 unit = 1 meter; +X east, -Z north, Y up",
+    "spawnPoint": { "x": 0, "y": 0, "z": 0, "facingDeg": 0 }
+  },
+  "buildings": [
+    {
+      "id": "example-building",
+      "name": "範例大樓（佔位）",
+      "zoneFolder": "refs/buildings/02-mingdao-building",
+      "verified": false,
+      "transform": {
+        "x": 0,
+        "z": -50,
+        "rotationDeg": 0,
+        "width": 40,
+        "depth": 18,
+        "height": 20
+      },
+      "floors": 5,
+      "appearance": {
+        "primaryColor": "#e5e1d8",
+        "accentColor": "#4a607a",
+        "facadeMaterial": "tile-and-glass",
+        "roofType": "flat-with-parapet",
+        "signageText": "範例大樓",
+        "notes": "待補充正立面、側立面與屋頂細節",
+        "referenceImages": []
+      },
+      "entrances": [
+        { "id": "example-building-main", "x": 0, "z": -41, "label": "正門" }
+      ],
+      "guide": {
+        "summary": "簡短介紹這棟樓的用途",
+        "floorDirectory": {
+          "1F": "範例：行政處室",
+          "2F": "範例：教學教室"
+        }
+      },
+      "waypoint": { "enabled": true, "label": "範例傳送錨點" }
+    }
+  ],
+  "navGraph": {
+    "nodes": [
+      { "id": "gate", "x": 0, "z": 0, "label": "校門出生點" },
+      { "id": "example-building-main", "x": 0, "z": -41, "label": "範例大樓正門" }
+    ],
+    "edges": [
+      { "from": "gate", "to": "example-building-main", "covered": false }
+    ]
+  }
+}
