@@ -11,15 +11,22 @@
 
 ## 2. 技術架構
 
-- **主平台**：Web 3D（建議 Vite + TypeScript + Three.js / React Three Fiber）。
+- **主平台**：Web 3D（Vite + TypeScript + Three.js / React Three Fiber）。
 - **重點地標模型**：可選擇以 Blender 或 AI 圖生 3D 工具輸出 `.glb` 放到 `assets/models/`。
 - **室內樓層策略**：避免將全校教室桌椅完整建進 3D 大世界；走到門口後切換樓層資訊卡 / 平面導覽。
 - **自動驗收支援**：預計暴露只讀除錯狀態（角色座標、朝向、目標建築、距離、卡住偵測）供 AI 遊玩驗證。
 
-## 3. MVP 第一批核心建築（待資料核實後鎖定）
+## 3. 已核實 12 棟主建築與建模優先順序
 
-- [ ] `01-main-gate`：校門與入口（出生點）
-- [ ] `02-mingdao-building`：明道樓
-- [ ] `03-hongdao-building`：弘道大樓
-- [ ] `04-classroom-buildings`：確認官方名稱後挑選 1～2 棟教學樓
-- [ ] `05-gym-and-field`：操場 / 明倫堂
+| 優先級 | 對象 | 資料夾 / 狀態 |
+| :---: | :--- | :--- |
+| 1 | 校園地形與基礎配置 | 以 `2025 校園導覽地圖 PDF` 與衛星圖為基準 |
+| 2 | 中山路正門、明道樓（含星象館） | `01-main-gate` (A)、`02-mingdao-building` (A) |
+| 3 | 弘道大樓、明遠樓（約 11F 地標） | `03-hongdao-building` (A)、`04-mingyuan-building` (A) |
+| 4 | Blue Run 藍色跑道、操場、球場 | `14-sports-and-blue-run` (B) |
+| 5 | 明謹樓、明誠樓 | `05-mingjin-building` (B)、`06-mingcheng-building` (B) |
+| 6 | 明仁樓、明智樓、輸智樓、蠡海樓、明教樓、明衡樓、明倫堂 | `07`–`13`（先做量體，補拍後細化） |
+| 7 | 青雲路、文學步道、人文步道、藍星棲地、馬上封侯、頂天立地、童軍團部 | `15-landscape-and-art` |
+
+> 完整調查資料與參考網址見 `refs/chatgpt_research.md`；結構化清冊見 `data/campus.buildings.json`。
+> 另注意：**Mingdao Verse** 校園元宇宙計畫可嘗試向校方詢問是否有可授權使用的測繪／空拍／參考素材。

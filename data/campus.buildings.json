@@ -1,0 +1,281 @@
+{
+  "_note": "依據 ChatGPT Pro 調查報告建立之 12 棟主建築與重要地標清冊。transform 座標與精確尺寸刻意設為 null，待 2025 校園導覽地圖 PDF 與空拍/衛星圖核對比例後再填入，避免編造假座標。",
+  "campus": {
+    "name": "臺中市私立明道高級中學",
+    "englishName": "Mingdao High School",
+    "address": "414 臺中市烏日區中山路一段497號",
+    "coordinateSystem": "1 unit = 1 meter; +X east, -Z north, Y up (origin TBD at main gate)",
+    "sources": {
+      "officialMap": "https://sites.google.com/ms.mingdao.edu.tw/life-at-mingdao/%E6%A0%A1%E5%9C%92%E5%9C%B0%E5%9C%96",
+      "guideMap2025Pdf": "https://www.mcvs.tp.edu.tw/static/webroot/G162882811768088/application/NN175517593621546.pdf#page=2",
+      "moeEnvReportPdf": "https://ws-proj.moe.edu.tw/001/Upload/568/relfile/13271/18657/b0658570-c4d1-47e8-bb62-230b568b75cb.pdf"
+    }
+  },
+  "landmarks": [
+    {
+      "id": "main-gate",
+      "name": "中山路正門",
+      "zoneFolder": "refs/buildings/01-main-gate",
+      "dataGrade": "A",
+      "transform": null,
+      "appearance": {
+        "summary": "白灰色大型門面、矩形開口、紅色校名招牌、橫向窗帶",
+        "primaryColor": "#e6e6e4",
+        "accentColor": "#b8322a",
+        "missingAngles": ["校內朝外", "左右側面", "近距離材質"]
+      },
+      "isSpawnPoint": true
+    },
+    {
+      "id": "blue-run",
+      "name": "Blue Run 藍色跑道與中央運動場",
+      "zoneFolder": "refs/buildings/14-sports-and-blue-run",
+      "dataGrade": "B",
+      "transform": null,
+      "appearance": {
+        "summary": "標準 400 公尺藍色跑道、中央運動場",
+        "primaryColor": "#2c6fb8",
+        "missingAngles": ["最新全場俯視", "跑道標線細部"]
+      }
+    }
+  ],
+  "buildings": [
+    {
+      "id": "mingdao-building",
+      "name": "明道樓",
+      "zoneFolder": "refs/buildings/02-mingdao-building",
+      "dataGrade": "A",
+      "floorsAbove": 5,
+      "floorsBelow": 0,
+      "rooftopFeature": "星象館",
+      "transform": null,
+      "appearance": {
+        "summary": "白色曲線陽台、深色大面積玻璃、開放式底層、曲線屋簷、圓柱、屋頂星象館",
+        "materials": ["45x95mm 馬賽克磁磚", "抿石子", "防水彈性塗料", "鋁格柵", "玻璃及不鏽鋼欄杆"],
+        "missingAngles": ["完整背面", "屋頂俯視與星象館外觀", "側翼細部"]
+      },
+      "guide": {
+        "summary": "行政中心、教室、講堂與屋頂星象館",
+        "floorDirectory": {
+          "1F": "教務處、教室、好客廳",
+          "2F": "學務及資訊相關空間",
+          "3F": "行政及生物科技教育",
+          "4F": "TED 講堂、行政空間",
+          "5F": "校務行政、校友會館",
+          "RF": "星象館"
+        }
+      },
+      "modelPriority": 2
+    },
+    {
+      "id": "hongdao-building",
+      "name": "弘道大樓",
+      "zoneFolder": "refs/buildings/03-hongdao-building",
+      "dataGrade": "A",
+      "floorsAbove": 5,
+      "floorsBelow": 1,
+      "transform": null,
+      "appearance": {
+        "summary": "淺灰白立面、規律柱列與橫向窗帶、紅色樓名",
+        "missingAngles": ["背面", "兩側窗戶", "屋頂"]
+      },
+      "guide": {
+        "summary": "圖書館、明道藝廊、現代文學館與文化教育空間",
+        "floorDirectory": {
+          "B1": "明道藝廊、閱覽空間",
+          "1F": "文化創意相關空間",
+          "2F": "圖書館",
+          "3F": "現代文學館",
+          "4F": "明志廳",
+          "5F": "國學及文化教育空間"
+        }
+      },
+      "modelPriority": 3
+    },
+    {
+      "id": "mingyuan-building",
+      "name": "明遠樓",
+      "zoneFolder": "refs/buildings/04-mingyuan-building",
+      "dataGrade": "A",
+      "floorsAbove": 11,
+      "floorsBelow": 1,
+      "transform": null,
+      "appearance": {
+        "summary": "校園高度地標，淺灰白方格立面、藍色玻璃窗、低樓層玻璃入口、平頂外觀",
+        "missingAngles": ["完整背面", "屋頂設備", "兩側立面"]
+      },
+      "guide": {
+        "summary": "國際部、實驗室、圖書館、游泳池",
+        "floorDirectory": {}
+      },
+      "modelPriority": 3
+    },
+    {
+      "id": "mingjin-building",
+      "name": "明謹樓",
+      "zoneFolder": "refs/buildings/05-mingjin-building",
+      "dataGrade": "B",
+      "floorsAbove": 6,
+      "floorsAboveNote": "資料標記約 6 至 7 層，待現場/最新照片確認",
+      "floorsBelow": 1,
+      "transform": null,
+      "appearance": {
+        "summary": "長條水平窗帶、開放式走廊、欄杆、局部大型玻璃與彩色玻璃裝飾",
+        "missingAngles": ["日間正面", "外牆實際顏色", "背面", "現行樓層數"]
+      },
+      "guide": {
+        "summary": "教學、學生餐廳、ESL 中心",
+        "floorDirectory": {}
+      },
+      "modelPriority": 5
+    },
+    {
+      "id": "mingcheng-building",
+      "name": "明誠樓",
+      "zoneFolder": "refs/buildings/06-mingcheng-building",
+      "dataGrade": "B",
+      "floorsAbove": 5,
+      "floorsBelow": 0,
+      "transform": null,
+      "appearance": {
+        "summary": "5 層教學建築（已有樓層平面圖，外觀待補圖）",
+        "missingAngles": ["全部外牆", "窗戶形式", "屋頂"]
+      },
+      "guide": {
+        "summary": "教學教室",
+        "floorDirectory": {}
+      },
+      "modelPriority": 5
+    },
+    {
+      "id": "mingren-building",
+      "name": "明仁樓",
+      "zoneFolder": "refs/buildings/07-mingren-building",
+      "dataGrade": "C",
+      "floorsAbove": 5,
+      "floorsBelow": 0,
+      "transform": null,
+      "appearance": {
+        "summary": "外觀尚未核實（待補拍或空拍截取）",
+        "missingAngles": ["正面", "側面", "背面", "材質", "屋頂"]
+      },
+      "guide": {
+        "summary": "教學、聯合服務中心、健康中心、學部行政",
+        "floorDirectory": {}
+      },
+      "modelPriority": 6
+    },
+    {
+      "id": "mingzhi-building",
+      "name": "明智樓",
+      "zoneFolder": "refs/buildings/08-mingzhi-building",
+      "dataGrade": "C",
+      "floorsAbove": 5,
+      "floorsBelow": 0,
+      "transform": null,
+      "appearance": {
+        "summary": "外觀尚未核實（待補拍或空拍截取）",
+        "missingAngles": ["全部立面", "屋頂"]
+      },
+      "guide": {
+        "summary": "教學、書庫、器材庫",
+        "floorDirectory": {}
+      },
+      "modelPriority": 6
+    },
+    {
+      "id": "shuzhi-building",
+      "name": "輸智樓",
+      "zoneFolder": "refs/buildings/09-shuzhi-building",
+      "dataGrade": "C",
+      "floorsAbove": 5,
+      "floorsBelow": 1,
+      "transform": null,
+      "appearance": {
+        "summary": "外觀尚未核實（待補拍或空拍截取）",
+        "missingAngles": ["全部立面", "屋頂"]
+      },
+      "guide": {
+        "summary": "技職教育、Fab Lab、便利商店",
+        "floorDirectory": {}
+      },
+      "modelPriority": 6
+    },
+    {
+      "id": "lihai-building",
+      "name": "蠡海樓",
+      "zoneFolder": "refs/buildings/10-lihai-building",
+      "dataGrade": "B",
+      "floorsAbove": 5,
+      "floorsBelow": 1,
+      "transform": null,
+      "appearance": {
+        "summary": "餐飲教學、商店街與露天休憩空間（完整立面未確認）",
+        "missingAngles": ["日間各立面", "商店街現況", "屋頂"]
+      },
+      "guide": {
+        "summary": "商店街、餐飲教學、Future Lab",
+        "floorDirectory": {}
+      },
+      "modelPriority": 6
+    },
+    {
+      "id": "mingjiao-building",
+      "name": "明教樓",
+      "zoneFolder": "refs/buildings/11-mingjiao-building",
+      "dataGrade": "C",
+      "floorsAbove": 4,
+      "floorsBelow": 0,
+      "transform": null,
+      "appearance": {
+        "summary": "外觀尚未核實（待補拍或空拍截取）",
+        "missingAngles": ["全部立面", "屋頂"]
+      },
+      "guide": {
+        "summary": "校園教學及活動空間",
+        "floorDirectory": {}
+      },
+      "modelPriority": 6
+    },
+    {
+      "id": "mingheng-building",
+      "name": "明衡樓",
+      "zoneFolder": "refs/buildings/12-mingheng-building",
+      "dataGrade": "C",
+      "floorsAbove": 5,
+      "floorsBelow": 0,
+      "transform": null,
+      "appearance": {
+        "summary": "外觀尚未核實（待補拍或空拍截取）",
+        "missingAngles": ["全部立面", "屋頂"]
+      },
+      "guide": {
+        "summary": "理化實驗室、學生住宿",
+        "floorDirectory": {}
+      },
+      "modelPriority": 6
+    },
+    {
+      "id": "minglun-hall",
+      "name": "明倫堂",
+      "zoneFolder": "refs/buildings/13-minglun-hall",
+      "dataGrade": "B",
+      "floorsAbove": 3,
+      "floorsBelow": 1,
+      "transform": null,
+      "appearance": {
+        "summary": "大型集會與表演建築（目前找到照片以室內為主）",
+        "missingAngles": ["正門", "外牆", "屋頂形狀"]
+      },
+      "guide": {
+        "summary": "大禮堂、集會、表演活動",
+        "floorDirectory": {}
+      },
+      "modelPriority": 6
+    }
+  ],
+  "navGraph": {
+    "nodes": [],
+    "edges": []
+  }
+}
