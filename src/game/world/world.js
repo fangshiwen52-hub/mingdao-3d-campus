@@ -455,7 +455,9 @@ export function buildWorld(D, scene) {
     for (const b of near) solid(rect(b[0], b[1], b[2], b[3], Math.cos(b[5]), -Math.sin(b[5])), 0, b[4]); }
 
   // ---------- 碰撞查詢 ----------
-  const CELL = 8, hash = new Map(), key = (i, j) => i * 10007 + j; for (const [list, tag] of [[colliders, 0], [walk, 1], [slabs, 2]]) for (const c of list) for (let i = Math.floor((c.x0 - .6) / CELL); i <= Math.floor((c.x1 + .6) / CELL); i++) for (let j = Math.floor((c.z0 - .6) / CELL); j <= Math.floor((c.z1 + .6) / CELL); j++) { const k = key(i, j); let h = hash.get(k); if (!h) hash.set(k, h = [[], [], []]); h[tag].push(c); }
+  const CELL = 8, hash = new Map(), key = (i, j) => i * 10007 + j, addHash = (c, tag) => { for (let i = Math.floor((c.x0 - .6) / CELL); i <= Math.floor((c.x1 + .6) / CELL); i++) for (let j = Math.floor((c.z0 - .6) / CELL); j <= Math.floor((c.z1 + .6) / CELL); j++) { const k = key(i, j); let h = hash.get(k); if (!h) hash.set(k, h = [[], [], []]); h[tag].push(c); } };
+  for (const [list, tag] of [[colliders, 0], [walk, 1], [slabs, 2]]) for (const c of list) addHash(c, tag);
+  const addCollider = c => { colliders.push(c); addHash(c, 0); };
   const at = (x, z, t) => hash.get(key(Math.floor(x / CELL), Math.floor(z / CELL)))?.[t] ?? [], STEP = .55, RAD = .38, HEAD = 1.7;
   const ground = (x, z, feet) => { let y = 0; for (const b of basements) if (x >= b.x0 && x <= b.x1 && z >= b.z0 && z <= b.z1 && (feet < -STEP ? inside(x, z, b.poly) : inside(x, z, b.hole))) y = b.floor; for (const w of at(x, z, 1)) if (x >= w.x0 && x <= w.x1 && z >= w.z0 && z <= w.z1) { const h = w.y(x, z); if (h > y && h <= feet + STEP && inside(x, z, w.poly)) y = h; } return y; };
   const active = (c, feet) => c.y0 < feet + HEAD && c.y1 > feet + STEP;
@@ -463,5 +465,5 @@ export function buildWorld(D, scene) {
   const blocked = (x, z, feet) => { const p = { x, z }; collide(p, feet); return Math.hypot(p.x - x, p.z - z) > .02; };
   // 鏡頭用：從高度 y0 移到 y1 途中有沒有穿過樓板（樓板厚約 0.3 m）
   const crossesFloor = (x, z, y0, y1) => { const lo = Math.min(y0, y1) - .1, hi = Math.max(y0, y1) + .45; for (const t of [1, 2]) for (const w of at(x, z, t)) if (x >= w.x0 && x <= w.x1 && z >= w.z0 && z <= w.z1) { const h = w.y(x, z); if ((h > .6 || lo < -.3) && h > lo && h < hi && (y1 > y0 ? h > y0 : h < y0 - .5) && inside(x, z, w.poly)) return true; } return false; };
-  return { crossesFloor, basements, M, night, colliders, walk, ground, collide, blocked, lamps, signMeshes };
+  return { addCollider, crossesFloor, basements, M, night, colliders, walk, ground, collide, blocked, lamps, signMeshes };
 }
