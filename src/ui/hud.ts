@@ -9,6 +9,7 @@ import {
 } from '../data/campus';
 import layout from '../data/mingdao-campus.json';
 import { FLOOR_CHOICES } from '../data/missions';
+import { WEATHER_LABEL, type Weather } from '../game/environment';
 import type { CampusEngine, EngineSnapshot, PlaytestState } from '../game/engine';
 
 const MINIMAP_COLORS: Record<string, string> = {
@@ -25,6 +26,16 @@ const MINIMAP_COLORS: Record<string, string> = {
   courtgray: '#a9b8c6',
   water: '#4ea8d4',
 };
+
+/** 歡迎畫面的常用地點 */
+const QUICK_PLACES: Array<[string, string]> = [
+  ['place-02', '教務處'],
+  ['place-04', '學務處'],
+  ['place-26', '輔導處'],
+  ['place-24', '健康中心'],
+  ['place-35', '圖書館'],
+  ['place-46', '學生餐廳'],
+];
 
 export class CampusHUD {
   private root: HTMLElement;
@@ -54,6 +65,43 @@ export class CampusHUD {
     this.destinations = engine.getDestinations();
     this.buildDOM();
     this.renderDestList('');
+    if (!new URLSearchParams(window.location.search).has('test')) this.showWelcome();
+  }
+
+  /** 第一次打開的畫面：先問要找哪裡，一鍵開始帶路 */
+  private showWelcome() {
+    const quick = QUICK_PLACES.map(([id, label]) => ({ id, label, dest: this.destinations.find((d) => d.id === id) })).filter((q) => q.dest);
+    const touch = window.matchMedia('(pointer: coarse)').matches;
+    const el = document.createElement('div');
+    el.className = 'welcome';
+    el.innerHTML = `
+      <div class="welcome-card" role="dialog" aria-labelledby="welcome-title">
+        <h1 id="welcome-title">你要找明道中學的哪裡？</h1>
+        <p>選一個地方，跟著黃色光點走，就會帶你到那一棟、那一層樓。</p>
+        <button class="welcome-search" id="welcome-search">輸入班級、教室或處室，例如 國三8</button>
+        <div class="welcome-quick">
+          ${quick.map((q) => `<button data-id="${q.id}"><strong>${q.label}</strong><span>${q.dest!.floorsLabel ?? ''}</span></button>`).join('')}
+        </div>
+        <button class="welcome-free" id="welcome-free">先自己逛逛</button>
+        <p class="welcome-help">${
+          touch ? '左下圓盤移動，在畫面上滑動可以轉頭。' : 'W A S D 或方向鍵移動，按住 Shift 跑步，拖曳滑鼠轉頭。'
+        }<br />位置依學校 2026 年 10 月地圖與 115 學年度教室圖推估，不是實測。</p>
+      </div>`;
+    this.root.appendChild(el);
+    const close = () => el.remove();
+    el.querySelector('#welcome-free')!.addEventListener('click', close);
+    el.querySelector('#welcome-search')!.addEventListener('click', () => {
+      close();
+      this.drawerEl.classList.remove('hidden');
+      this.searchInput.focus();
+    });
+    el.querySelectorAll<HTMLElement>('.welcome-quick button').forEach((b) =>
+      b.addEventListener('click', () => {
+        close();
+        this.engine.setTarget(b.dataset.id!);
+        this.showToast(`跟著黃色光點走，就會到${b.querySelector('strong')!.textContent}`);
+      }),
+    );
   }
 
   private buildDOM() {
@@ -76,6 +124,7 @@ export class CampusHUD {
           <button class="hud-btn primary" id="btn-search">🔍 找處室 / 建築</button>
           <button class="hud-btn" id="btn-playtest">🧪 試玩驗收</button>
           <button class="hud-btn" id="btn-hints">🙈 關閉提示</button>
+          <button class="hud-btn" id="btn-weather" title="切換晴天、陰天、下雨">☀️ 晴天</button>
           <button class="hud-btn" id="btn-gate" title="回到 ${spawnLabel}">⟲ 回校門</button>
         </div>
         <div class="status-badge" title="${CAMPUS_META.layoutNote}">⚠ 位置依官方地圖推估，非實測</div>
@@ -125,6 +174,12 @@ export class CampusHUD {
       }
       this.drawerEl.classList.toggle('hidden');
       if (!this.drawerEl.classList.contains('hidden')) this.searchInput.focus();
+    });
+    this.root.querySelector('#btn-weather')!.addEventListener('click', (e) => {
+      const all = Object.keys(WEATHER_LABEL) as Weather[];
+      const next = all[(all.indexOf(this.engine.getWeather()) + 1) % all.length];
+      this.engine.setWeather(next);
+      (e.currentTarget as HTMLElement).textContent = WEATHER_LABEL[next];
     });
     this.root.querySelector('#btn-playtest')!.addEventListener('click', () => {
       if (this.latestPlaytest?.active) {

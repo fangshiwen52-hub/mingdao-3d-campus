@@ -15,7 +15,8 @@ import {
   isMissionCorrect,
   type MissionDef,
 } from '../data/missions';
-import { buildCampus, buildEnvironment, type WaypointVisual } from './campusBuilder';
+import { buildCampus, type WaypointVisual } from './campusBuilder';
+import { buildEnvironment, type CampusEnvironment, type Weather } from './environment';
 import { createPlayerRig } from './character';
 import { ROOMS, getRoomSpot } from '../data/rooms';
 import { EMPTY_ROUTE, describeFloors, type CampusNav, type RouteResult } from './pathfinding';
@@ -124,7 +125,7 @@ export class CampusEngine {
   private world!: CampusWorld;
   private nav!: CampusNav;
   private goals = new Map<string, { x: number; y: number; z: number }>();
-  private updateEnvironment!: (x: number, z: number, camera: THREE.Camera) => void;
+  private environment!: CampusEnvironment;
   private waypoints: WaypointVisual[] = [];
   private updateWaypoints!: (elapsed: number, unlocked: Set<string>) => void;
   private playerRig = createPlayerRig();
@@ -245,8 +246,6 @@ export class CampusEngine {
     this.renderer.toneMappingExposure = 0.9;
     container.appendChild(this.renderer.domElement);
 
-    this.updateEnvironment = buildEnvironment(this.scene, this.renderer);
-
     if (this.spawnId) {
       this.visitedIds.add(this.spawnId);
       this.unlockedWaypointIds.add(this.spawnId);
@@ -257,6 +256,7 @@ export class CampusEngine {
 
     const campus = buildCampus(this.scene);
     this.world = campus.world;
+    this.environment = buildEnvironment(this.scene, this.renderer, this.world);
     this.nav = campus.nav;
     for (const d of this.destinations) {
       const p = this.nav.goalPoint(d.targetNodeId);
@@ -763,6 +763,14 @@ export class CampusEngine {
     return this.getSnapshot();
   }
 
+  public setWeather(w: Weather) {
+    this.environment.setWeather(w);
+  }
+
+  public getWeather(): Weather {
+    return this.environment.getWeather();
+  }
+
   public getDestinations(): DestinationItem[] {
     return this.destinations;
   }
@@ -994,7 +1002,7 @@ export class CampusEngine {
     else this.camera.position.lerp(safeCam, camLerp);
     this.camera.lookAt(this.playerPos.x, this.smoothCamY + 1.8, this.playerPos.z);
 
-    this.updateEnvironment(this.playerPos.x, this.playerPos.z, this.camera);
+    this.environment.update(this.playerPos.x, this.playerPos.z, this.camera, dt);
 
     // Animate waypoints & beacon (fade beam when camera is close so it never splits the screen)
     this.updateWaypoints(elapsed, this.unlockedWaypointIds);

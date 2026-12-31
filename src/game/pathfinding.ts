@@ -275,7 +275,7 @@ export function describeFloors(points: RoutePoint[]): string {
     if (Math.abs(b.y - y0) > 0.9) break;
     d += Math.hypot(b.x - a.x, b.z - a.z);
   }
-  const way = `走樓梯${goal > floorOf(y0) ? '上' : '下'}到 ${floorName(goal)}`;
+  const way = `走樓梯${goal > floorOf(y0) ? '上' : '下'}到${goal < 1 ? '' : ' '}${floorName(goal)}`;
   return d > 3 ? `先走 ${Math.round(d)} m，再${way}` : way;
 }
 
