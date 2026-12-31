@@ -9,6 +9,7 @@ import {
 } from '../data/campus';
 import layout from '../data/mingdao-campus.json';
 import { FLOOR_CHOICES } from '../data/missions';
+import { WEATHER_LABEL, type Weather } from '../game/environment';
 import type { CampusEngine, EngineSnapshot, PlaytestState } from '../game/engine';
 
 const MINIMAP_COLORS: Record<string, string> = {
@@ -25,6 +26,16 @@ const MINIMAP_COLORS: Record<string, string> = {
   courtgray: '#a9b8c6',
   water: '#4ea8d4',
 };
+
+/** 歡迎畫面的常用地點 */
+const QUICK_PLACES: Array<[string, string]> = [
+  ['place-02', '教務處'],
+  ['place-04', '學務處'],
+  ['place-26', '輔導處'],
+  ['place-24', '健康中心'],
+  ['place-35', '圖書館'],
+  ['place-46', '學生餐廳'],
+];
 
 export class CampusHUD {
   private root: HTMLElement;
@@ -54,6 +65,43 @@ export class CampusHUD {
     this.destinations = engine.getDestinations();
     this.buildDOM();
     this.renderDestList('');
+    if (!new URLSearchParams(window.location.search).has('test')) this.showWelcome();
+  }
+
+  /** 第一次打開的畫面：先問要找哪裡，一鍵開始帶路 */
+  private showWelcome() {
+    const quick = QUICK_PLACES.map(([id, label]) => ({ id, label, dest: this.destinations.find((d) => d.id === id) })).filter((q) => q.dest);
+    const touch = window.matchMedia('(pointer: coarse)').matches;
+    const el = document.createElement('div');
+    el.className = 'welcome';
+    el.innerHTML = `
+      <div class="welcome-card" role="dialog" aria-labelledby="welcome-title">
+        <h1 id="welcome-title">你要找明道中學的哪裡？</h1>
+        <p>選一個地方，跟著黃色光點走，就會帶你到那一棟、那一層樓。</p>
+        <button class="welcome-search" id="welcome-search">輸入班級、教室或處室，例如 國三8</button>
+        <div class="welcome-quick">
+          ${quick.map((q) => `<button data-id="${q.id}"><strong>${q.label}</strong><span>${q.dest!.floorsLabel ?? ''}</span></button>`).join('')}
+        </div>
+        <button class="welcome-free" id="welcome-free">先自己逛逛</button>
+        <p class="welcome-help">${
+          touch ? '左下圓盤移動，在畫面上滑動可以轉頭。' : 'W A S D 或方向鍵移動，按住 Shift 跑步，拖曳滑鼠轉頭。'
+        }<br />位置依學校 2026 年 10 月地圖與 115 學年度教室圖推估，不是實測。</p>
+      </div>`;
+    this.root.appendChild(el);
+    const close = () => el.remove();
+    el.querySelector('#welcome-free')!.addEventListener('click', close);
+    el.querySelector('#welcome-search')!.addEventListener('click', () => {
+      close();
+      this.drawerEl.classList.remove('hidden');
+      this.searchInput.focus();
+    });
+    el.querySelectorAll<HTMLElement>('.welcome-quick button').forEach((b) =>
+      b.addEventListener('click', () => {
+        close();
+        this.engine.setTarget(b.dataset.id!);
+        this.showToast(`跟著黃色光點走，就會到${b.querySelector('strong')!.textContent}`);
+      }),
+    );
   }
 
   private buildDOM() {
@@ -76,6 +124,7 @@ export class CampusHUD {
           <button class="hud-btn primary" id="btn-search">🔍 找處室 / 建築</button>
           <button class="hud-btn" id="btn-playtest">🧪 試玩驗收</button>
           <button class="hud-btn" id="btn-hints">🙈 關閉提示</button>
+          <button class="hud-btn" id="btn-weather" title="切換晴天、陰天、下雨">☀️ 晴天</button>
           <button class="hud-btn" id="btn-gate" title="回到 ${spawnLabel}">⟲ 回校門</button>
         </div>
         <div class="status-badge" title="${CAMPUS_META.layoutNote}">⚠ 位置依官方地圖推估，非實測</div>
@@ -90,8 +139,9 @@ export class CampusHUD {
 
       <div class="hud-card nav-banner" id="nav-banner">
         <span class="dot" id="nav-dot"></span>
-        <span>導航中：<strong>--</strong></span>
+        <span class="nav-name"><span class="nav-label">導航中：</span><strong>--</strong></span>
         <span id="nav-dist">-- m</span>
+        <button id="btn-steps">怎麼走</button>
         <button id="btn-clear-nav">取消</button>
       </div>
 
@@ -126,6 +176,12 @@ export class CampusHUD {
       this.drawerEl.classList.toggle('hidden');
       if (!this.drawerEl.classList.contains('hidden')) this.searchInput.focus();
     });
+    this.root.querySelector('#btn-weather')!.addEventListener('click', (e) => {
+      const all = Object.keys(WEATHER_LABEL) as Weather[];
+      const next = all[(all.indexOf(this.engine.getWeather()) + 1) % all.length];
+      this.engine.setWeather(next);
+      (e.currentTarget as HTMLElement).textContent = WEATHER_LABEL[next];
+    });
     this.root.querySelector('#btn-playtest')!.addEventListener('click', () => {
       if (this.latestPlaytest?.active) {
         this.engine.finishPlaytestEarly();
@@ -157,6 +213,11 @@ export class CampusHUD {
       const next = !this.engine.isHintsEnabled();
       this.engine.setHintsEnabled(next);
       this.showToast(next ? '👁 已開啟導航提示' : '🙈 已關閉導航提示（記憶找路模式）');
+    });
+    this.root.querySelector('#btn-steps')!.addEventListener('click', () => {
+      const showing = !this.infoCardEl.classList.contains('hidden') && this.infoCardEl.querySelector('.route-steps');
+      if (showing) this.infoCardEl.classList.add('hidden');
+      else this.showSteps();
     });
     this.root.querySelector('#btn-clear-nav')!.addEventListener('click', () => {
       this.engine.setTarget(null);
@@ -318,6 +379,19 @@ export class CampusHUD {
       }
       this.showToast(`已傳送至 ${dest.name}`);
     });
+  }
+
+  /** 從目前位置到目的地的文字步驟，方便先記路線或念給別人聽 */
+  private showSteps() {
+    const steps = this.engine.getRouteSteps();
+    if (!steps.length) return;
+    this.infoCardEl.innerHTML = `
+      <div class="info-header"><h3>從這裡怎麼走</h3></div>
+      <ol class="route-steps">${steps.map((s) => `<li>${s}</li>`).join('')}</ol>
+      <div class="info-meta">距離與走廊位置是依學校地圖推估。</div>
+      <div class="info-actions"><button class="hud-btn" id="info-close">關閉</button></div>`;
+    this.infoCardEl.classList.remove('hidden');
+    this.infoCardEl.querySelector('#info-close')!.addEventListener('click', () => this.infoCardEl.classList.add('hidden'));
   }
 
   private formatTimer(sec: number): string {
@@ -618,6 +692,7 @@ export class CampusHUD {
     hintsBtn.textContent = snap.hintsEnabled ? '🙈 關閉提示' : '👁 開啟提示';
     hintsBtn.classList.toggle('muted', !snap.hintsEnabled);
 
+    (this.root.querySelector('#btn-steps') as HTMLElement).style.display = this.latestPlaytest?.active || !snap.hintsEnabled ? 'none' : '';
     if (this.latestPlaytest?.active) {
       const cur = this.latestPlaytest.stops[this.latestPlaytest.currentIndex];
       this.navBannerEl.style.display = 'flex';
