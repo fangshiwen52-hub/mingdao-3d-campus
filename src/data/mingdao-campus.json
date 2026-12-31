@@ -106,7 +106,7 @@
       "voidLevels": 0,
       "roof": "canopy",
       "floorHeightM": 3.9,
-      "palette": "white",
+      "palette": "aged",
       "label": "西翼與北翼",
       "walk": true
      },
@@ -118,7 +118,7 @@
       "voidLevels": 2,
       "roof": "canopy",
       "floorHeightM": 3.9,
-      "palette": "white",
+      "palette": "aged",
       "label": "第一校門門廳",
       "gate": true,
       "walk": true
@@ -131,7 +131,7 @@
       "voidLevels": 0,
       "roof": "canopy",
       "floorHeightM": 3.9,
-      "palette": "white",
+      "palette": "aged",
       "label": "校門東側",
       "walk": true,
       "gaps": [[16.37,9.12,1.25,[2,3,4]]]
@@ -185,7 +185,7 @@
       "voidLevels": 0,
       "roof": "canopy",
       "floorHeightM": 3.6,
-      "palette": "white"
+      "palette": "aged"
      },
      {
       "footprint": [[-48.56,49.99],[-44.83,49.99],[-44.83,53.95],[-48.56,53.95]],
@@ -247,7 +247,7 @@
       "voidLevels": 0,
       "roof": "canopy",
       "floorHeightM": 3.6,
-      "palette": "white",
+      "palette": "aged",
       "label": "二樓以上（西段）",
       "walk": true
      },
@@ -259,7 +259,7 @@
       "voidLevels": 0,
       "roof": "canopy",
       "floorHeightM": 3.6,
-      "palette": "white",
+      "palette": "aged",
       "label": "二樓以上（東段）",
       "walk": true,
       "gaps": [[62.41,86.47,1.6,[9]]],
@@ -284,7 +284,7 @@
       "voidLevels": 0,
       "roof": "canopy",
       "floorHeightM": 3.6,
-      "palette": "white",
+      "palette": "aged",
       "label": "三至五樓穿堂",
       "deck": true,
       "walk": true
@@ -400,7 +400,7 @@
       "voidLevels": 0,
       "roof": "canopy",
       "floorHeightM": 3.6,
-      "palette": "white",
+      "palette": "aged",
       "walk": true,
       "gaps": [[62.41,86.47,1.6,[9]]]
      },
