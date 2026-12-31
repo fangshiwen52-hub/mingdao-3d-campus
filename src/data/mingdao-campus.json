@@ -460,7 +460,12 @@
     "footprint": [[36.37,62.96],[36.92,49.66],[42.19,49.88],[42.41,43.84],[133.05,49.0],[133.38,41.97],[157.77,42.96],[155.91,68.67]]
    },
    "floors": {"aboveGround":5,"basement":1,"floorHeightM":3.6},
-   "appearance": {"confidence":"partial","confidenceLabel":"僅部分立面有照片","note":"南側水平帶狀走廊與白色屋頂依空拍遠景；一樓商店街依總務處「美食街特色」頁照片；其餘立面為中性示意。","photoIds":["p32"]},
+   "appearance": {
+    "confidence": "partial",
+    "confidenceLabel": "僅部分立面有照片",
+    "note": "南側水平帶狀走廊與白色屋頂依空拍遠景；一樓商店街依總務處「美食街特色」頁照片；紅字棟名與紫紅色波浪雨棚依 Gemini 對 2020 年影片的描述，未核實，棟名位置為推估；其餘立面為中性示意。",
+    "photoIds": ["p32"]
+   },
    "model": {
     "parts": [
      {
@@ -485,7 +490,7 @@
       "label": "東端連接明誠大樓"
      }
     ],
-    "signs": []
+    "signs": [{"text":"樓大海蠡","edgeFrom":[155.91,68.67],"edgeTo":[36.37,62.96],"t":0.5,"y":7.5,"charM":0.9,"color":"#b3201f","out":0.25,"vertical":false}]
    },
    "approach": {"position":[94.93,69.31],"status":"estimated","note":"主立面中點外側，實際出入口待現場確認"},
    "viewpoint": {"position":[88.77,74.16],"lookAt":[109.65,65.59]},
@@ -500,7 +505,7 @@
     "geometry.depthM": {"status":"estimated","sourceIds":["map-2026"],"note":"由官方地圖向量圖換算"},
     "geometry.headingDeg": {"status":"estimated","sourceIds":["map-2026"],"note":"由官方地圖向量圖換算"},
     "geometry.heightM": {"status":"estimated","sourceIds":["rooms-115"],"note":"樓層數乘以假設層高，未實測"},
-    "appearance.confidence": {"status":"estimated","sourceIds":["photos-ref"],"note":"南側水平帶狀走廊與白色屋頂依空拍遠景；一樓商店街依總務處「美食街特色」頁照片；其餘立面為中性示意。"}
+    "appearance.confidence": {"status":"estimated","sourceIds":["photos-ref"],"note":"南側水平帶狀走廊與白色屋頂依空拍遠景；一樓商店街依總務處「美食街特色」頁照片；紅字棟名與紫紅色波浪雨棚依 Gemini 對 2020 年影片的描述，未核實，棟名位置為推估；其餘立面為中性示意。"}
    }
   },
   {

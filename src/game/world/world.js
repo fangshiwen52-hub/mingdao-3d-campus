@@ -238,7 +238,7 @@ export function buildWorld(D, scene) {
       panel(s, W + .16, Math.min(w, 4), 2.72, 3.25, g => { const X = g.canvas.width, Y = g.canvas.height; g.fillStyle = q.id === 'chubby' ? '#f0dc12' : q.id === 'fukui' ? '#ecd9a6' : q.id === 'fingas' ? '#3c6b5e' : '#1f1a17'; g.fillRect(0, 0, X, Y); fit(g, q.name, X / 2, Y * .54, X * .9, Y * .8, ink); });
     }
     // 半透明採光雨庇：照片中 7-ELEVEN 前方有鋼架與波浪板
-    const s0 = l.shops[0].fromM, s1 = l.shops.at(-1).toM, c = at((s0 + s1) / 2, 1.9); S.box('glassrail', c[0], c[1], s1 - s0, 3.4, 4.02, 4.08, ...u); for (let s = s0; s <= s1; s += 4) { const p = at(s, 1.9); S.box('metal', p[0], p[1], .08, 3.5, 3.9, 4, ...u); } for (const o of [.3, 3.5]) { const p = at((s0 + s1) / 2, o); S.box('metal', p[0], p[1], s1 - s0, .1, 3.86, 4, ...u); }
+    const s0 = l.shops[0].fromM, s1 = l.shops.at(-1).toM, c = at((s0 + s1) / 2, 1.9); for (let q = s0; q < s1; q += .3) { const y = o => 4.22 - o * .07, h = k => .045 * Math.sin(k * 7), A = at(q, .2), B = at(Math.min(s1, q + .3), .2), C = at(Math.min(s1, q + .3), 3.6), E = at(q, 3.6); S.quad('awning', [A[0], y(.2) + h(q), A[1]], [B[0], y(.2) + h(q + .3), B[1]], [C[0], y(3.6) + h(q + .3), C[1]], [E[0], y(3.6) + h(q), E[1]]); } for (let s = s0; s <= s1; s += 4) { const p = at(s, 1.9); S.box('metal', p[0], p[1], .08, 3.5, 3.9, 4, ...u); } for (const o of [.3, 3.5]) { const p = at((s0 + s1) / 2, o); S.box('metal', p[0], p[1], s1 - s0, .1, 3.86, 4, ...u); }
   }
   // ---------- 第一校門柵門（開啟）與警衛亭 ----------
   for (const [x, w] of [[-7.4, 2.2], [7.6, 2.2]]) { S.box('white', x, -7.2, w, .1, .3, 1.3); for (let k = -1; k <= 1; k += .25) S.box('red', x + k * w / 2, -7.2, .06, .06, 0, 1.7); solid(rect(x, -7.2, w, .3), 0, 1.7); }
