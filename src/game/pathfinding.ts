@@ -1,6 +1,6 @@
 import { CAMPUS_META, NAV_NODES, type NavNode } from '../data/campus';
 import { inside, nearest } from './world/kit.js';
-import type { WorldCollider } from './world/world.js';
+import type { CampusWorld } from './world/world.js';
 
 const nodeMap = new Map<string, NavNode>(NAV_NODES.map((n) => [n.id, n]));
 
@@ -30,8 +30,13 @@ export class CampusNav {
   private blocked = new Uint8Array(NX * NZ);
   private fields = new Map<string, { next: Int32Array; goal: number }>();
 
-  constructor(colliders: WorldCollider[]) {
-    for (const c of colliders) {
+  constructor(world: CampusWorld) {
+    // 樓梯與看台的踏面不屬於地面層，路線要繞開，否則會走上二樓平台
+    for (let u = 0; u < NX * NZ; u++) {
+      const [x, z] = this.centre(u);
+      if (world.ground(x, z, 1) > 0.6) this.blocked[u] = 1;
+    }
+    for (const c of world.colliders) {
       if (c.y0 >= 1.7 || c.y1 <= 0.55) continue;
       const [i0, j0] = this.cell(c.x0 - CLEARANCE, c.z0 - CLEARANCE);
       const [i1, j1] = this.cell(c.x1 + CLEARANCE, c.z1 + CLEARANCE);
