@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import {
   CAMPUS_META,
+  LANDMARKS,
   QUEST_ORDER,
   getAllDestinations,
   type DestinationItem,
@@ -13,6 +14,7 @@ export interface EngineSnapshot {
   player: { x: number; y: number; z: number; yawDeg: number; speed: number };
   target: { id: string; name: string; distance: number; routeDistance: number } | null;
   route: Array<{ x: number; z: number }>;
+  hintsEnabled: boolean;
   visitedIds: string[];
   unlockedWaypointIds: string[];
   questCompletedIds: string[];
@@ -62,7 +64,7 @@ export class CampusEngine {
   private lastSpeed = 0;
 
   // Camera orbit state
-  private camYaw = 0; // behind player looking -Z
+  private camYaw = CAMPUS_META.spawn.facingRad;
   private camPitch = 0.34;
   private camDist = 15.5;
   private dragPointerId: number | null = null;
@@ -78,15 +80,17 @@ export class CampusEngine {
 
   // Guidance & progress
   private activeTarget: DestinationItem | null = null;
+  private hintsEnabled = true;
   private currentRoute: RouteResult = { points: [], nodeIds: [], distance: 0 };
   private routeGroup = new THREE.Group();
   private beaconGroup = new THREE.Group();
   private beaconBeam!: THREE.Mesh;
   private beaconRing!: THREE.Mesh;
 
-  private visitedIds = new Set<string>(['main-gate']);
-  private unlockedWaypointIds = new Set<string>(['main-gate']);
-  private questCompletedIds = new Set<string>(['main-gate']);
+  private spawnId = LANDMARKS.find((l) => l.isSpawn)?.id ?? null;
+  private visitedIds = new Set<string>();
+  private unlockedWaypointIds = new Set<string>();
+  private questCompletedIds = new Set<string>();
   private lastArrivedTargetId: string | null = null;
   private nearbyDest: DestinationItem | null = null;
 
@@ -153,21 +157,35 @@ export class CampusEngine {
     const hemi = new THREE.HemisphereLight('#c4e4ff', '#6a8f5e', 0.95);
     this.scene.add(hemi);
 
+    if (this.spawnId) {
+      this.visitedIds.add(this.spawnId);
+      this.unlockedWaypointIds.add(this.spawnId);
+      if (QUEST_ORDER.includes(this.spawnId)) {
+        this.questCompletedIds.add(this.spawnId);
+      }
+    }
+
+    const { minX, maxX, minZ, maxZ } = CAMPUS_META.bounds;
+    const centerX = (minX + maxX) / 2;
+    const centerZ = (minZ + maxZ) / 2;
+    const halfSpan = Math.max(maxX - minX, maxZ - minZ) * 0.55;
+
     const sun = new THREE.DirectionalLight('#fff4dc', 1.65);
-    sun.position.set(95, 130, 85);
+    sun.position.set(centerX + halfSpan * 0.65, Math.max(120, halfSpan * 0.9), centerZ + halfSpan * 0.55);
+    sun.target.position.set(centerX, 0, centerZ);
     sun.castShadow = true;
     sun.shadow.mapSize.set(2048, 2048);
     sun.shadow.camera.near = 20;
-    sun.shadow.camera.far = 360;
-    const d = 140;
-    sun.shadow.camera.left = -d;
-    sun.shadow.camera.right = d;
-    sun.shadow.camera.top = d;
-    sun.shadow.camera.bottom = -d;
+    sun.shadow.camera.far = halfSpan * 3.2;
+    sun.shadow.camera.left = -halfSpan;
+    sun.shadow.camera.right = halfSpan;
+    sun.shadow.camera.top = halfSpan;
+    sun.shadow.camera.bottom = -halfSpan;
     sun.shadow.bias = -0.00015;
     sun.shadow.normalBias = 0.18;
     sun.shadow.radius = 2.5;
     this.scene.add(sun);
+    this.scene.add(sun.target);
 
     const campus = buildCampus(this.scene);
     this.colliders = campus.colliders;
@@ -187,8 +205,14 @@ export class CampusEngine {
     this.bindEvents();
     this.exposeDebugApi();
 
-    // Default guide to 明道樓 so freshmen immediately see the Genshin-like glowing guidance!
-    this.setTarget('mingdao-building');
+    // Default guide to first non-spawn quest stop (or first available destination)
+    const defaultStop =
+      QUEST_ORDER.find((id) => id !== this.spawnId && this.destinations.some((d) => d.id === id)) ??
+      this.destinations.find((d) => d.id !== this.spawnId)?.id ??
+      null;
+    if (defaultStop) {
+      this.setTarget(defaultStop);
+    }
     this.animate();
   }
 
@@ -284,12 +308,28 @@ export class CampusEngine {
     this.joyY = y;
   }
 
+  public setHintsEnabled(enabled: boolean) {
+    this.hintsEnabled = enabled;
+    this.syncGuidanceVisibility();
+    this.emitSnapshot();
+  }
+
+  public isHintsEnabled(): boolean {
+    return this.hintsEnabled;
+  }
+
+  private syncGuidanceVisibility() {
+    const show = this.hintsEnabled && Boolean(this.activeTarget);
+    this.routeGroup.visible = show;
+    this.beaconGroup.visible = show;
+  }
+
   public setTarget(destId: string | null): boolean {
     if (!destId) {
       this.activeTarget = null;
       this.currentRoute = { points: [], nodeIds: [], distance: 0 };
       this.lastArrivedTargetId = null;
-      this.beaconGroup.visible = false;
+      this.syncGuidanceVisibility();
       this.rebuildRouteVisual();
       this.emitSnapshot();
       return true;
@@ -302,8 +342,8 @@ export class CampusEngine {
     const node = getNavNode(found.targetNodeId);
     if (node) {
       this.beaconGroup.position.set(node.x, 0, node.z);
-      this.beaconGroup.visible = true;
     }
+    this.syncGuidanceVisibility();
     this.recomputeRoute();
     this.emitSnapshot();
     return true;
@@ -318,16 +358,18 @@ export class CampusEngine {
     this.playerPos.set(node.x, 0, node.z);
     this.playerVelY = 0;
     this.isGrounded = true;
-    // Orient player & camera toward campus center so the arrival view never faces a wall
-    const toCenterX = -node.x;
-    const toCenterZ = -node.z;
+    // Orient player & camera toward campus bounds center so the arrival view never faces a wall
+    const centerX = (CAMPUS_META.bounds.minX + CAMPUS_META.bounds.maxX) / 2;
+    const centerZ = (CAMPUS_META.bounds.minZ + CAMPUS_META.bounds.maxZ) / 2;
+    const toCenterX = centerX - node.x;
+    const toCenterZ = centerZ - node.z;
     if (Math.hypot(toCenterX, toCenterZ) > 2) {
       const lookYaw = Math.atan2(-toCenterX, -toCenterZ);
       this.playerYaw = lookYaw;
       this.camYaw = lookYaw;
     } else {
-      this.playerYaw = 0;
-      this.camYaw = 0;
+      this.playerYaw = CAMPUS_META.spawn.facingRad;
+      this.camYaw = CAMPUS_META.spawn.facingRad;
     }
     this.camera.position.copy(this.computeSafeCameraPos());
     this.camera.lookAt(this.playerPos.x, this.playerPos.y + 2.2, this.playerPos.z);
@@ -649,6 +691,7 @@ export class CampusEngine {
       },
       target: targetInfo,
       route: this.currentRoute.points,
+      hintsEnabled: this.hintsEnabled,
       visitedIds: Array.from(this.visitedIds),
       unlockedWaypointIds: Array.from(this.unlockedWaypointIds),
       questCompletedIds: Array.from(this.questCompletedIds),

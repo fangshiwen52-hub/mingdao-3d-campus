@@ -1,4 +1,12 @@
-import { BUILDINGS, CAMPUS_META, QUEST_ORDER, type DestinationItem } from '../data/campus';
+import {
+  BUILDINGS,
+  CAMPUS_META,
+  LANDMARKS,
+  NAV_EDGES,
+  NAV_NODES,
+  QUEST_ORDER,
+  type DestinationItem,
+} from '../data/campus';
 import type { CampusEngine, EngineSnapshot } from '../game/engine';
 
 export class CampusHUD {
@@ -25,12 +33,13 @@ export class CampusHUD {
   }
 
   private buildDOM() {
+    const spawnLabel = LANDMARKS.find((l) => l.isSpawn)?.name ?? '起點';
     this.root.innerHTML = `
       <div class="hud-card minimap-wrap">
         <canvas class="minimap-canvas" width="220" height="186" title="點擊開啟建築清單"></canvas>
         <div class="minimap-label">
-          <span>明道中學（北↑）</span>
-          <span id="coord-readout">0, 95</span>
+          <span>${CAMPUS_META.name.replace('臺中市私立', '').replace('高級', '')}（北↑）</span>
+          <span id="coord-readout">${Math.round(CAMPUS_META.spawn.x)}, ${Math.round(CAMPUS_META.spawn.z)}</span>
         </div>
       </div>
 
@@ -38,22 +47,23 @@ export class CampusHUD {
 
       <div class="top-right">
         <div class="btn-row">
-          <button class="hud-btn primary" id="btn-search">🔍 找建築 / 教室</button>
-          <button class="hud-btn" id="btn-gate">⟲ 回正門</button>
+          <button class="hud-btn primary" id="btn-search">🔍 找處室 / 建築</button>
+          <button class="hud-btn" id="btn-hints">🙈 關閉提示</button>
+          <button class="hud-btn" id="btn-gate" title="回到 ${spawnLabel}">⟲ 回校門</button>
         </div>
-        <div class="status-badge" title="${CAMPUS_META.layoutNote}">⚠ 示意佈局 · 待 2025 平面圖校正</div>
+        <div class="status-badge" title="${CAMPUS_META.layoutNote}">⚠ ${CAMPUS_META.layoutVerified ? '已校正佈局' : '示意佈局 · 待官方地圖校正'}</div>
       </div>
 
       <div class="hud-card drawer hidden" id="search-drawer">
-        <input class="search-input" id="search-input" type="text" placeholder="搜尋：圖書館、星象館、Fab Lab、操場、國際部…" />
+        <input class="search-input" id="search-input" type="text" placeholder="搜尋：教務處、圖書館、星象館、1F、Fab Lab…" />
         <div class="dest-list" id="dest-list"></div>
       </div>
 
       <div class="hud-card info-card hidden" id="info-card"></div>
 
       <div class="hud-card nav-banner" id="nav-banner">
-        <span class="dot"></span>
-        <span>導航中：<strong>明道樓</strong></span>
+        <span class="dot" id="nav-dot"></span>
+        <span>導航中：<strong>--</strong></span>
         <span id="nav-dist">-- m</span>
         <button id="btn-clear-nav">取消</button>
       </div>
@@ -87,7 +97,13 @@ export class CampusHUD {
       this.drawerEl.classList.toggle('hidden');
     });
     this.root.querySelector('#btn-gate')!.addEventListener('click', () => {
-      this.engine.teleportTo('main-gate');
+      const spawnId = LANDMARKS.find((l) => l.isSpawn)?.id ?? this.destinations[0]?.id;
+      if (spawnId) this.engine.teleportTo(spawnId);
+    });
+    this.root.querySelector('#btn-hints')!.addEventListener('click', () => {
+      const next = !this.engine.isHintsEnabled();
+      this.engine.setHintsEnabled(next);
+      this.showToast(next ? '👁 已開啟導航提示' : '🙈 已關閉導航提示（記憶找路模式）');
     });
     this.root.querySelector('#btn-clear-nav')!.addEventListener('click', () => {
       this.engine.setTarget(null);
@@ -137,27 +153,52 @@ export class CampusHUD {
 
   private renderDestList(query: string) {
     const q = query.toLowerCase();
-    const list = this.destinations.filter((d) => {
-      if (!q) return true;
-      return (
-        d.name.toLowerCase().includes(q) ||
-        d.summary.toLowerCase().includes(q) ||
-        d.keywords.some((kw) => kw.toLowerCase().includes(q))
-      );
-    });
+    const matched = this.destinations
+      .map((d) => {
+        const floorEntries = d.floorDirectory ? Object.entries(d.floorDirectory) : [];
+        const matchedFloors = q
+          ? floorEntries.filter(
+              ([floor, desc]) =>
+                floor.toLowerCase().includes(q) || desc.toLowerCase().includes(q),
+            )
+          : floorEntries.slice(0, 2);
 
-    this.destListEl.innerHTML = list
-      .map(
-        (d) => `
+        const hits =
+          !q ||
+          d.name.toLowerCase().includes(q) ||
+          d.summary.toLowerCase().includes(q) ||
+          d.keywords.some((kw) => kw.toLowerCase().includes(q)) ||
+          matchedFloors.length > 0;
+
+        return { dest: d, matchedFloors, hits };
+      })
+      .filter((item) => item.hits);
+
+    if (matched.length === 0) {
+      this.destListEl.innerHTML = `<div class="dest-sub" style="padding:10px;text-align:center;">找不到符合「${query.replace(/</g, '&lt;')}」的建築或處室</div>`;
+      return;
+    }
+
+    this.destListEl.innerHTML = matched
+      .map(({ dest: d, matchedFloors }) => {
+        const locationLabel = d.floorsLabel ? `${d.name} · ${d.floorsLabel}` : d.name;
+        const floorHtml =
+          matchedFloors.length > 0
+            ? `<div class="dest-floors">${matchedFloors
+                .map(([floor, desc]) => `<span class="floor-chip">${floor}</span> ${desc}`)
+                .join(' ｜ ')}</div>`
+            : '';
+        return `
         <div class="dest-item" data-id="${d.id}">
           <div class="dest-head">
-            <span>${d.name}${d.floorsLabel ? ` <small style="font-weight:400;opacity:0.8">${d.floorsLabel}</small>` : ''}</span>
+            <span>${locationLabel}</span>
             <span class="grade-pill grade-${d.dataGrade}">資料 ${d.dataGrade}</span>
           </div>
+          ${floorHtml}
           <div class="dest-sub">${d.summary}</div>
         </div>
-      `,
-      )
+      `;
+      })
       .join('');
 
     this.destListEl.querySelectorAll('.dest-item').forEach((el) => {
@@ -217,26 +258,41 @@ export class CampusHUD {
     const coord = this.root.querySelector('#coord-readout')!;
     coord.textContent = `${Math.round(snap.player.x)}, ${Math.round(snap.player.z)}`;
 
+    const hintsBtn = this.root.querySelector('#btn-hints') as HTMLButtonElement;
+    hintsBtn.textContent = snap.hintsEnabled ? '🙈 關閉提示' : '👁 開啟提示';
+    hintsBtn.classList.toggle('muted', !snap.hintsEnabled);
+
     if (snap.target) {
       this.navBannerEl.style.display = 'flex';
       this.navBannerEl.querySelector('strong')!.textContent = snap.target.name;
-      this.navBannerEl.querySelector('#nav-dist')!.textContent = `${Math.round(snap.target.distance)} m`;
+      const distEl = this.navBannerEl.querySelector('#nav-dist')!;
+      const dotEl = this.navBannerEl.querySelector('#nav-dot') as HTMLElement;
+      if (snap.hintsEnabled) {
+        distEl.textContent = `${Math.round(snap.target.distance)} m`;
+        dotEl.style.visibility = 'visible';
+      } else {
+        distEl.textContent = '記憶找路中（提示已關閉）';
+        dotEl.style.visibility = 'hidden';
+      }
     } else {
       this.navBannerEl.style.display = 'none';
     }
 
-    // Quest progress card
-    const doneCount = snap.questCompletedIds.length;
+    // Quest progress card (guarded against missing ids when layout changes)
+    const activeQuestIds = QUEST_ORDER.filter((id) => this.destinations.some((x) => x.id === id));
+    const doneCount = activeQuestIds.filter((id) => snap.questCompletedIds.includes(id)).length;
     this.questEl.innerHTML = `
       <div class="quest-title">
-        <span>新生打卡路線</span>
-        <span>${doneCount}/${QUEST_ORDER.length}</span>
+        <span>打卡路線</span>
+        <span>${doneCount}/${activeQuestIds.length}</span>
       </div>
-      ${QUEST_ORDER.map((id) => {
-        const d = this.destinations.find((x) => x.id === id)!;
-        const done = snap.questCompletedIds.includes(id);
-        return `<div class="quest-item ${done ? 'done' : ''}" data-qid="${id}">${done ? '✓' : '◇'} ${d.name}</div>`;
-      }).join('')}
+      ${activeQuestIds
+        .map((id) => {
+          const d = this.destinations.find((x) => x.id === id)!;
+          const done = snap.questCompletedIds.includes(id);
+          return `<div class="quest-item ${done ? 'done' : ''}" data-qid="${id}">${done ? '✓' : '◇'} ${d.name}</div>`;
+        })
+        .join('')}
     `;
     this.questEl.querySelectorAll('.quest-item').forEach((el) => {
       el.addEventListener('click', () => {
@@ -251,43 +307,80 @@ export class CampusHUD {
     const ctx = this.minimapCtx;
     const w = this.minimapCanvas.width;
     const h = this.minimapCanvas.height;
-    const toX = (x: number) => ((x + 136) / 272) * w;
-    const toY = (z: number) => ((z + 116) / 228) * h;
+
+    // Derive world-to-minimap transform dynamically from CAMPUS_META.bounds
+    const pad = 6;
+    const minX = CAMPUS_META.bounds.minX - pad;
+    const maxX = CAMPUS_META.bounds.maxX + pad;
+    const minZ = CAMPUS_META.bounds.minZ - pad;
+    const maxZ = CAMPUS_META.bounds.maxZ + pad;
+    const spanX = Math.max(1, maxX - minX);
+    const spanZ = Math.max(1, maxZ - minZ);
+    const toX = (x: number) => ((x - minX) / spanX) * w;
+    const toY = (z: number) => ((z - minZ) / spanZ) * h;
 
     // Grass background
     ctx.fillStyle = '#73ab62';
     ctx.fillRect(0, 0, w, h);
 
-    // Main walkways
-    ctx.fillStyle = '#ddd6c6';
-    ctx.fillRect(toX(-7), toY(-24), (14 / 272) * w, (128 / 228) * h);
-    ctx.fillRect(toX(-67), toY(86), (134 / 272) * w, (12 / 228) * h);
-    ctx.fillRect(toX(-70), toY(37), (140 / 272) * w, (10 / 228) * h);
-    ctx.fillRect(toX(-70), toY(-22), (140 / 272) * w, (8 / 228) * h);
-    ctx.fillRect(toX(-67), toY(-88), (10 / 272) * w, (186 / 228) * h);
-    ctx.fillRect(toX(57), toY(-88), (10 / 272) * w, (186 / 228) * h);
+    // Draw campus bounds outline
+    ctx.strokeStyle = 'rgba(255,255,255,0.45)';
+    ctx.lineWidth = 1;
+    ctx.strokeRect(
+      toX(CAMPUS_META.bounds.minX),
+      toY(CAMPUS_META.bounds.minZ),
+      ((CAMPUS_META.bounds.maxX - CAMPUS_META.bounds.minX) / spanX) * w,
+      ((CAMPUS_META.bounds.maxZ - CAMPUS_META.bounds.minZ) / spanZ) * h,
+    );
 
-    // Blue Run track
-    ctx.fillStyle = '#2b70ba';
-    ctx.fillRect(toX(-52), toY(-76), (104 / 272) * w, (48 / 228) * h);
-    ctx.fillStyle = '#53a64b';
-    ctx.fillRect(toX(-38), toY(-66), (76 / 272) * w, (28 / 228) * h);
+    // Walkways derived dynamically from NAV_NODES + NAV_EDGES
+    const nodeById = new Map(NAV_NODES.map((n) => [n.id, n]));
+    ctx.strokeStyle = '#ddd6c6';
+    ctx.lineWidth = 5;
+    ctx.lineCap = 'round';
+    for (const edge of NAV_EDGES) {
+      const a = nodeById.get(edge.from);
+      const b = nodeById.get(edge.to);
+      if (!a || !b) continue;
+      ctx.beginPath();
+      ctx.moveTo(toX(a.x), toY(a.z));
+      ctx.lineTo(toX(b.x), toY(b.z));
+      ctx.stroke();
+    }
 
-    // Buildings
+    // Track / landmark markers derived from LANDMARKS
+    for (const lm of LANDMARKS) {
+      if (lm.id.includes('blue-run') || lm.name.includes('跑道') || lm.name.includes('操場')) {
+        ctx.fillStyle = '#2b70ba';
+        ctx.beginPath();
+        ctx.roundRect(toX(lm.x) - 34, toY(lm.z) - 16, 68, 32, 14);
+        ctx.fill();
+        ctx.fillStyle = '#53a64b';
+        ctx.beginPath();
+        ctx.roundRect(toX(lm.x) - 24, toY(lm.z) - 9, 48, 18, 9);
+        ctx.fill();
+      } else if (lm.isSpawn) {
+        ctx.fillStyle = '#b9342c';
+        ctx.fillRect(toX(lm.x) - 6, toY(lm.z) - 3, 12, 6);
+      }
+    }
+
+    // Buildings (only highlight target when hints are enabled!)
     for (const b of BUILDINGS) {
       const bx = toX(b.x - b.width / 2);
       const by = toY(b.z - b.depth / 2);
-      const bw = (b.width / 272) * w;
-      const bh = (b.depth / 228) * h;
-      ctx.fillStyle = b.id === snap.target?.id ? '#ffd95e' : '#f1f5f9';
+      const bw = Math.max(2, (b.width / spanX) * w);
+      const bh = Math.max(2, (b.depth / spanZ) * h);
+      const isHighlighted = snap.hintsEnabled && b.id === snap.target?.id;
+      ctx.fillStyle = isHighlighted ? '#ffd95e' : '#f1f5f9';
       ctx.fillRect(bx, by, bw, bh);
       ctx.strokeStyle = b.signColor;
       ctx.lineWidth = 1;
       ctx.strokeRect(bx, by, bw, bh);
     }
 
-    // Active route line
-    if (snap.route.length >= 2) {
+    // Active route line (hidden when hints are OFF)
+    if (snap.hintsEnabled && snap.route.length >= 2) {
       ctx.strokeStyle = '#ffdf5e';
       ctx.lineWidth = 3;
       ctx.beginPath();

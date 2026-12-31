@@ -104,6 +104,11 @@ body,
   border-color: rgba(255, 244, 199, 0.65);
 }
 
+.hud-btn.muted {
+  background: rgba(100, 116, 139, 0.88);
+  border-color: rgba(226, 232, 240, 0.55);
+}
+
 .status-badge {
   pointer-events: auto;
   background: rgba(185, 52, 44, 0.88);
@@ -268,10 +273,27 @@ body,
   color: rgba(226, 232, 240, 0.85);
 }
 
+.dest-floors {
+  font-size: 11px;
+  color: #fde68a;
+  line-height: 1.4;
+}
+
+.floor-chip {
+  display: inline-block;
+  background: rgba(253, 230, 138, 0.2);
+  border: 1px solid rgba(253, 230, 138, 0.5);
+  color: #fef3c7;
+  border-radius: 5px;
+  padding: 0 5px;
+  font-size: 10px;
+  font-weight: 700;
+}
+
 /* Info Card (Arrival / Building inspect) */
 .info-card {
   position: fixed;
-  bottom: 72px;
+  bottom: 84px;
   left: 50%;
   transform: translateX(-50%);
   width: min(410px, calc(100vw - 28px));
@@ -363,9 +385,33 @@ body,
 }
 
 @media (max-width: 720px) {
+  .minimap-wrap {
+    top: 10px;
+    left: 10px;
+    padding: 6px;
+  }
   .minimap-canvas {
-    width: 126px;
-    height: 106px;
+    width: 112px;
+    height: 94px;
+  }
+  .top-right {
+    top: 10px;
+    right: 10px;
+    gap: 6px;
+  }
+  .btn-row {
+    flex-wrap: wrap;
+    justify-content: flex-end;
+    max-width: 220px;
+    gap: 6px;
+  }
+  .hud-btn {
+    padding: 6px 10px;
+    font-size: 12px;
+  }
+  .status-badge {
+    font-size: 10px;
+    padding: 3px 8px;
   }
   .quest-card {
     display: none;
@@ -373,10 +419,26 @@ body,
   .controls-hint {
     display: none;
   }
+  .nav-banner {
+    bottom: 18px;
+    left: auto;
+    right: 12px;
+    transform: none;
+    max-width: calc(100vw - 134px);
+    padding: 7px 12px;
+    font-size: 12px;
+    gap: 8px;
+  }
   .joy-pad {
     display: block;
+    bottom: 18px;
+    left: 12px;
+    width: 88px;
+    height: 88px;
   }
   .drawer {
-    width: calc(100vw - 28px);
+    top: 136px;
+    width: calc(100vw - 20px);
+    right: 10px;
   }
 }
