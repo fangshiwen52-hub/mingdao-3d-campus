@@ -12,6 +12,8 @@ export interface WorldCollider {
 
 export interface CampusWorld {
   colliders: WorldCollider[];
+  /** 之後才加的障礙物；要在建立導航網格之前呼叫 */
+  addCollider(c: WorldCollider): void;
   /** 可以站的面（地坪、樓板、樓梯踏面），y 可能隨位置變化 */
   walk: Array<{ poly: number[][]; y(x: number, z: number): number; x0: number; x1: number; z0: number; z1: number }>;
   /** 地下一樓：poly 是範圍，hole 是樓梯井（地面在這裡挖開），floor 是地板高度 */
