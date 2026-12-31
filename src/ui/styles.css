@@ -907,3 +907,228 @@ body,
     white-space: nowrap;
   }
 }
+
+/* 找路挑戰 */
+.welcome-more {
+  display: flex;
+  justify-content: center;
+  gap: 8px;
+}
+
+.welcome-more .welcome-free {
+  margin: 14px 0 10px;
+}
+
+.challenge-modal.hidden,
+.challenge-card.hidden,
+.in-challenge :is(.quest-card, .nav-banner, .info-card, .drawer, #btn-search, #btn-challenge, #btn-playtest, #btn-hints) {
+  display: none !important;
+}
+
+.challenge-card {
+  position: fixed;
+  top: 14px;
+  left: 50%;
+  transform: translateX(-50%);
+  width: min(400px, calc(100vw - 520px));
+  min-width: 330px;
+  padding: 12px 16px;
+}
+
+.challenge-top {
+  display: flex;
+  justify-content: space-between;
+  gap: 10px;
+  font-size: 13px;
+}
+
+.challenge-stars {
+  color: #ffd95e;
+  letter-spacing: 2px;
+  white-space: nowrap;
+}
+
+.challenge-goal {
+  margin-top: 4px;
+  font-size: 20px;
+  font-weight: 700;
+  line-height: 1.35;
+}
+
+.challenge-where {
+  font-size: 15px;
+  color: #ffe27a;
+}
+
+.challenge-note,
+.challenge-hint {
+  margin-top: 4px;
+  font-size: 13px;
+  line-height: 1.5;
+}
+
+.challenge-hint {
+  padding: 6px 10px;
+  border-radius: 8px;
+  background: rgba(255, 217, 94, 0.16);
+}
+
+.challenge-actions {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-top: 10px;
+}
+
+.challenge-time {
+  margin-right: auto;
+  font-variant-numeric: tabular-nums;
+}
+
+.challenge-actions button {
+  min-height: 36px;
+  padding: 6px 12px;
+  border: 1px solid rgba(255, 255, 255, 0.3);
+  border-radius: 9px;
+  background: rgba(255, 255, 255, 0.12);
+  color: #fff;
+  font: inherit;
+  font-size: 13px;
+  white-space: nowrap;
+  cursor: pointer;
+}
+
+.challenge-actions .challenge-main {
+  margin-left: auto;
+  background: #ffd95e;
+  border-color: #ffd95e;
+  color: #14243c;
+  font-weight: 700;
+}
+
+.challenge-levels {
+  display: grid;
+  gap: 8px;
+  margin-top: 16px;
+}
+
+.challenge-levels button {
+  display: grid;
+  grid-template-columns: 1fr auto;
+  gap: 2px 12px;
+  padding: 12px 16px;
+  border: 0;
+  border-radius: 12px;
+  background: #1d4f91;
+  color: #fff;
+  text-align: left;
+}
+
+.challenge-levels button:hover {
+  background: #2a64b0;
+}
+
+.challenge-levels strong {
+  font-size: 17px;
+}
+
+.challenge-levels span {
+  grid-column: 1 / -1;
+  font-size: 13px;
+  line-height: 1.5;
+  color: #d3e0f2;
+}
+
+.challenge-levels em {
+  grid-area: 1 / 2;
+  align-self: center;
+  font-size: 12px;
+  font-style: normal;
+  color: #ffe27a;
+}
+
+.challenge-list {
+  margin: 14px 0;
+  padding: 0;
+  list-style: none;
+}
+
+.challenge-list li {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 12px;
+  padding: 9px 0;
+  border-top: 1px solid #dde4ec;
+  font-size: 14px;
+  color: #55657a;
+}
+
+.challenge-list strong {
+  display: block;
+  font-size: 16px;
+  color: #1b2a41;
+}
+
+.challenge-list .challenge-stars {
+  font-size: 18px;
+  color: #b27a00;
+}
+
+.challenge-buttons {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.challenge-buttons button {
+  flex: 1 1 120px;
+  min-height: 44px;
+  padding: 10px 12px;
+  border: 2px solid #1d4f91;
+  border-radius: 12px;
+  background: #fff;
+  color: #1d4f91;
+  font-weight: 700;
+}
+
+.challenge-buttons .challenge-main {
+  flex-basis: 100%;
+  background: #1d4f91;
+  color: #fff;
+}
+
+@media (max-width: 1000px) {
+  .challenge-card {
+    top: auto;
+    bottom: 16px;
+  }
+}
+
+@media (max-width: 640px) {
+  .challenge-card {
+    top: 138px;
+    bottom: auto;
+    left: 8px;
+    right: 8px;
+    width: auto;
+    min-width: 0;
+    transform: none;
+    padding: 9px 12px;
+  }
+
+  .challenge-goal {
+    font-size: 17px;
+  }
+
+  .challenge-actions {
+    margin-top: 6px;
+  }
+}
+
+/* 手機上方只留兩排按鈕；試玩驗收給測試人員用，電腦版才有 */
+@media (max-width: 640px) {
+  #btn-playtest {
+    display: none;
+  }
+}

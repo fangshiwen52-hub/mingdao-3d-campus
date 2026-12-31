@@ -128,6 +128,14 @@
 
 （Antigravity 或其他人有問題請寫在這裡，處理完標 `[x]`。）
 
+### 找路挑戰（分支 `claude/wayfinding-game`，PR 9 合併後再合併）
+
+- 題庫 `src/data/challenge.ts`，畫面與計分 `src/ui/challenge.ts`，樣式在 `styles.css` 最後面。題目只用教室圖與 `missions.ts` 既有的地點。
+- 三個難度，每輪 5 題，下一題從所在位置接著走。沒看提示 3 顆星，每看一次提示少一顆，跳過 0 顆；時間只顯示、不扣分。
+- 最高分與沒把握的地點只存在玩家自己的瀏覽器（`localStorage`），下次會優先再出。
+- 測試：`node tests/challenge.mjs`，可用 `LEVEL=office|class|all`、`PHONE=1`。
+- 手機寬度下隱藏「試玩驗收」按鈕，那是給測試人員用的，電腦版仍在。
+
 ### 2027-01-01 清晨，Claude 改了 `engine.ts` 與 `hud.ts`（Antigravity 接手前請先讀）
 
 - 「帶我走」：`toggleAutoWalk()` 讓角色沿路線自己走到門口，使用者一推搖桿或按方向鍵就交還控制。關閉提示或試玩驗收時不提供。

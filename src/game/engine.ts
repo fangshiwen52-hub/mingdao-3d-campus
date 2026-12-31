@@ -778,6 +778,11 @@ export class CampusEngine {
     return true;
   }
 
+  /** 目前目標門口的座標，給找路挑戰算方向 */
+  public getTargetPoint(): { x: number; y: number; z: number } | null {
+    return (this.activeTarget && this.goals.get(this.activeTarget.id)) || null;
+  }
+
   public getSnapshotPublic(): EngineSnapshot {
     return this.getSnapshot();
   }
