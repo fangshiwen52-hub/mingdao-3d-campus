@@ -376,6 +376,28 @@ export interface DestinationItem {
   questHint?: string;
 }
 
+/** 地圖與教室圖用詞不同的地點，對應到教室圖上的名稱 */
+const PLACE_ROOM: Record<number, string> = {
+  19: 'FabLab',
+  20: '技術高中部行政辦公室',
+  21: '書庫/器材庫',
+  22: '書庫/器材庫',
+  28: '鐸韻齋',
+  35: '開架閱覽室',
+  41: '飽飽捲',
+  42: '同心沙龍',
+  43: '寧固軒',
+  48: 'ESL外師辦公室',
+  52: '大音音樂教室',
+  54: '國際部美術教室',
+  55: '表演藝術教室',
+  56: '國際部行政辦公室',
+  59: '伽利略實驗室',
+  60: '體育教師辦公室',
+  61: 'MingdaoGym',
+  62: 'ChallengeBase',
+};
+
 export function getAllDestinations(): DestinationItem[] {
   const landmarkItems: DestinationItem[] = LANDMARKS.map((l) => ({
     id: l.id,
@@ -412,18 +434,27 @@ export function getAllDestinations(): DestinationItem[] {
     questHint: b.questHint,
   }));
 
+  // 校園地圖的編號地點若在教室圖上找得到，就直接帶到樓上那一間前面
+  const roomFor = (p: (typeof PLACES)[number]) => {
+    const plain = (t: string) => t.replace(/[（(【].*$/, '').replace(/\s/g, '');
+    const want = plain(PLACE_ROOM[p.no] ?? p.name);
+    const usable = ROOMS.filter((r) => r.buildingId === p.buildingId && getRoomSpot(r.id));
+    return usable.find((r) => plain(r.name) === want) ?? usable.find((r) => r.name.includes(want) && p.floors.includes(r.floor));
+  };
+
   const placeItems: DestinationItem[] = PLACES.filter((p) => !p.infoOnly).map((p) => {
     const b = BUILDINGS.find((x) => x.id === p.buildingId);
     const at = b ? { x: b.x, z: b.z } : { x: -1, z: 256 };
     const where = b?.name ?? '中正台';
+    const room = roomFor(p);
     return {
       id: `place-${String(p.no).padStart(2, '0')}`,
       name: p.name,
       kind: 'place',
       dataGrade: b?.dataGrade ?? 'C',
       ...at,
-      targetNodeId: p.nodeId ?? b!.entranceNodeId,
-      summary: `${where} ${p.floors}，校園地圖第 ${p.no} 號。${p.note ? `${p.note}。` : ''}${PLACE_CHECK_TEXT[p.check]}導航只到樓外，實際門口未確認。`,
+      targetNodeId: room?.id ?? p.nodeId ?? b!.entranceNodeId,
+      summary: `${where} ${p.floors}，校園地圖第 ${p.no} 號。${p.note ? `${p.note}。` : ''}${PLACE_CHECK_TEXT[p.check]}${room ? `導航帶到 ${room.floor} 走廊，位置依教室圖推估。` : '導航只到樓外，實際門口未確認。'}`,
       keywords: [p.english, ...(p.keywords ?? [])],
       floorsLabel: `${where} ${p.floors}${p.check === 'map-only' ? '（未確認）' : ''}`,
     };

@@ -1026,6 +1026,7 @@ export class CampusEngine {
     for (const dest of this.destinations) {
       const node = this.goals.get(dest.id);
       if (!node) continue;
+      if (Math.abs(this.playerPos.y - node.y) > 2) continue;
       const d = Math.hypot(this.playerPos.x - node.x, this.playerPos.z - node.z);
       if (d < 5) {
         this.markVisited(dest);
