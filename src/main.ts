@@ -13,7 +13,7 @@ const engine = new CampusEngine(canvasRoot, {
   },
   onArrive: (dest) => {
     hud.showToast(`🎉 已抵達「${dest.name}」`);
-    hud.showInfoCard(dest);
+    hud.showInfoCard(dest, true);
   },
   onUnlockWaypoint: (dest) => {
     hud.showToast(`✦ 已解鎖傳送錨點：${dest.name}`);
