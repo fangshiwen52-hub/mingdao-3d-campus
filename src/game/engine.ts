@@ -15,7 +15,7 @@ import {
   isMissionCorrect,
   type MissionDef,
 } from '../data/missions';
-import { buildCampus, type WaypointVisual } from './campusBuilder';
+import { buildCampus, nearestWall, type WaypointVisual } from './campusBuilder';
 import { buildEnvironment, type CampusEnvironment, type Weather } from './environment';
 import { createPlayerRig } from './character';
 import { describeSteps } from './directions';
@@ -141,6 +141,7 @@ export class CampusEngine {
   private lastSpeed = 0;
 
   // Camera orbit state
+  private arriveYaw: number | null = null; // 到教室後，鏡頭慢慢轉向教室外牆
   private camYaw = CAMPUS_META.spawn.facingRad; // 站在玩家身後
   private camPitch = 0.16;
   private camDist = 7.5;
@@ -330,6 +331,7 @@ export class CampusEngine {
       if (e.button !== 0 && e.pointerType === 'mouse') return;
       if (this.dragPointerId !== null) return;
       this.dragPointerId = e.pointerId;
+      this.arriveYaw = null;
       this.lastPointerX = e.clientX;
       this.lastPointerY = e.clientY;
     });
@@ -934,6 +936,12 @@ export class CampusEngine {
     inputRight += this.joyX;
 
     const inputLen = Math.hypot(inputForward, inputRight);
+    if (this.arriveYaw !== null && inputLen <= 0.05) {
+      const diff = Math.atan2(Math.sin(this.arriveYaw - this.camYaw), Math.cos(this.arriveYaw - this.camYaw));
+      this.camYaw += diff * Math.min(1, dt * 4);
+      this.playerYaw = this.camYaw;
+      if (Math.abs(diff) < 0.02) this.arriveYaw = null;
+    }
     const sprint = this.keys.has('shift');
     const moveSpeed = sprint ? 10 : 5;
 
@@ -1075,6 +1083,8 @@ export class CampusEngine {
         if (dist < reach && Math.abs(this.playerPos.y - node.y) < 1.5 && this.lastArrivedTargetId !== this.activeTarget.id) {
           this.lastArrivedTargetId = this.activeTarget.id;
           this.markVisited(this.activeTarget);
+          const wall = this.activeTarget.kind === 'room' ? nearestWall(this.world, node.x, node.y, node.z) : null;
+          if (wall) this.arriveYaw = Math.atan2(-wall.nx, -wall.nz);
           this.callbacks.onArrive(this.activeTarget);
         }
       }

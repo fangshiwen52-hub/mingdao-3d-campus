@@ -59,6 +59,23 @@ function buildWaypoint(id: string, x: number, z: number, scene: THREE.Scene): Wa
 
 const WAYPOINT_IDS = ['main-gate', 'mingdao-building', 'hongdao-building', 'mingyuan-building', 'blue-run'];
 
+/** 教室走廊上某一點旁邊的外牆方向與距離 */
+export function nearestWall(world: CampusWorld, x: number, y: number, z: number): { nx: number; nz: number; d: number } | null {
+  // 十六個方向裡最近的整面牆就是教室外牆；欄杆只有 1.1 m 高，不會被算進來
+  let wall: { nx: number; nz: number; d: number } | null = null;
+  for (let k = 0; k < 16; k++) {
+    const nx = Math.cos((k * Math.PI) / 8);
+    const nz = Math.sin((k * Math.PI) / 8);
+    for (let d = 0.2; d < (wall?.d ?? 2.6); d += 0.1) {
+      if (world.colliders.some((c) => c.y0 < y + 2 && c.y1 > y + 2.4 && c.x1 - c.x0 + c.z1 - c.z0 > 4 && inside(x + nx * d, z + nz * d, c.poly))) {
+        wall = { nx, nz, d };
+        break;
+      }
+    }
+  }
+  return wall;
+}
+
 /**
  * 走廊上的班級牌：垂直掛在教室外牆上，沿走廊走就看得到前方是哪一間。
  * 全部畫在同一張貼圖、合成一個網格，只多一次繪製。位置與牌面樣式都是示意。
@@ -82,18 +99,7 @@ function buildRoomSigns(world: CampusWorld): THREE.Mesh {
 
   rooms.forEach(({ r, spot }, n) => {
     const { x, y, z } = spot!;
-    // 八個方向裡最近的整面牆就是教室外牆；欄杆只有 1.1 m 高，不會被算進來
-    let wall: { nx: number; nz: number; d: number } | null = null;
-    for (let k = 0; k < 16; k++) {
-      const nx = Math.cos((k * Math.PI) / 8);
-      const nz = Math.sin((k * Math.PI) / 8);
-      for (let d = 0.2; d < (wall?.d ?? 2.6); d += 0.1) {
-        if (world.colliders.some((c) => c.y0 < y + 2 && c.y1 > y + 2.4 && c.x1 - c.x0 + c.z1 - c.z0 > 4 && inside(x + nx * d, z + nz * d, c.poly))) {
-          wall = { nx, nz, d };
-          break;
-        }
-      }
-    }
+    const wall = nearestWall(world, x, y, z);
     if (!wall) return;
 
     const u0 = (n % COLS) * W;
@@ -116,7 +122,7 @@ function buildRoomSigns(world: CampusWorld): THREE.Mesh {
     const near = [x + wall.nx * (wall.d - 0.02), z + wall.nz * (wall.d - 0.02)];
     const far = [near[0] - wall.nx * 1.15, near[1] - wall.nz * 1.15];
     // 貼在牆上的一面，站在走廊正對教室或從中庭往上看都讀得到
-    const flat = (t: number) => [near[0] - wall!.nx * 0.24 + wall!.nz * t, near[1] - wall!.nz * 0.24 - wall!.nx * t];
+    const flat = (t: number) => [near[0] - wall.nx * 0.24 + wall.nz * t, near[1] - wall.nz * 0.24 - wall.nx * t];
     // 垂直牌正反兩面各一個四邊形，字才不會左右相反
     for (const [a, b] of [[near, far], [far, near], [flat(1.25), flat(0.09)]]) {
       const k = pos.length / 3;

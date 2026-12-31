@@ -139,7 +139,7 @@ export class CampusHUD {
 
       <div class="hud-card nav-banner" id="nav-banner">
         <span class="dot" id="nav-dot"></span>
-        <span>導航中：<strong>--</strong></span>
+        <span class="nav-name"><span class="nav-label">導航中：</span><strong>--</strong></span>
         <span id="nav-dist">-- m</span>
         <button id="btn-steps">怎麼走</button>
         <button id="btn-clear-nav">取消</button>

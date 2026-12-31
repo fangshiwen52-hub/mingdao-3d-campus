@@ -617,6 +617,13 @@ body,
     font-size: 11px;
     gap: 6px;
   }
+  .nav-banner .dot,
+  .nav-label {
+    display: none;
+  }
+  .nav-name {
+    white-space: nowrap;
+  }
   .joy-pad {
     display: block;
     bottom: 16px;
@@ -625,8 +632,7 @@ body,
     height: 84px;
   }
   .toast {
-    top: auto;
-    bottom: 108px;
+    top: 146px;
     font-size: 12px;
     padding: 7px 12px;
     max-width: calc(100vw - 24px);
