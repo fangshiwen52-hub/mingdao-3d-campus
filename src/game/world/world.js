@@ -86,7 +86,7 @@ export function buildWorld(D, scene) {
     const outA = offset(p, .14), outB = offset(p, -.12);
     const band = (i, y0, y1, m = W, A = outA, Bz = outB) => { const j = (i + 1) % n; S.wall(m, A[i], A[j], y0, y1); S.wall(m, Bz[j], Bz[i], y0, y1); S.cap(m, [A[i], A[j], Bz[j], Bz[i]], y1); S.cap(m, [A[i], A[j], Bz[j], Bz[i]], y0, false); };
     // 樓板
-    for (let l = B + (B ? 0 : 1); l <= B + F; l++) { if (l <= B + V && l > B && V) { if (l < B + V) continue; } if (l === B && V) continue; const t = pt.deck ? .3 : .28; if (pt.deck && l === B + F && pt.roof === 'none') continue; for (const q of I && l < B + I.levels + (I.roofWalk ? 1 : 0) ? I.slabs : [p]) { S.prism(I ? offset(orient(q), .012) : orient(q), y(l) - t, y(l), W, l === B + F ? 'roof' : 'floor', 'slabUnder'); slabs.push(boxed(q, y(l))); if ((l < B + F || I?.roofWalk) && (bd.id === 'mingdao' || pt.deck || pt.walk)) surface(offset(orient(q), I ? .05 : .08), y(l)); } }
+    for (let l = B + (B ? 0 : 1); l <= B + F; l++) { if (l <= B + V && l > B && V) { if (l < B + V) continue; } if (l === B && V) continue; const t = pt.deck ? .3 : .28; if (pt.deck && l === B + F && pt.roof === 'none') continue; for (const q of I && l < B + I.levels + (I.roofWalk ? 1 : 0) ? I.slabs : [p]) { S.prism(I ? offset(orient(q), .012) : orient(q), y(l) - t, y(l), W, l === B + F ? 'roof' : 'floor', 'slabUnder'); slabs.push(boxed(q, y(l))); if ((l < B + F || I?.roofWalk || pt.roofWalk) && (bd.id === 'mingdao' || pt.deck || pt.walk)) surface(offset(orient(q), I ? .05 : .08), y(l)); } }
     // 主體牆面
     const solidFrom = y(B + V);
     if (!pt.deck) {
@@ -149,7 +149,8 @@ export function buildWorld(D, scene) {
     for (const c of pt.pillars ?? []) { S.cyl('white', c[0], c[1], .5, 0, y(B), 18); solid(rect(c[0], c[1], .9, .9), 0, y(B)); }
     // 屋頂
     const parapet = (h, m = W) => { for (let i = 0; i < n; i++) band(i, top - .05, top + h, m); }, rf = pt.roof;
-    if (rf === 'flat') parapet(1);
+    if (rf === 'flat' && !pt.roofWalk) parapet(1);
+    if (pt.roofWalk) for (let i = 0; i < n; i++) { const c = at(i, .5); if (Math.hypot(c[0] - pt.roofWalk[0], c[1] - pt.roofWalk[1]) < 1) continue; band(i, top - .05, top + 1.12); solid(rect(c[0], c[1], len(i) + .1, .3, ...dir(i)), top - .1, top + 1.2); } // 走得上去的屋頂，樓梯口不做女兒牆
     if (rf === 'canopy') { S.prism(offset(p, -1.2), top, top + .75, 'roofdark'); S.prism(offset(p, .75), top + .75, top + .93, 'roofdark', 'rooflight', 'roofdark'); }
     if (rf === 'disc') { const c = [0, 1].map(k => p.reduce((s, v) => s + v[k], 0) / n), r = Math.hypot(p[0][0] - c[0], p[0][1] - c[1]), Rg = q => Array.from({ length: 56 }, (_, i) => [c[0] + q * Math.cos(i / 56 * 6.28319), c[1] + q * Math.sin(i / 56 * 6.28319)]); S.prism(Rg(r - .4), top, top + .5, 'white', 'roof'); S.strip('white', Rg(r + 2), .5, top + .75, top + 1.05, true); S.strip('white', Rg(r + .5), .2, top + .8, top + .95, true); for (let i = 0; i < 56; i++) { const a = i / 56 * 6.28319, q = r + .4; S.box('white', c[0] + q * Math.cos(a), c[1] + q * Math.sin(a), 3.4, .12, top + .8, top + .95, Math.cos(a), Math.sin(a)); } }
     if (I?.roofWalk) for (const [x, z, w, d] of [[-101.2, 145, 5, 8], [-112, 141.5, 7, 4]]) { block('granite', x, z, w, d, top, top + .45, 1, 0, 'hedge'); for (let k = 0; k < 7; k++) roofTrees.push([x + (R() - .5) * (w - 1), z + (R() - .5) * (d - 1), k ? 'shrub' : 'broad', k ? .8 + R() * .6 : 4, top + .4]); } // 五樓庭院，花台位置為示意
