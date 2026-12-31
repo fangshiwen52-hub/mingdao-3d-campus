@@ -100,6 +100,10 @@ export class CampusEngine {
   private camYaw = CAMPUS_META.spawn.facingRad; // 站在玩家身後
   private camPitch = 0.16;
   private camDist = 7.5;
+  private currentCamDist = 7.5;
+  private lastSafeDist = 7.5;
+  private smoothCamY = 0;
+  private smoothPlayerY = 0;
   private dragPointerId: number | null = null;
   private lastPointerX = 0;
   private lastPointerY = 0;
@@ -302,9 +306,16 @@ export class CampusEngine {
     dom.addEventListener(
       'wheel',
       (e) => {
-        this.camDist = THREE.MathUtils.clamp(this.camDist + e.deltaY * 0.012, 2.5, 40);
+        e.preventDefault();
+        const scale = e.deltaMode === 1 ? 16 : e.deltaMode === 2 ? 120 : 1;
+        const delta = THREE.MathUtils.clamp(e.deltaY * scale, -180, 180);
+        // When zooming in while occluded against a wall/railing, start from actual safe distance so zoom never feels stuck
+        if (delta < 0 && this.camDist > this.lastSafeDist + 0.5) {
+          this.camDist = this.lastSafeDist;
+        }
+        this.camDist = THREE.MathUtils.clamp(this.camDist + delta * 0.015, 2.5, 40);
       },
-      { passive: true },
+      { passive: false },
     );
   }
 
@@ -551,12 +562,15 @@ export class CampusEngine {
     this.playerPos.set(node.x, 0, node.z);
     this.playerVelY = 0;
     this.isGrounded = true;
+    this.smoothPlayerY = 0;
+    this.smoothCamY = 0;
     // 抵達後面向建築；第一校門則面向校園內
     const lookYaw = Math.atan2(-(found.x - node.x), -(found.z - node.z));
     this.playerYaw = lookYaw;
     this.camYaw = lookYaw;
-    this.camera.position.copy(this.computeSafeCameraPos());
-    this.camera.lookAt(this.playerPos.x, this.playerPos.y + 1.8, this.playerPos.z);
+    this.currentCamDist = this.camDist;
+    this.camera.position.copy(this.computeSafeCameraPos(true));
+    this.camera.lookAt(this.playerPos.x, this.smoothCamY + 1.8, this.playerPos.z);
     this.playerRig.root.position.copy(this.playerPos);
     this.markVisited(found);
     this.recomputeRoute();
@@ -572,8 +586,9 @@ export class CampusEngine {
     return this.destinations;
   }
 
-  private computeSafeCameraPos(): THREE.Vector3 {
-    const head = new THREE.Vector3(this.playerPos.x, this.playerPos.y + 1.9, this.playerPos.z);
+  private computeSafeCameraPos(snap = false): THREE.Vector3 {
+    const targetY = snap ? this.playerPos.y : this.smoothCamY;
+    const head = new THREE.Vector3(this.playerPos.x, targetY + 1.9, this.playerPos.z);
     const dir = new THREE.Vector3(
       Math.sin(this.camYaw) * Math.cos(this.camPitch),
       Math.sin(this.camPitch),
@@ -581,18 +596,27 @@ export class CampusEngine {
     );
     let safeDist = this.camDist;
     this.cameraBlocked = false;
-    const step = 0.3;
+    const step = 0.35;
     for (let d = step; d <= this.camDist; d += step) {
-      const p = head.clone().addScaledVector(dir, d);
-      // collide() 以腳底高度判斷，鏡頭高度減去半身高即可沿用同一份碰撞資料
-      if (this.world.collide({ x: p.x, z: p.z }, p.y - 0.9)) {
-        safeDist = Math.max(0.9, d - step);
+      const px = head.x + dir.x * d;
+      const py = head.y + dir.y * d;
+      const pz = head.z + dir.z * d;
+      // Only treat as blocking camera if above stair-railing grazing noise
+      if (py > 0.2 && this.world.collide({ x: px, z: pz }, Math.max(0, py - 0.9))) {
+        safeDist = Math.max(1.4, d - step);
         this.cameraBlocked = true;
         break;
       }
     }
-    const out = head.addScaledVector(dir, safeDist);
-    out.y = Math.max(0.4, out.y);
+    this.lastSafeDist = safeDist;
+    if (snap) {
+      this.currentCamDist = safeDist;
+    } else {
+      const alpha = safeDist < this.currentCamDist ? 0.35 : 0.14;
+      this.currentCamDist = THREE.MathUtils.lerp(this.currentCamDist, safeDist, alpha);
+    }
+    const out = head.addScaledVector(dir, this.currentCamDist);
+    out.y = Math.max(0.5, out.y);
     return out;
   }
 
@@ -757,14 +781,25 @@ export class CampusEngine {
       }
     }
 
-    this.playerRig.root.position.copy(this.playerPos);
+    // Smooth vertical height on stairs so discrete step height never shakes character or camera
+    const yBlend = 1 - Math.exp(-14 * dt);
+    const camYBlend = 1 - Math.exp(-8.5 * dt);
+    this.smoothPlayerY = this.isGrounded
+      ? THREE.MathUtils.lerp(this.smoothPlayerY, this.playerPos.y, yBlend)
+      : this.playerPos.y;
+    this.smoothCamY = this.isGrounded
+      ? THREE.MathUtils.lerp(this.smoothCamY, this.playerPos.y, camYBlend)
+      : THREE.MathUtils.lerp(this.smoothCamY, this.playerPos.y, 1 - Math.exp(-12 * dt));
+
+    this.playerRig.root.position.set(this.playerPos.x, this.smoothPlayerY, this.playerPos.z);
     this.playerRig.root.rotation.y = this.playerYaw;
     this.playerRig.updateAnimation(dt, this.lastSpeed, this.isGrounded);
 
     // Smooth orbit camera behind player with obstacle pull-in
     const safeCam = this.computeSafeCameraPos();
-    this.camera.position.lerp(safeCam, Math.min(1, dt * 8.5));
-    this.camera.lookAt(this.playerPos.x, this.playerPos.y + 1.8, this.playerPos.z);
+    const camLerp = 1 - Math.exp(-11 * dt);
+    this.camera.position.lerp(safeCam, camLerp);
+    this.camera.lookAt(this.playerPos.x, this.smoothCamY + 1.8, this.playerPos.z);
 
     this.updateEnvironment(this.playerPos.x, this.playerPos.z, this.camera);
 
