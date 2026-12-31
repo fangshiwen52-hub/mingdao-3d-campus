@@ -307,6 +307,8 @@ export function buildWorld(D, scene) {
   // ---------- 跑道外圈護欄（出入口位置推估） ----------
   for (const l of D.trackRail ?? []) for (let i = 0; i < l.length - 1; i++) { const a = l[i], b = l[i + 1], L = Math.hypot(b[0] - a[0], b[1] - a[1]); if (L < .05) continue; const u = [(b[0] - a[0]) / L, (b[1] - a[1]) / L], x = (a[0] + b[0]) / 2, z = (a[1] + b[1]) / 2;
     S.box('granite', x, z, L + .05, .2, 0, .22, ...u); for (const h of [.55, .8, 1.05]) S.box('white', x, z, L + .03, .05, h, h + .06, ...u); for (let k = 0, m = Math.max(1, Math.round(L / 2)); k < m; k++) S.box('white', a[0] + u[0] * L * k / m, a[1] + u[1] * L * k / m, .08, .08, 0, 1.12, ...u); solid(rect(x, z, L + .1, .2, ...u), 0, 1.2); }
+  // ---------- 跑道外側花台與灌木 ----------
+  for (const b of D.trackBorder ?? []) { const q = orient(b.footprint); S.prism(q, 0, b.h, b.kind === 'hedge' ? 'hedge' : 'terrace', b.kind === 'hedge' ? 'hedge' : 'terrace'); solid(q, 0, Math.max(1.2, b.h)); }
   // ---------- 圍牆 ----------
   for (const f of D.fences) for (let i = 0; i < f.footprint.length - 1; i++) {
     const a = f.footprint[i], b = f.footprint[i + 1], L = Math.hypot(b[0] - a[0], b[1] - a[1]); if (L < .3) continue; const u = [(b[0] - a[0]) / L, (b[1] - a[1]) / L], c = [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2], wall = f.kind === 'wall';
