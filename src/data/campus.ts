@@ -60,7 +60,7 @@ export const CAMPUS_META = {
     '建築位置由學校 2026-10-01 校園地圖向量圖推估，比例以校地 7.66 公頃換算、並與 OpenStreetMap 衛星描繪輪廓核對（相差約 0.7%），不是現場實測；樓層依 115 學年度教室與空間位置圖。',
   bounds: { minX: -246, maxX: 209, minZ: -65, maxZ: 303 },
   // 第一校門在校園北側的中山路，面向南方（+Z）走進校園
-  spawn: { x: -2.4, z: -24.7, facingRad: Math.PI },
+  spawn: { x: 0.6, z: -24.7, facingRad: Math.PI },
 };
 
 /** 位置與尺寸一律取自 mingdao-campus.json，這裡只放導覽文字。 */
@@ -94,12 +94,13 @@ export const BUILDINGS: BuildingDef[] = [
     keywords: ['行政', '校長室', '教務處', '學務處', '總務處', 'TED', '講堂', '星象館', '好客廳', '校友會館', '生物科技', '機房', '校安中心', '世界之窗', '資訊中心', '領航教室', '承正廳', '生物科技中心', 'TED 講堂', '會計室', '稽核室', '董事長室', '人力資源發展處', '露臺'],
     floorDirectory: {
       'B1': '機房',
-      '1F': '校安中心、教務處、好客廳、世界之窗',
-      '2F': '學務處、資訊中心、領航教室',
+      '1F': '校安中心、教務處、世界之窗',
+      '2F': '學務處、領航教室',
       '3F': '總務處、承正廳、生物科技中心',
       '4F': 'TED 講堂、會計室、稽核室',
       '5F': '董事長室、校長室、人力資源發展處、校友會館',
       '6F': '星象館、露臺',
+      '未確認': '好客廳、資訊中心（校園地圖寫在明道樓 1F、2F，教室圖畫在輸智大樓，待學校確認）',
     },
     appearanceNotes: '白色曲線陽台、深色大面積玻璃、圓柱開放底層；外牆含 45×95mm 馬賽克磁磚、抿石子、鋁格柵與不鏽鋼欄杆。',
     missingAngles: ['完整背面', '屋頂俯視與星象館外觀', '側翼細部'],
@@ -249,11 +250,12 @@ export const BUILDINGS: BuildingDef[] = [
     signColor: '#365578',
     entranceNodeId: 'ent-shuzhi',
     summary: '技職教育與實作大樓，設有 Fab Lab 與便利商店。',
-    keywords: ['Fab Lab', '便利商店', '超商', '技職', '實作', '創客', '技職教育中心', '創客自造中心', 'Fab Lab 1', '2', '技高部辦公室'],
+    keywords: ['Fab Lab', '便利商店', '超商', '技職', '實作', '創客', '技職教育中心', '創客自造中心', 'Fab Lab 1', '技高部辦公室'],
     floorDirectory: {
       'B1': '技職教育中心、便利商店',
       '1F': '創客自造中心（Fab Lab 1、2）',
       '3F': '技高部辦公室',
+      '未確認': '好客廳、資訊中心（教室圖畫在輸智大樓 1F、2F，校園地圖寫在明道樓，待學校確認）',
     },
     appearanceNotes: '依照片製作：白色橫帶走廊、深色屋簷，北翼跨越第一校門。',
     missingAngles: ['全部立面', '屋頂'],
@@ -341,6 +343,7 @@ export const BUILDINGS: BuildingDef[] = [
       '3F': '體育科辦公室、Mingdao Gym、Challenge Base',
       '4F': '學生宿舍',
       '5F': '學生宿舍',
+      '未確認': '教室圖在 3F 側翼也標示學生宿舍，樓層範圍待學校確認；宿舍不提供導航',
     },
     appearanceNotes: '依照片製作：灰色混凝土立面、藍綠色窗、樓頂圓塔。',
     missingAngles: ['全部立面', '屋頂'],
@@ -406,7 +409,6 @@ export const NAV_NODES: NavNode[] = [
     return { id: b.entranceNodeId, x, z, label: `${b.name}前` };
   }),
   // 以下由平面圖的左右順序換算到立面上，誤差可達一兩間教室，門口位置未確認
-  { id: 'ent-gate-lobby', x: 8.5, z: 6, label: '第一校門東側' },
   { id: 'ent-mingzhi-southwest', x: -62, z: 95, label: '明智樓西南角' },
   { id: 'ent-mingren-service', x: 16, z: 96.3, label: '明仁樓聯合服務中心外' },
   { id: 'ent-mingren-health', x: -8.4, z: 96.3, label: '明仁樓健康中心外' },
@@ -468,7 +470,7 @@ export function getAllDestinations(): DestinationItem[] {
     questHint: b.questHint,
   }));
 
-  const placeItems: DestinationItem[] = PLACES.map((p) => {
+  const placeItems: DestinationItem[] = PLACES.filter((p) => !p.infoOnly).map((p) => {
     const b = BUILDINGS.find((x) => x.id === p.buildingId);
     const at = b ? { x: b.x, z: b.z } : { x: -1, z: 256 };
     const where = b?.name ?? '中正台';
@@ -481,7 +483,7 @@ export function getAllDestinations(): DestinationItem[] {
       targetNodeId: p.nodeId ?? b!.entranceNodeId,
       summary: `${where} ${p.floors}，校園地圖第 ${p.no} 號。${p.note ? `${p.note}。` : ''}${PLACE_CHECK_TEXT[p.check]}導航只到樓外，實際門口未確認。`,
       keywords: [p.english, ...(p.keywords ?? [])],
-      floorsLabel: `${where} ${p.floors}`,
+      floorsLabel: `${where} ${p.floors}${p.check === 'map-only' ? '（未確認）' : ''}`,
     };
   });
 

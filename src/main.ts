@@ -21,7 +21,11 @@ const engine = new CampusEngine(canvasRoot, {
   onNearbyChange: () => {
     // reserved for future NPC/door prompt
   },
+  onPlaytestUpdate: (state) => {
+    hud?.updatePlaytest(state);
+  },
 });
 
 hud = new CampusHUD(hudRoot, engine);
 hud.update(engine.getSnapshotPublic());
+hud.updatePlaytest(engine.getPlaytestState());

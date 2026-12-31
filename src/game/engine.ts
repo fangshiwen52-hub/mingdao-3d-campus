@@ -11,11 +11,37 @@ import { createPlayerRig } from './character';
 import { EMPTY_ROUTE, type CampusNav, type RouteResult } from './pathfinding';
 import type { CampusWorld } from './world/world.js';
 
+export interface PlaytestStopRecord {
+  id: string;
+  name: string;
+  status: 'pending' | 'in_progress' | 'reached' | 'skipped';
+  elapsedSec: number;
+  pathLengthM: number;
+  pathPoints: Array<{ x: number; z: number; t: number }>;
+}
+
+export interface PlaytestState {
+  active: boolean;
+  finished: boolean;
+  currentIndex: number;
+  total: number;
+  startedAtIso: string | null;
+  stops: PlaytestStopRecord[];
+}
+
 export interface EngineSnapshot {
   player: { x: number; y: number; z: number; yawDeg: number; speed: number };
   target: { id: string; name: string; distance: number; routeDistance: number } | null;
   route: Array<{ x: number; z: number }>;
   hintsEnabled: boolean;
+  playtest: {
+    active: boolean;
+    finished: boolean;
+    currentIndex: number;
+    total: number;
+    currentTargetId: string | null;
+    reachedCount: number;
+  };
   visitedIds: string[];
   unlockedWaypointIds: string[];
   questCompletedIds: string[];
@@ -31,6 +57,7 @@ export interface EngineCallbacks {
   onArrive: (dest: DestinationItem) => void;
   onUnlockWaypoint: (dest: DestinationItem) => void;
   onNearbyChange: (dest: DestinationItem | null) => void;
+  onPlaytestUpdate?: (state: PlaytestState) => void;
 }
 
 declare global {
@@ -73,6 +100,10 @@ export class CampusEngine {
   private camYaw = CAMPUS_META.spawn.facingRad; // 站在玩家身後
   private camPitch = 0.16;
   private camDist = 7.5;
+  private currentCamDist = 7.5;
+  private lastSafeDist = 7.5;
+  private smoothCamY = 0;
+  private smoothPlayerY = 0;
   private dragPointerId: number | null = null;
   private lastPointerX = 0;
   private lastPointerY = 0;
@@ -115,6 +146,20 @@ export class CampusEngine {
   private maxRouteDots = 260;
   private lastRouteSignature = '';
   private origConsoleError: typeof console.error;
+
+  // Playtest acceptance mode (strictly local, anonymous — no names collected)
+  private playtest: PlaytestState = {
+    active: false,
+    finished: false,
+    currentIndex: 0,
+    total: 0,
+    startedAtIso: null,
+    stops: [],
+  };
+  private playtestPrevHints = true;
+  private playtestStopStartTime = 0;
+  private playtestLastSampleTime = 0;
+  private playtestLastSamplePos = new THREE.Vector2();
 
   constructor(container: HTMLElement, callbacks: EngineCallbacks) {
     this.container = container;
@@ -261,9 +306,16 @@ export class CampusEngine {
     dom.addEventListener(
       'wheel',
       (e) => {
-        this.camDist = THREE.MathUtils.clamp(this.camDist + e.deltaY * 0.012, 2.5, 40);
+        e.preventDefault();
+        const scale = e.deltaMode === 1 ? 16 : e.deltaMode === 2 ? 120 : 1;
+        const delta = THREE.MathUtils.clamp(e.deltaY * scale, -180, 180);
+        // When zooming in while occluded against a wall/railing, start from actual safe distance so zoom never feels stuck
+        if (delta < 0 && this.camDist > this.lastSafeDist + 0.5) {
+          this.camDist = this.lastSafeDist;
+        }
+        this.camDist = THREE.MathUtils.clamp(this.camDist + delta * 0.015, 2.5, 40);
       },
-      { passive: true },
+      { passive: false },
     );
   }
 
@@ -295,6 +347,10 @@ export class CampusEngine {
   }
 
   public setHintsEnabled(enabled: boolean) {
+    if (this.playtest.active && enabled) {
+      // Keep hints strictly disabled while in playtest acceptance mode
+      return;
+    }
     this.hintsEnabled = enabled;
     this.syncGuidanceVisibility();
     this.emitSnapshot();
@@ -302,6 +358,168 @@ export class CampusEngine {
 
   public isHintsEnabled(): boolean {
     return this.hintsEnabled;
+  }
+
+  public getPlaytestState(): PlaytestState {
+    return {
+      ...this.playtest,
+      stops: this.playtest.stops.map((s) => ({ ...s, pathPoints: [...s.pathPoints] })),
+    };
+  }
+
+  /**
+   * Start a 5-stop blind playtest using destinations read dynamically from src/data/.
+   * No names or personal info are collected.
+   */
+  public startPlaytest(count = 5): boolean {
+    const pool = this.destinations.filter((d) => d.id !== this.spawnId);
+    if (pool.length === 0) return false;
+
+    // Fisher-Yates shuffle on non-spawn destinations
+    const shuffled = [...pool];
+    for (let i = shuffled.length - 1; i > 0; i--) {
+      const j = Math.floor(Math.random() * (i + 1));
+      [shuffled[i], shuffled[j]] = [shuffled[j], shuffled[i]];
+    }
+    const picked = shuffled.slice(0, Math.min(count, shuffled.length));
+
+    this.playtestPrevHints = this.hintsEnabled;
+    this.hintsEnabled = false;
+    this.syncGuidanceVisibility();
+
+    // Start player at the spawn gate for fair testing
+    if (this.spawnId) {
+      this.teleportTo(this.spawnId);
+    }
+
+    this.playtest = {
+      active: true,
+      finished: false,
+      currentIndex: 0,
+      total: picked.length,
+      startedAtIso: new Date().toISOString(),
+      stops: picked.map((d, idx) => ({
+        id: d.id,
+        name: d.name,
+        status: idx === 0 ? 'in_progress' : 'pending',
+        elapsedSec: 0,
+        pathLengthM: 0,
+        pathPoints:
+          idx === 0
+            ? [
+                {
+                  x: Math.round(this.playerPos.x * 10) / 10,
+                  z: Math.round(this.playerPos.z * 10) / 10,
+                  t: 0,
+                },
+              ]
+            : [],
+      })),
+    };
+    this.playtestStopStartTime = performance.now();
+    this.playtestLastSampleTime = this.playtestStopStartTime;
+    this.playtestLastSamplePos.set(this.playerPos.x, this.playerPos.z);
+
+    this.setTarget(picked[0].id);
+    this.callbacks.onPlaytestUpdate?.(this.getPlaytestState());
+    return true;
+  }
+
+  public skipPlaytestStop() {
+    if (!this.playtest.active) return;
+    const stop = this.playtest.stops[this.playtest.currentIndex];
+    if (!stop) return;
+    this.recordPlaytestPoint(true);
+    stop.elapsedSec = Math.round(((performance.now() - this.playtestStopStartTime) / 1000) * 10) / 10;
+    stop.status = 'skipped';
+    this.advancePlaytest();
+  }
+
+  public finishPlaytestEarly() {
+    if (!this.playtest.active) return;
+    const stop = this.playtest.stops[this.playtest.currentIndex];
+    if (stop && stop.status === 'in_progress') {
+      this.recordPlaytestPoint(true);
+      stop.elapsedSec = Math.round(((performance.now() - this.playtestStopStartTime) / 1000) * 10) / 10;
+      stop.status = 'skipped';
+    }
+    for (const s of this.playtest.stops) {
+      if (s.status === 'pending') s.status = 'skipped';
+    }
+    this.completePlaytest();
+  }
+
+  public cancelPlaytest() {
+    if (!this.playtest.active && !this.playtest.finished) return;
+    this.playtest = {
+      active: false,
+      finished: false,
+      currentIndex: 0,
+      total: 0,
+      startedAtIso: null,
+      stops: [],
+    };
+    this.hintsEnabled = this.playtestPrevHints;
+    this.syncGuidanceVisibility();
+    this.callbacks.onPlaytestUpdate?.(this.getPlaytestState());
+    this.emitSnapshot();
+  }
+
+  private recordPlaytestPoint(force = false) {
+    if (!this.playtest.active) return;
+    const stop = this.playtest.stops[this.playtest.currentIndex];
+    if (!stop || stop.status !== 'in_progress') return;
+    const now = performance.now();
+    const moved = Math.hypot(
+      this.playerPos.x - this.playtestLastSamplePos.x,
+      this.playerPos.z - this.playtestLastSamplePos.y,
+    );
+    if (!force && moved < 2.0 && now - this.playtestLastSampleTime < 2000) return;
+    if (moved > 0.05) {
+      stop.pathLengthM = Math.round((stop.pathLengthM + moved) * 10) / 10;
+    }
+    if (stop.pathPoints.length < 250) {
+      const t = Math.round(((now - this.playtestStopStartTime) / 1000) * 10) / 10;
+      stop.pathPoints.push({
+        x: Math.round(this.playerPos.x * 10) / 10,
+        z: Math.round(this.playerPos.z * 10) / 10,
+        t,
+      });
+    }
+    this.playtestLastSampleTime = now;
+    this.playtestLastSamplePos.set(this.playerPos.x, this.playerPos.z);
+  }
+
+  private advancePlaytest() {
+    const nextIdx = this.playtest.currentIndex + 1;
+    if (nextIdx >= this.playtest.stops.length) {
+      this.completePlaytest();
+      return;
+    }
+    this.playtest.currentIndex = nextIdx;
+    const nextStop = this.playtest.stops[nextIdx];
+    nextStop.status = 'in_progress';
+    nextStop.pathPoints = [
+      {
+        x: Math.round(this.playerPos.x * 10) / 10,
+        z: Math.round(this.playerPos.z * 10) / 10,
+        t: 0,
+      },
+    ];
+    this.playtestStopStartTime = performance.now();
+    this.playtestLastSampleTime = this.playtestStopStartTime;
+    this.playtestLastSamplePos.set(this.playerPos.x, this.playerPos.z);
+    this.setTarget(nextStop.id);
+    this.callbacks.onPlaytestUpdate?.(this.getPlaytestState());
+  }
+
+  private completePlaytest() {
+    this.playtest.active = false;
+    this.playtest.finished = true;
+    this.hintsEnabled = this.playtestPrevHints;
+    this.setTarget(null);
+    this.callbacks.onPlaytestUpdate?.(this.getPlaytestState());
+    this.emitSnapshot();
   }
 
   private syncGuidanceVisibility() {
@@ -344,12 +562,15 @@ export class CampusEngine {
     this.playerPos.set(node.x, 0, node.z);
     this.playerVelY = 0;
     this.isGrounded = true;
+    this.smoothPlayerY = 0;
+    this.smoothCamY = 0;
     // 抵達後面向建築；第一校門則面向校園內
     const lookYaw = Math.atan2(-(found.x - node.x), -(found.z - node.z));
     this.playerYaw = lookYaw;
     this.camYaw = lookYaw;
-    this.camera.position.copy(this.computeSafeCameraPos());
-    this.camera.lookAt(this.playerPos.x, this.playerPos.y + 1.8, this.playerPos.z);
+    this.currentCamDist = this.camDist;
+    this.camera.position.copy(this.computeSafeCameraPos(true));
+    this.camera.lookAt(this.playerPos.x, this.smoothCamY + 1.8, this.playerPos.z);
     this.playerRig.root.position.copy(this.playerPos);
     this.markVisited(found);
     this.recomputeRoute();
@@ -365,8 +586,9 @@ export class CampusEngine {
     return this.destinations;
   }
 
-  private computeSafeCameraPos(): THREE.Vector3 {
-    const head = new THREE.Vector3(this.playerPos.x, this.playerPos.y + 1.9, this.playerPos.z);
+  private computeSafeCameraPos(snap = false): THREE.Vector3 {
+    const targetY = snap ? this.playerPos.y : this.smoothCamY;
+    const head = new THREE.Vector3(this.playerPos.x, targetY + 1.9, this.playerPos.z);
     const dir = new THREE.Vector3(
       Math.sin(this.camYaw) * Math.cos(this.camPitch),
       Math.sin(this.camPitch),
@@ -374,18 +596,27 @@ export class CampusEngine {
     );
     let safeDist = this.camDist;
     this.cameraBlocked = false;
-    const step = 0.3;
+    const step = 0.35;
     for (let d = step; d <= this.camDist; d += step) {
-      const p = head.clone().addScaledVector(dir, d);
-      // collide() 以腳底高度判斷，鏡頭高度減去半身高即可沿用同一份碰撞資料
-      if (this.world.collide({ x: p.x, z: p.z }, p.y - 0.9)) {
-        safeDist = Math.max(0.9, d - step);
+      const px = head.x + dir.x * d;
+      const py = head.y + dir.y * d;
+      const pz = head.z + dir.z * d;
+      // Only treat as blocking camera if above stair-railing grazing noise
+      if (py > 0.2 && this.world.collide({ x: px, z: pz }, Math.max(0, py - 0.9))) {
+        safeDist = Math.max(1.4, d - step);
         this.cameraBlocked = true;
         break;
       }
     }
-    const out = head.addScaledVector(dir, safeDist);
-    out.y = Math.max(0.4, out.y);
+    this.lastSafeDist = safeDist;
+    if (snap) {
+      this.currentCamDist = safeDist;
+    } else {
+      const alpha = safeDist < this.currentCamDist ? 0.35 : 0.14;
+      this.currentCamDist = THREE.MathUtils.lerp(this.currentCamDist, safeDist, alpha);
+    }
+    const out = head.addScaledVector(dir, this.currentCamDist);
+    out.y = Math.max(0.5, out.y);
     return out;
   }
 
@@ -550,23 +781,40 @@ export class CampusEngine {
       }
     }
 
-    this.playerRig.root.position.copy(this.playerPos);
+    // Smooth vertical height on stairs so discrete step height never shakes character or camera
+    const yBlend = 1 - Math.exp(-14 * dt);
+    const camYBlend = 1 - Math.exp(-8.5 * dt);
+    this.smoothPlayerY = this.isGrounded
+      ? THREE.MathUtils.lerp(this.smoothPlayerY, this.playerPos.y, yBlend)
+      : this.playerPos.y;
+    this.smoothCamY = this.isGrounded
+      ? THREE.MathUtils.lerp(this.smoothCamY, this.playerPos.y, camYBlend)
+      : THREE.MathUtils.lerp(this.smoothCamY, this.playerPos.y, 1 - Math.exp(-12 * dt));
+
+    this.playerRig.root.position.set(this.playerPos.x, this.smoothPlayerY, this.playerPos.z);
     this.playerRig.root.rotation.y = this.playerYaw;
     this.playerRig.updateAnimation(dt, this.lastSpeed, this.isGrounded);
 
     // Smooth orbit camera behind player with obstacle pull-in
     const safeCam = this.computeSafeCameraPos();
-    this.camera.position.lerp(safeCam, Math.min(1, dt * 8.5));
-    this.camera.lookAt(this.playerPos.x, this.playerPos.y + 1.8, this.playerPos.z);
+    const camLerp = 1 - Math.exp(-11 * dt);
+    this.camera.position.lerp(safeCam, camLerp);
+    this.camera.lookAt(this.playerPos.x, this.smoothCamY + 1.8, this.playerPos.z);
 
     this.updateEnvironment(this.playerPos.x, this.playerPos.z, this.camera);
 
-    // Animate waypoints & beacon
+    // Animate waypoints & beacon (fade beam when camera is close so it never splits the screen)
     this.updateWaypoints(elapsed, this.unlockedWaypointIds);
     if (this.beaconGroup.visible) {
       const pulse = 1 + Math.sin(elapsed * 3.5) * 0.14;
       this.beaconRing.scale.set(pulse, pulse, 1);
-      (this.beaconBeam.material as THREE.MeshBasicMaterial).opacity = 0.22 + Math.sin(elapsed * 2.4) * 0.08;
+      const camToBeacon = Math.hypot(
+        this.camera.position.x - this.beaconGroup.position.x,
+        this.camera.position.z - this.beaconGroup.position.z,
+      );
+      const fade = THREE.MathUtils.clamp((camToBeacon - 4) / 10, 0, 1);
+      (this.beaconBeam.material as THREE.MeshBasicMaterial).opacity =
+        (0.22 + Math.sin(elapsed * 2.4) * 0.08) * fade;
     }
     if (this.routeDotPositions.length > 0) {
       for (let i = 0; i < this.routeDotPositions.length; i++) {
@@ -602,6 +850,10 @@ export class CampusEngine {
       this.callbacks.onNearbyChange(closest);
     }
 
+    if (this.playtest.active) {
+      this.recordPlaytestPoint(false);
+    }
+
     if (this.activeTarget) {
       const node = this.goals.get(this.activeTarget.id);
       if (node) {
@@ -609,7 +861,19 @@ export class CampusEngine {
         if (dist < 4.5 && this.lastArrivedTargetId !== this.activeTarget.id) {
           this.lastArrivedTargetId = this.activeTarget.id;
           this.markVisited(this.activeTarget);
-          this.callbacks.onArrive(this.activeTarget);
+          if (this.playtest.active) {
+            const stop = this.playtest.stops[this.playtest.currentIndex];
+            if (stop && stop.id === this.activeTarget.id) {
+              this.recordPlaytestPoint(true);
+              stop.elapsedSec =
+                Math.round(((performance.now() - this.playtestStopStartTime) / 1000) * 10) / 10;
+              stop.status = 'reached';
+              this.callbacks.onArrive(this.activeTarget);
+              this.advancePlaytest();
+            }
+          } else {
+            this.callbacks.onArrive(this.activeTarget);
+          }
         }
       }
     }
@@ -619,6 +883,14 @@ export class CampusEngine {
       this.snapshotAccum = 0;
       if (this.activeTarget && this.lastSpeed > 0.2) {
         this.recomputeRoute();
+      }
+      if (this.playtest.active) {
+        const stop = this.playtest.stops[this.playtest.currentIndex];
+        if (stop && stop.status === 'in_progress') {
+          stop.elapsedSec =
+            Math.round(((performance.now() - this.playtestStopStartTime) / 1000) * 10) / 10;
+        }
+        this.callbacks.onPlaytestUpdate?.(this.getPlaytestState());
       }
       this.emitSnapshot();
     }
@@ -671,6 +943,16 @@ export class CampusEngine {
       target: targetInfo,
       route: this.currentRoute.points,
       hintsEnabled: this.hintsEnabled,
+      playtest: {
+        active: this.playtest.active,
+        finished: this.playtest.finished,
+        currentIndex: this.playtest.currentIndex,
+        total: this.playtest.total,
+        currentTargetId: this.playtest.active
+          ? (this.playtest.stops[this.playtest.currentIndex]?.id ?? null)
+          : null,
+        reachedCount: this.playtest.stops.filter((s) => s.status === 'reached').length,
+      },
       visitedIds: Array.from(this.visitedIds),
       unlockedWaypointIds: Array.from(this.unlockedWaypointIds),
       questCompletedIds: Array.from(this.questCompletedIds),
