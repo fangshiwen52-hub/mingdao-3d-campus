@@ -18,6 +18,7 @@ import {
 import { buildCampus, type WaypointVisual } from './campusBuilder';
 import { buildEnvironment, type CampusEnvironment, type Weather } from './environment';
 import { createPlayerRig } from './character';
+import { describeSteps } from './directions';
 import { buildStudents } from './students';
 import { ROOMS, getRoomSpot } from '../data/rooms';
 import { EMPTY_ROUTE, describeFloors, type CampusNav, type RouteResult } from './pathfinding';
@@ -764,6 +765,12 @@ export class CampusEngine {
 
   public getSnapshotPublic(): EngineSnapshot {
     return this.getSnapshot();
+  }
+
+  /** 目前導航路線的文字步驟；關閉提示或沒有導航時回傳空陣列 */
+  public getRouteSteps(): string[] {
+    if (!this.activeTarget || !this.hintsEnabled || this.currentRoute.points.length < 2) return [];
+    return describeSteps(this.currentRoute.points, this.activeTarget.name);
   }
 
   public setWeather(w: Weather) {

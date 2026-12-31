@@ -857,3 +857,12 @@ body,
     margin: 6px auto 4px;
   }
 }
+
+.route-steps {
+  margin: 0;
+  padding-left: 22px;
+  max-height: 48vh;
+  overflow-y: auto;
+  font-size: 14px;
+  line-height: 1.7;
+}

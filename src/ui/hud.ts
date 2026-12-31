@@ -141,6 +141,7 @@ export class CampusHUD {
         <span class="dot" id="nav-dot"></span>
         <span>導航中：<strong>--</strong></span>
         <span id="nav-dist">-- m</span>
+        <button id="btn-steps">怎麼走</button>
         <button id="btn-clear-nav">取消</button>
       </div>
 
@@ -212,6 +213,11 @@ export class CampusHUD {
       const next = !this.engine.isHintsEnabled();
       this.engine.setHintsEnabled(next);
       this.showToast(next ? '👁 已開啟導航提示' : '🙈 已關閉導航提示（記憶找路模式）');
+    });
+    this.root.querySelector('#btn-steps')!.addEventListener('click', () => {
+      const showing = !this.infoCardEl.classList.contains('hidden') && this.infoCardEl.querySelector('.route-steps');
+      if (showing) this.infoCardEl.classList.add('hidden');
+      else this.showSteps();
     });
     this.root.querySelector('#btn-clear-nav')!.addEventListener('click', () => {
       this.engine.setTarget(null);
@@ -373,6 +379,19 @@ export class CampusHUD {
       }
       this.showToast(`已傳送至 ${dest.name}`);
     });
+  }
+
+  /** 從目前位置到目的地的文字步驟，方便先記路線或念給別人聽 */
+  private showSteps() {
+    const steps = this.engine.getRouteSteps();
+    if (!steps.length) return;
+    this.infoCardEl.innerHTML = `
+      <div class="info-header"><h3>從這裡怎麼走</h3></div>
+      <ol class="route-steps">${steps.map((s) => `<li>${s}</li>`).join('')}</ol>
+      <div class="info-meta">距離與走廊位置是依學校地圖推估。</div>
+      <div class="info-actions"><button class="hud-btn" id="info-close">關閉</button></div>`;
+    this.infoCardEl.classList.remove('hidden');
+    this.infoCardEl.querySelector('#info-close')!.addEventListener('click', () => this.infoCardEl.classList.add('hidden'));
   }
 
   private formatTimer(sec: number): string {
@@ -673,6 +692,7 @@ export class CampusHUD {
     hintsBtn.textContent = snap.hintsEnabled ? '🙈 關閉提示' : '👁 開啟提示';
     hintsBtn.classList.toggle('muted', !snap.hintsEnabled);
 
+    (this.root.querySelector('#btn-steps') as HTMLElement).style.display = this.latestPlaytest?.active || !snap.hintsEnabled ? 'none' : '';
     if (this.latestPlaytest?.active) {
       const cur = this.latestPlaytest.stops[this.latestPlaytest.currentIndex];
       this.navBannerEl.style.display = 'flex';
