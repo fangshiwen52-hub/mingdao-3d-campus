@@ -32,6 +32,7 @@ async function run(job) {
       roomsFailed: rooms.filter((r) => !fromGate(r.id)).map((r) => `${r.name} ${r.floor}`),
       pairs: pairs.length,
       pairsFailed: pairs.filter(([a, b]) => !(T.teleportTo(a.id) && T.walkRoute(b.id, 500).arrived)).map(([a, b]) => `${a.name} → ${b.name}`),
+      autoFailed: pairs.filter(([a, b]) => !(a.id === b.id || (T.teleportTo(a.id) && T.autoWalk(b.id)))).map(([a, b]) => `${a.name} → ${b.name}`),
       falls: rooms.map((r) => [r.name, T.wander(r.id, 1500)]).filter(([, h]) => h > 0.7).map(([n, h]) => `${n} ${h.toFixed(1)} m`),
     };
   }, [job, JOBS]);

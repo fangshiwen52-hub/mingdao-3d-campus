@@ -141,6 +141,7 @@ export class CampusHUD {
         <span class="dot" id="nav-dot"></span>
         <span class="nav-name"><span class="nav-label">導航中：</span><strong>--</strong></span>
         <span id="nav-dist">-- m</span>
+        <button id="btn-auto" class="nav-auto">🚶 帶我走</button>
         <button id="btn-steps">怎麼走</button>
         <button id="btn-clear-nav">取消</button>
       </div>
@@ -213,6 +214,12 @@ export class CampusHUD {
       const next = !this.engine.isHintsEnabled();
       this.engine.setHintsEnabled(next);
       this.showToast(next ? '👁 已開啟導航提示' : '🙈 已關閉導航提示（記憶找路模式）');
+    });
+    this.root.querySelector('#btn-auto')!.addEventListener('click', () => {
+      if (this.engine.toggleAutoWalk()) {
+        this.infoCardEl.classList.add('hidden');
+        this.showToast('沿路線帶你走，想自己走就推搖桿或按方向鍵');
+      }
     });
     this.root.querySelector('#btn-steps')!.addEventListener('click', () => {
       const showing = !this.infoCardEl.classList.contains('hidden') && this.infoCardEl.querySelector('.route-steps');
@@ -701,7 +708,9 @@ export class CampusHUD {
     hintsBtn.textContent = snap.hintsEnabled ? '🙈 關閉提示' : '👁 開啟提示';
     hintsBtn.classList.toggle('muted', !snap.hintsEnabled);
 
-    (this.root.querySelector('#btn-steps') as HTMLElement).style.display = this.latestPlaytest?.active || !snap.hintsEnabled ? 'none' : '';
+    const guideOff = this.latestPlaytest?.active || !snap.hintsEnabled || !snap.target || snap.target.routeDistance < 1.5;
+    for (const id of ['#btn-steps', '#btn-auto']) this.root.querySelector<HTMLElement>(id)!.style.display = guideOff ? 'none' : '';
+    this.root.querySelector('#btn-auto')!.textContent = snap.autoWalking ? '⏸ 停下' : '🚶 帶我走';
     if (this.latestPlaytest?.active) {
       const cur = this.latestPlaytest.stops[this.latestPlaytest.currentIndex];
       this.navBannerEl.style.display = 'flex';
@@ -715,7 +724,6 @@ export class CampusHUD {
       const dotEl = this.navBannerEl.querySelector('#nav-dot') as HTMLElement;
       const here = snap.target.routeDistance < 1.5;
       this.navBannerEl.querySelector('.nav-label')!.textContent = here ? '已抵達：' : '導航中：';
-      this.navBannerEl.querySelector<HTMLElement>('#btn-steps')!.style.display = here ? 'none' : '';
       if (here) {
         distEl.textContent = '';
         dotEl.style.visibility = 'hidden';

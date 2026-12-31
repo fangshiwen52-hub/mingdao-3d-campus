@@ -872,3 +872,27 @@ body,
   font-size: 14px;
   line-height: 1.7;
 }
+
+/* 帶我走 */
+.nav-banner .nav-auto {
+  background: #ffd95e;
+  border-color: #ffd95e;
+  color: #14243c;
+  font-weight: 700;
+  white-space: nowrap;
+}
+
+@media (max-width: 640px) {
+  .nav-banner {
+    flex-wrap: wrap;
+    justify-content: flex-end;
+  }
+  .nav-banner #nav-dist {
+    flex: 1 1 auto;
+    min-width: 45px;
+    max-width: calc(100% - 60px);
+  }
+  .nav-banner .nav-auto {
+    margin-left: auto;
+  }
+}

@@ -71,6 +71,7 @@ export interface EngineSnapshot {
   target: { id: string; name: string; distance: number; routeDistance: number; floorHint: string } | null;
   route: Array<{ x: number; z: number }>;
   hintsEnabled: boolean;
+  autoWalking: boolean;
   playtest: {
     active: boolean;
     awaitingNext: boolean;
@@ -110,6 +111,7 @@ declare global {
       setTarget: (id: string | null) => boolean;
       teleportTo: (id: string) => boolean;
       /** 以固定時間步沿導航路線走到目標，回傳是否抵達 */
+      autoWalk: (id: string) => boolean;
       walkRoute: (id: string, maxSeconds?: number) => { arrived: boolean; seconds: number; distance: number };
       listRooms: () => Array<{ id: string; name: string; floor: string; walkable: boolean }>;
       wander: (id: string, steps: number) => number;
@@ -142,6 +144,9 @@ export class CampusEngine {
 
   // Camera orbit state
   private arrivePitch = 0.1;
+  /** 「帶我走」：角色沿著路線自己走，使用者一動就交還控制 */
+  private autoPath: { points: { x: number; y: number; z: number }[]; k: number } | null = null;
+  private lastLookTime = -10; // 上次手動轉視角的時間；剛轉過就不自動跟上
   private arriveYaw: number | null = null; // 到教室後，鏡頭慢慢轉向教室外牆
   private camYaw = CAMPUS_META.spawn.facingRad; // 站在玩家身後
   private camPitch = 0.16;
@@ -343,6 +348,7 @@ export class CampusEngine {
       this.lastPointerX = e.clientX;
       this.lastPointerY = e.clientY;
       this.camYaw -= dx * 0.0055;
+      this.lastLookTime = this.clock.elapsedTime;
       this.camPitch = THREE.MathUtils.clamp(this.camPitch + dy * 0.004, -0.45, 1.3);
     });
     const endDrag = (e: PointerEvent) => {
@@ -707,6 +713,7 @@ export class CampusEngine {
   }
 
   public setTarget(destId: string | null): boolean {
+    this.autoPath = null;
     if (!destId) {
       this.activeTarget = null;
       this.currentRoute = EMPTY_ROUTE;
@@ -742,6 +749,7 @@ export class CampusEngine {
   }
 
   public teleportTo(destId: string): boolean {
+    this.autoPath = null;
     const found = this.findDestination(destId);
     if (!found) return false;
     const node = this.goals.get(found.id);
@@ -962,6 +970,7 @@ export class CampusEngine {
     // Q / E keyboard camera rotation
     if (this.keys.has('q')) this.camYaw += dt * 1.9;
     if (this.keys.has('e')) this.camYaw -= dt * 1.9;
+    if (this.keys.has('q') || this.keys.has('e')) this.lastLookTime = elapsed;
 
     // Compute input direction relative to camera yaw
     let inputForward = 0;
@@ -974,7 +983,10 @@ export class CampusEngine {
     inputRight += this.joyX;
 
     const inputLen = Math.hypot(inputForward, inputRight);
-    if (this.arriveYaw !== null && inputLen <= 0.05) {
+    if (inputLen > 0.05) this.autoPath = null;
+    const canFollow = this.dragPointerId === null && elapsed - this.lastLookTime > 1.2;
+    if (this.autoPath) this.stepAutoWalk(dt, canFollow);
+    if (this.arriveYaw !== null && inputLen <= 0.05 && !this.autoPath) {
       const diff = Math.atan2(Math.sin(this.arriveYaw - this.camYaw), Math.cos(this.arriveYaw - this.camYaw));
       this.camYaw += diff * Math.min(1, dt * 4);
       this.playerYaw = this.camYaw;
@@ -987,6 +999,8 @@ export class CampusEngine {
     if (inputLen > 0.05) {
       const nf = inputForward / Math.max(1, inputLen);
       const nr = inputRight / Math.max(1, inputLen);
+      // 往左右走時鏡頭慢慢跟著轉，手機單手也能轉彎；往後退時不轉
+      if (canFollow && nf > -0.3) this.camYaw -= nr * dt * 1.5;
       const fwdX = -Math.sin(this.camYaw);
       const fwdZ = -Math.cos(this.camYaw);
       const rightX = Math.cos(this.camYaw);
@@ -1019,7 +1033,7 @@ export class CampusEngine {
         this.isStuck = false;
         this.lastProgressPos.copy(this.playerPos);
       }
-    } else {
+    } else if (!this.autoPath) {
       this.lastSpeed = 0;
       this.stuckTimer = 0;
       this.isStuck = false;
@@ -1064,6 +1078,7 @@ export class CampusEngine {
 
     // Animate waypoints & beacon (fade beam when camera is close so it never splits the screen)
     this.updateWaypoints(elapsed, this.unlockedWaypointIds);
+    for (const w of this.waypoints) w.crystal.visible = Math.hypot(w.x - this.camera.position.x, w.z - this.camera.position.z) > 11;
     if (this.beaconGroup.visible) {
       const pulse = 1 + Math.sin(elapsed * 3.5) * 0.14;
       this.beaconRing.scale.set(pulse, pulse, 1);
@@ -1119,9 +1134,10 @@ export class CampusEngine {
       if (node) {
         const dist = Math.hypot(this.playerPos.x - node.x, this.playerPos.z - node.z);
         const reach = this.activeTarget.kind === 'room' ? 2.5 : 4.5;
-        if (dist < reach && Math.abs(this.playerPos.y - node.y) < 1.5 && this.lastArrivedTargetId !== this.activeTarget.id) {
+        if (dist < reach && Math.abs(this.playerPos.y - node.y) < 1.5 && !this.autoPath && this.lastArrivedTargetId !== this.activeTarget.id) {
           this.lastArrivedTargetId = this.activeTarget.id;
           this.markVisited(this.activeTarget);
+          this.recomputeRoute();
           const wall = this.activeTarget.kind === 'room' ? nearestWall(this.world, node.x, node.y, node.z) : null;
           if (wall) {
             const reachOut = wall.d - 0.5;
@@ -1153,6 +1169,61 @@ export class CampusEngine {
 
     this.renderer.render(this.scene, this.camera);
   };
+
+  /** 開始或停止「帶我走」。關閉提示或試玩驗收時不提供，免得變成代答 */
+  public toggleAutoWalk(): boolean {
+    if (this.autoPath || !this.activeTarget || !this.hintsEnabled || this.playtest.active) {
+      this.autoPath = null;
+      return false;
+    }
+    this.recomputeRoute();
+    const points = this.currentRoute.points;
+    if (points.length < 2) return false;
+    this.autoPath = { points: points.map((p) => ({ x: p.x, y: p.y, z: p.z })), k: 1 };
+    return true;
+  }
+
+  private stepAutoWalk(dt: number, turnCamera: boolean) {
+    const path = this.autoPath!;
+    let budget = 6 * dt;
+    const from = this.playerPos.clone();
+    while (budget > 1e-4 && path.k < path.points.length) {
+      const dx = path.points[path.k].x - this.playerPos.x;
+      const dz = path.points[path.k].z - this.playerPos.z;
+      const d = Math.hypot(dx, dz);
+      if (d < 0.35) {
+        path.k++;
+        continue;
+      }
+      const step = Math.min(budget, d, 0.2);
+      this.movePlayer((dx / d) * step, (dz / d) * step);
+      budget -= step;
+    }
+    const moved = Math.hypot(this.playerPos.x - from.x, this.playerPos.z - from.z);
+    this.lastSpeed = dt > 0 ? moved / dt : 0;
+    this.stuckTimer = moved < dt ? this.stuckTimer + dt : 0;
+    if (path.k >= path.points.length || this.stuckTimer > 1.5) {
+      this.autoPath = null;
+      this.stuckTimer = 0;
+      return;
+    }
+    // 看向前方約 3.5 公尺的路，轉彎才平順
+    let ahead = 0;
+    let look = path.points[path.k];
+    let prev: { x: number; z: number } = this.playerPos;
+    for (let i = path.k; i < path.points.length && ahead < 3.5; i++) {
+      look = path.points[i];
+      ahead += Math.hypot(look.x - prev.x, look.z - prev.z);
+      prev = look;
+    }
+    const heading = Math.atan2(-(look.x - this.playerPos.x), -(look.z - this.playerPos.z));
+    const turn = (a: number, b: number) => Math.atan2(Math.sin(b - a), Math.cos(b - a));
+    this.playerYaw += turn(this.playerYaw, heading) * Math.min(1, dt * 8);
+    if (turnCamera) {
+      this.camYaw += turn(this.camYaw, heading) * Math.min(1, dt * 2.6);
+      this.camPitch += (0.2 - this.camPitch) * Math.min(1, dt * 1.5);
+    }
+  }
 
   private walkRoute(id: string, maxSeconds = 300) {
     const reached = this.setTarget(id);
@@ -1201,6 +1272,7 @@ export class CampusEngine {
       target: targetInfo,
       route: this.currentRoute.points,
       hintsEnabled: this.hintsEnabled,
+      autoWalking: this.autoPath !== null,
       playtest: {
         active: this.playtest.active,
         awaitingNext: this.playtest.awaitingNext,
@@ -1264,6 +1336,13 @@ export class CampusEngine {
         setTarget: (id) => this.setTarget(id),
         teleportTo: (id) => this.teleportTo(id),
         walkRoute: (id, maxSeconds) => this.walkRoute(id, maxSeconds),
+        autoWalk: (id) => {
+          this.setTarget(id);
+          const goal = this.goals.get(id);
+          if (!goal || !this.toggleAutoWalk()) return false;
+          for (let i = 0; i < 9000 && this.autoPath; i++) this.stepAutoWalk(1 / 30, true);
+          return Math.hypot(goal.x - this.playerPos.x, goal.z - this.playerPos.z) < 1 && Math.abs(goal.y - this.playerPos.y) < 0.6;
+        },
         listRooms: () => ROOMS.map((r) => ({ id: r.id, name: r.name, floor: r.floor, walkable: !!getRoomSpot(r.id) })),
         wander: (id, steps) => this.wander(id, steps),
         probeCamera: (x, y, z) => {
