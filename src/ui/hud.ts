@@ -1,13 +1,21 @@
-import {
-  BUILDINGS,
-  CAMPUS_META,
-  LANDMARKS,
-  NAV_EDGES,
-  NAV_NODES,
-  QUEST_ORDER,
-  type DestinationItem,
-} from '../data/campus';
+import { BUILDINGS, CAMPUS_META, LANDMARKS, QUEST_ORDER, type DestinationItem } from '../data/campus';
+import layout from '../data/mingdao-campus.json';
 import type { CampusEngine, EngineSnapshot } from '../game/engine';
+
+const MINIMAP_COLORS: Record<string, string> = {
+  cityblock: '#8a9099',
+  paver: '#ddd6c6',
+  concrete: '#c4c4bf',
+  asphalt: '#a9acb0',
+  lane: '#b9babb',
+  brick: '#c99a86',
+  trail: '#c2ad94',
+  grass: '#73ab62',
+  pitch: '#53a64b',
+  track: '#2b70ba',
+  courtgray: '#a9b8c6',
+  water: '#4ea8d4',
+};
 
 export class CampusHUD {
   private root: HTMLElement;
@@ -51,7 +59,7 @@ export class CampusHUD {
           <button class="hud-btn" id="btn-hints">🙈 關閉提示</button>
           <button class="hud-btn" id="btn-gate" title="回到 ${spawnLabel}">⟲ 回校門</button>
         </div>
-        <div class="status-badge" title="${CAMPUS_META.layoutNote}">⚠ ${CAMPUS_META.layoutVerified ? '已校正佈局' : '示意佈局 · 待官方地圖校正'}</div>
+        <div class="status-badge" title="${CAMPUS_META.layoutNote}">⚠ 位置依官方地圖推估，非實測</div>
       </div>
 
       <div class="hud-card drawer hidden" id="search-drawer">
@@ -307,76 +315,30 @@ export class CampusHUD {
     const ctx = this.minimapCtx;
     const w = this.minimapCanvas.width;
     const h = this.minimapCanvas.height;
-
-    // Derive world-to-minimap transform dynamically from CAMPUS_META.bounds
-    const pad = 6;
-    const minX = CAMPUS_META.bounds.minX - pad;
-    const maxX = CAMPUS_META.bounds.maxX + pad;
-    const minZ = CAMPUS_META.bounds.minZ - pad;
-    const maxZ = CAMPUS_META.bounds.maxZ + pad;
-    const spanX = Math.max(1, maxX - minX);
-    const spanZ = Math.max(1, maxZ - minZ);
-    const toX = (x: number) => ((x - minX) / spanX) * w;
-    const toY = (z: number) => ((z - minZ) / spanZ) * h;
-
-    // Grass background
-    ctx.fillStyle = '#73ab62';
-    ctx.fillRect(0, 0, w, h);
-
-    // Draw campus bounds outline
-    ctx.strokeStyle = 'rgba(255,255,255,0.45)';
-    ctx.lineWidth = 1;
-    ctx.strokeRect(
-      toX(CAMPUS_META.bounds.minX),
-      toY(CAMPUS_META.bounds.minZ),
-      ((CAMPUS_META.bounds.maxX - CAMPUS_META.bounds.minX) / spanX) * w,
-      ((CAMPUS_META.bounds.maxZ - CAMPUS_META.bounds.minZ) / spanZ) * h,
-    );
-
-    // Walkways derived dynamically from NAV_NODES + NAV_EDGES
-    const nodeById = new Map(NAV_NODES.map((n) => [n.id, n]));
-    ctx.strokeStyle = '#ddd6c6';
-    ctx.lineWidth = 5;
-    ctx.lineCap = 'round';
-    for (const edge of NAV_EDGES) {
-      const a = nodeById.get(edge.from);
-      const b = nodeById.get(edge.to);
-      if (!a || !b) continue;
+    const { minX, maxX, minZ, maxZ } = CAMPUS_META.bounds;
+    const scale = Math.min(w / (maxX - minX), h / (maxZ - minZ));
+    const padX = (w - (maxX - minX) * scale) / 2;
+    const padZ = (h - (maxZ - minZ) * scale) / 2;
+    const toX = (x: number) => padX + (x - minX) * scale;
+    const toY = (z: number) => padZ + (z - minZ) * scale;
+    const fill = (poly: number[][], color: string) => {
+      ctx.fillStyle = color;
       ctx.beginPath();
-      ctx.moveTo(toX(a.x), toY(a.z));
-      ctx.lineTo(toX(b.x), toY(b.z));
-      ctx.stroke();
-    }
+      for (const [x, z] of poly) ctx.lineTo(toX(x), toY(z));
+      ctx.closePath();
+      ctx.fill();
+    };
 
-    // Track / landmark markers derived from LANDMARKS
-    for (const lm of LANDMARKS) {
-      if (lm.id.includes('blue-run') || lm.name.includes('跑道') || lm.name.includes('操場')) {
-        ctx.fillStyle = '#2b70ba';
-        ctx.beginPath();
-        ctx.roundRect(toX(lm.x) - 34, toY(lm.z) - 16, 68, 32, 14);
-        ctx.fill();
-        ctx.fillStyle = '#53a64b';
-        ctx.beginPath();
-        ctx.roundRect(toX(lm.x) - 24, toY(lm.z) - 9, 48, 18, 9);
-        ctx.fill();
-      } else if (lm.isSpawn) {
-        ctx.fillStyle = '#b9342c';
-        ctx.fillRect(toX(lm.x) - 6, toY(lm.z) - 3, 12, 6);
-      }
+    ctx.fillStyle = '#5b6470';
+    ctx.fillRect(0, 0, w, h);
+    for (const g of layout.ground.layers) {
+      const color = MINIMAP_COLORS[g.kind];
+      if (color) fill(g.footprint, color);
     }
-
-    // Buildings (only highlight target when hints are enabled!)
     for (const b of BUILDINGS) {
-      const bx = toX(b.x - b.width / 2);
-      const by = toY(b.z - b.depth / 2);
-      const bw = Math.max(2, (b.width / spanX) * w);
-      const bh = Math.max(2, (b.depth / spanZ) * h);
-      const isHighlighted = snap.hintsEnabled && b.id === snap.target?.id;
-      ctx.fillStyle = isHighlighted ? '#ffd95e' : '#f1f5f9';
-      ctx.fillRect(bx, by, bw, bh);
-      ctx.strokeStyle = b.signColor;
-      ctx.lineWidth = 1;
-      ctx.strokeRect(bx, by, bw, bh);
+      const color = snap.hintsEnabled && b.id === snap.target?.id ? '#ffd95e' : '#f1f5f9';
+      const parts = layout.buildings.find((l) => l.id === b.layoutId)!.model.parts;
+      for (const p of parts) fill(p.footprint, color);
     }
 
     // Active route line (hidden when hints are OFF)
