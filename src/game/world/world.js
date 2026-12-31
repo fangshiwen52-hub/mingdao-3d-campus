@@ -71,7 +71,7 @@ export function buildWorld(D, scene) {
   const TEX = { C: 'c', k: 'c', b: null, t: 's' };
   const roofTrees = [];
   function buildPart(bd, pt) {
-    let p = pt.footprint, st = pt.facadeStyles, gaps = pt.gaps ?? []; const n = p.length, fh = pt.floorHeightM, W = pt.palette === 'white' && st.every(s => s === 'n') ? 'neutral' : wallMat[pt.palette];
+    let p = pt.footprint, st = pt.facadeStyles, gaps = pt.gaps ?? []; const I = pt.interior; const n = p.length, fh = pt.floorHeightM, W = pt.palette === 'white' && st.every(s => s === 'n') ? 'neutral' : wallMat[pt.palette];
     if (area(p) < 0) { p = [...p].reverse(); st = [...st.slice(0, n - 1)].reverse().concat(st[n - 1]); }
     const core = offset(p, st.map(s => RECESS[s])), y = l => l * fh, B = pt.baseLevel, V = pt.voidLevels, F = pt.floors, top = y(B + F);
     const gapped = (a, b, l = 1) => gaps.some(g => (g[3] ?? [1]).includes(l) && Math.hypot((a[0] + b[0]) / 2 - g[0], (a[1] + b[1]) / 2 - g[1]) < g[2]);
@@ -80,7 +80,7 @@ export function buildWorld(D, scene) {
     const outA = offset(p, .14), outB = offset(p, -.12);
     const band = (i, y0, y1, m = W, A = outA, Bz = outB) => { const j = (i + 1) % n; S.wall(m, A[i], A[j], y0, y1); S.wall(m, Bz[j], Bz[i], y0, y1); S.cap(m, [A[i], A[j], Bz[j], Bz[i]], y1); S.cap(m, [A[i], A[j], Bz[j], Bz[i]], y0, false); };
     // 樓板
-    for (let l = B + (B ? 0 : 1); l <= B + F; l++) { if (l <= B + V && l > B && V) { if (l < B + V) continue; } if (l === B && V) continue; const t = pt.deck ? .3 : .28; if (pt.deck && l === B + F && pt.roof === 'none') continue; S.prism(p, y(l) - t, y(l), W, l === B + F ? 'roof' : 'floor', 'slabUnder'); slabs.push(boxed(p, y(l))); if (l < B + F && (bd.id === 'mingdao' || pt.deck || pt.walk)) surface(offset(p, .08), y(l)); }
+    for (let l = B + (B ? 0 : 1); l <= B + F; l++) { if (l <= B + V && l > B && V) { if (l < B + V) continue; } if (l === B && V) continue; const t = pt.deck ? .3 : .28; if (pt.deck && l === B + F && pt.roof === 'none') continue; for (const q of I && l < B + I.levels ? I.slabs : [p]) { S.prism(orient(q), y(l) - t, y(l), W, l === B + F ? 'roof' : 'floor', 'slabUnder'); slabs.push(boxed(q, y(l))); if (l < B + F && (bd.id === 'mingdao' || pt.deck || pt.walk)) surface(offset(orient(q), I ? .05 : .08), y(l)); } }
     // 主體牆面
     const solidFrom = y(B + V);
     if (!pt.deck) {
@@ -88,15 +88,27 @@ export function buildWorld(D, scene) {
         const s = st[i], a = core[i], b = core[(i + 1) % n], L = Math.hypot(b[0] - a[0], b[1] - a[1]); if (L < .05) continue;
         const N = normal(a, b), key = s in TEX ? TEX[s] : s;
         if (s === 'a') { luntang(a, b, N, L); continue; }
-        if (key === 'p' || pt.palette === 'gray') { S.wall(W, a, b, solidFrom, top); continue; }
+        // 出入口：開口所在的那一段改成素牆、留洞、加門楣
+        const eL = Math.hypot(b[0] - a[0], b[1] - a[1]), eu = [(b[0] - a[0]) / eL, (b[1] - a[1]) / eL], along = q => (q[0] - a[0]) * eu[0] + (q[1] - a[1]) * eu[1], off = q => Math.abs((q[0] - a[0]) * eu[1] - (q[1] - a[1]) * eu[0]), pq = t => [a[0] + eu[0] * t, a[1] + eu[1] * t];
+        const holes = (I?.openings ?? []).filter(o => off(o.a) < 1.2 && off(o.b) < 1.2 && Math.min(along(o.a), along(o.b)) > -.4 && Math.max(along(o.a), along(o.b)) < eL + .4).map(o => ({ t: [along(o.a), along(o.b)].sort((x, y) => x - y), levels: o.levels }));
+        const cut = (t0, t1, l) => { const h = holes.find(h => h.levels.includes(l) && h.t[0] < t1 && h.t[1] > t0); if (!h) return false; const u0 = Math.max(t0, h.t[0]), u1 = Math.min(t1, h.t[1]); if (u0 > t0 + .02) S.wall(W, pq(t0), pq(u0), y(l), y(l + 1)); if (u1 < t1 - .02) S.wall(W, pq(u1), pq(t1), y(l), y(l + 1)); S.wall(W, pq(u0), pq(u1), y(l) + 2.7, y(l + 1)); return true; };
+        for (const h of holes) for (let l = B + V; l < B + F; l++) if (!h.levels.includes(l)) { const c = pq((h.t[0] + h.t[1]) / 2); solid(rect(c[0], c[1], h.t[1] - h.t[0] + .3, .3, ...eu), y(l), y(l + 1)); }
+        if (key === 'p' || pt.palette === 'gray') { if (holes.length) { for (let l = B + V; l < B + F; l++) if (!cut(0, eL, l)) S.wall(W, a, b, y(l), y(l + 1)); } else S.wall(W, a, b, solidFrom, top); continue; }
         const bay = s === 'm' ? 7.4 : s === 'h' ? 5.7 : s === 'G' ? 5 : s === 'g' || s === 'D' ? 3.6 : 4.2, nb = Math.max(1, Math.round(L / bay)), full = s === 'm';
         for (let l = B + V; l < (full ? B + V + 1 : B + F); l++) for (let k = 0; k < nb; k++) {
           const q = t => [a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t], f = Math.min(1, L / bay / nb * 1.0), dark = pt.dark && l < B + pt.dark, kk = dark ? 'd' : key === 'g' && pt.palette === 'darkglass' ? 'k' : key;
+          if (holes.length && cut(k / nb * L, (k + 1) / nb * L, l)) continue;
           S.wall(kk + (R() < .5 ? '*' : ''), q(k / nb), q((k + 1) / nb), y(l), y(l + 1), [0, 0, f, 0, f, 1, 0, 1]);
         }
       }
       if (V) S.cap('slabUnder', core, solidFrom, false);
-      solid(core, solidFrom, top);
+      if (!I) solid(core, solidFrom, top);
+      else {
+        for (const q of I.solids) solid(q, solidFrom, top); if (I.levels < F) for (const q of I.hall) solid(q, y(B + I.levels), top);
+        for (const q of I.hall) S.cap('floor', orient(q), .05); for (const e of I.extra) { S.prism(orient(e.footprint), 0, e.y, 'granite', 'floor'); surface(e.footprint, e.y); }
+        for (const [a, b] of I.walls) { const L = Math.hypot(b[0] - a[0], b[1] - a[1]), nb = Math.max(1, Math.round(L / 4.2)), q = t => [a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t], f = Math.min(1, L / 4.2 / nb); for (let l = B; l < B + I.levels; l++) for (let k = 0; k < nb; k++) { if (L < 2.6) S.wall('white', q((k + 1) / nb), q(k / nb), y(l), y(l + 1)); else S.wall('c' + (R() < .5 ? '*' : ''), q((k + 1) / nb), q(k / nb), y(l), y(l + 1), [0, 0, f, 0, f, 1, 0, 1]); } }
+        for (const [x, z, r] of I.lights) for (let l = B; l < B + I.levels; l++) S.box('ceillight', x, z, 1.3, .22, y(l + 1) - .36, y(l + 1) - .29, Math.cos(r), Math.sin(r));
+      }
     }
     if (B === 0 && !V && st.some(q => 'cCk'.includes(q))) { S.cap('floor', p, .06); }
     // 立面層次
@@ -118,7 +130,7 @@ export function buildWorld(D, scene) {
         for (let l = B + Math.max(V, 1); l < B + F; l++) for (let j = 0; j < k; j++) if (R() < .62) { const c = at(i, (j + (s === 'h' ? .5 : .7) + (R() - .5) * .12) / k, rec + .24), h0 = s === 'h' ? y(l) + 1.56 : y(l) + .55; S.box('metal', c[0], c[1], .95, .44, h0 - .05, h0, ...u); S.box('neutral', c[0], c[1], .84, .36, h0, h0 + .6, ...u); const f = [c[0] + N[0] * .19, c[1] + N[1] * .19], q = t => [f[0] + u[0] * t, f[1] + u[1] * t]; S.wall('acface', q(-.42), q(.42), h0, h0 + .6, [0, 0, 1, 0, 1, 1, 0, 1]); }
         if (s !== 'h') for (let j = 1; j < k; j += 2) { const c = at(i, j / k, .2); S.cyl('neutral', c[0], c[1], .06, solidFrom, top, 6); }
       }
-      if (s === 'h') { const k = Math.max(1, Math.round(L / 5.7)); for (let l = B; l < B + F; l++) for (let j = 0; j < k; j++) { const c = at(i, (j + .5) / k, .05); S.box('white', c[0], c[1], L / k - .95, .55, y(l) + .05, y(l) + 1.55, ...u); S.box('white', c[0], c[1], L / k - .6, .18, y(l) + 2.98, y(l) + 3.3, ...u); } }
+      if (s === 'h') { const k = Math.max(1, Math.round(L / 5.7)); for (let l = B; l < B + F; l++) for (let j = 0; j < k; j++) { const c = at(i, (j + .5) / k, .05); if (I?.openings.some(o => o.levels.includes(l) && Math.hypot((o.a[0] + o.b[0]) / 2 - c[0], (o.a[1] + o.b[1]) / 2 - c[1]) < 2.5)) continue; S.box('white', c[0], c[1], L / k - .95, .55, y(l) + .05, y(l) + 1.55, ...u); S.box('white', c[0], c[1], L / k - .6, .18, y(l) + 2.98, y(l) + 3.3, ...u); } }
       if (s === 'D') for (let l = B; l <= B + F; l++) band(i, y(l) - .45, y(l) + .3);
       if (s === 'e') for (let l = B + (pt.dark || 0); l <= B + F; l++) { const c = at(i, .5, .35); S.box(W, c[0], c[1], L + .7, 1.7, y(l) - .22, y(l), ...u); }
       if (s === 's') for (let l = B + V; l < B + F; l++) { const c = at(i, .5, .3); S.box('white', c[0], c[1], L, .8, y(l) + 3.05, y(l) + 3.25, ...u); S.box('white', c[0], c[1], L, .5, y(l) - .1, y(l) + .95, ...u); }
@@ -162,7 +174,7 @@ export function buildWorld(D, scene) {
     S.box('white', c[0] + 2.5, c[1], 17.5, 5, 3.4, 5.4, ...u, 'roof'); for (const s of [-8, -2.8, 2.8, 8]) block('white', c[0] + 4.4 + u[0] * s, c[1] + u[1] * s, .45, .6, 0, 3.4, ...u);
     for (let k = 0; k < 4; k++) { const d = 8.2 + (3 - k) * .4, w = 19 + (3 - k) * .6; S.box('granite', c[0] + d / 2, c[1], w, d, 0, .15 * (k + 1), ...u, k === 3 ? 'floor' : 'granite'); surface(rect(c[0] + d / 2, c[1], w, d, ...u), .15 * (k + 1)); }
     walk.water = rect(c[0] + 4.5, c[1], 20.5, 9.8, ...u);
-    S.box('d', c[0] + .25, c[1], 14, .3, .6, 3.4, ...u);
+    for (const [t, w] of [[-5.85, 2.3], [3.15, 7.7]]) S.box('d', c[0] + .25 + u[0] * t, c[1] + u[1] * t, w, .3, .6, 3.4, ...u); // 中間留大門
     // 平台前修剪過的矮樹籬（照片 20）、南側無障礙坡道與綠色玻璃欄杆、池邊植栽；坡道長度與植栽位置為示意
     for (const [t, w] of [[-6.6, 4.4], [-1.6, 4.2], [3.3, 4], [7.6, 3]]) { S.box('granite', c[0] + 11.2 + u[0] * t, c[1] + u[1] * t, w, 1.3, 0, .7, ...u, 'hedge'); S.box('hedge', c[0] + 11.2 + u[0] * t, c[1] + u[1] * t, w - .04, 1.26, .02, .72, ...u); solid(rect(c[0] + 11.2 + u[0] * t, c[1] + u[1] * t, w, 1.3, ...u), 0, 1); }
     { const x0 = c[0] + 6.9, x1 = x0 + 1.9, z0 = c[1] + 9.9, z1 = z0 + 7.5, H = z => .6 * Math.max(0, Math.min(1, (z1 - z) / (z1 - z0))), Q = (x, z, h) => [x, h, z];
@@ -212,11 +224,13 @@ export function buildWorld(D, scene) {
       for (const n of l.levels) { flight(a, b, w, n * l.riseM, (n + 1) * l.riseM, 0); if (!l.openLevels.includes(n)) { S.box('metal', a[0], a[1], .08, w, n * l.riseM + .2, n * l.riseM + 1.1, ...u); solid(rect(a[0], a[1], .3, w, ...u), n * l.riseM, n * l.riseM + 1.2); } }
       for (const t of [.12, .8]) for (const s of [-1, 1]) { const x = a[0] + (b[0] - a[0]) * t - u[1] * s * (w / 2 + .3), z = a[1] + (b[1] - a[1]) * t + u[0] * s * (w / 2 + .3); S.cyl('white', x, z, .32, 0, (l.levels.at(-1) + t) * l.riseM, 14); solid(rect(x, z, .6, .6), 0, 22); }
     }
-    if (l.type === 'stairwell') { // 雙跑樓梯，每層一折
-      const [x0, z0, x1, z1] = l.rect, m = (x0 + x1) / 2, w = m - x0 - .12, T = z0 + 1.7, h = l.riseM;
-      for (let k = 0; k < l.levels - 1; k++) { flight([m + .12 + w / 2, z1], [m + .12 + w / 2, T], w, k * h, (k + .5) * h, 10, false); const y = (k + .5) * h, p = [[x0, z0], [x1, z0], [x1, T], [x0, T]]; S.prism(p, y - .3, y, 'white', 'granite', 'slabUnder'); surface(p, y); flight([x0 + w / 2, T], [x0 + w / 2, z1], w, y, (k + 1) * h, 10, false); }
-      const top = l.levels * h; for (const [x, a, b] of [[m, T + .05, z1 - .1], [x0, z0, z1], [x1, z0, z1]]) { S.box('white', x, (a + b) / 2, .18, b - a, 0, x === m ? top - h + 1.1 : top); solid(rect(x, (a + b) / 2, .18, b - a), 0, top); }
-      S.prism([[x0, z0], [x1, z0], [x1, z1], [x0, z1]], top - .28, top, 'white', 'roof', 'slabUnder'); S.box('metal', (m + x1) / 2, z1, x1 - m, .08, top - h + .2, top - h + 1.1); solid(rect((m + x1) / 2, z1, x1 - m, .3), top - h, top - h + 1.2);
+    if (l.type === 'stairwell') { // 雙跑樓梯，每層一折；frame 是斜向大樓的局部座標，inner 表示在大樓內部（不另做屋頂）
+      const [x0, z0, x1, z1] = l.rect, m = (x0 + x1) / 2, w = m - x0 - .12, T = z0 + 1.7, h = l.riseM, F = l.frame ?? { o: [0, 0], u: [1, 0] }, fu = F.u, P = (x, z) => [F.o[0] + fu[0] * x - fu[1] * z, F.o[1] + fu[1] * x + fu[0] * z];
+      const bx = (M, x, z, W, d, y0, y1, hard = [y0, y1]) => { const c = P(x, z); S.box(M, c[0], c[1], W, d, y0, y1, ...fu); solid(rect(c[0], c[1], W, Math.max(d, .18), ...fu), ...hard); };
+      for (let k = 0; k < l.levels - 1; k++) { flight(P(m + .12 + w / 2, z1), P(m + .12 + w / 2, T), w, k * h, (k + .5) * h, 10, false); const y = (k + .5) * h, p = [P(x0, z0), P(x1, z0), P(x1, T), P(x0, T)]; S.prism(p, y - .3, y, 'white', 'granite', 'slabUnder'); surface(p, y); flight(P(x0 + w / 2, T), P(x0 + w / 2, z1), w, y, (k + 1) * h, 10, false); }
+      const top = l.levels * h - (l.inner ? .3 : 0); for (const [x, a, b] of [[m, T + .05, z1 - .1], [x0, z0, z1], [x1, z0, z1]]) bx('white', x, (a + b) / 2, .18, b - a, 0, x === m ? l.levels * h - h + 1.1 : top, [0, top]);
+      if (l.inner) bx('white', m, z0, x1 - x0, .18, 0, top); else S.prism([P(x0, z0), P(x1, z0), P(x1, z1), P(x0, z1)], top - .28, top, 'white', 'roof', 'slabUnder');
+      bx('metal', (m + x1) / 2, z1, x1 - m, .08, (l.levels - 1) * h + .2, (l.levels - 1) * h + 1.1);
     }
     if (l.type === 'corner-stairs') {
       const [a, b] = l.path, w = l.widthM, [p, q] = l.landing;
@@ -369,7 +383,7 @@ export function buildWorld(D, scene) {
   function crown(n, sx, sy, cy, size) { const b = new Buckets(), g = b.get('x'); for (let i = 0; i < n; i++) { const u = R() * 2 - 1, a = R() * 6.283, r = .55 + .45 * Math.cbrt(R()), s = Math.sqrt(1 - u * u), c = new THREE.Vector3(s * Math.cos(a) * sx * r, cy + u * sy * r, s * Math.sin(a) * sx * r), e = new THREE.Euler(R() * 3, R() * 6, R() * 3), X = new THREE.Vector3(size * (.7 + R() * .6), 0, 0).applyEuler(e), Y = new THREE.Vector3(0, size * (.7 + R() * .6), 0).applyEuler(e), k = g.p.length / 3; for (const [p, q] of [[-1, -1], [1, -1], [1, 1], [-1, 1]]) { const v = c.clone().addScaledVector(X, p).addScaledVector(Y, q); g.p.push(v.x, v.y, v.z); const N = v.clone().sub(new THREE.Vector3(0, cy - sy * .5, 0)).normalize(); g.n.push(N.x, N.y, N.z); g.u.push((p + 1) / 2, (q + 1) / 2); } g.i.push(k, k + 1, k + 2, k, k + 2, k + 3); } return b.geometry(g); }
   function fronds() { const b = new Buckets(), g = b.get('x'); for (let i = 0; i < 15; i++) { const a = i / 15 * 6.283 + R() * .3, el = .75 - (i % 3) * .5; let r = 0, y = 1; const w = .055; let pr; for (let s = 0; s <= 5; s++) { const an = el - s * .32, L = s ? .062 : 0; r += Math.cos(an) * L; y += Math.sin(an) * L; const q = [Math.cos(a) * r, y, Math.sin(a) * r], o = [-Math.sin(a) * w, 0, Math.cos(a) * w]; if (pr) { const k = g.p.length / 3; for (const [p, z, u, v] of [[pr, -1, (s - 1) / 5, 0], [q, -1, s / 5, 0], [q, 1, s / 5, 1], [pr, 1, (s - 1) / 5, 1]]) { g.p.push(p[0] + o[0] * z, p[1], p[2] + o[2] * z); g.n.push(0, 1, 0); g.u.push(u, v); } g.i.push(k, k + 1, k + 2, k, k + 2, k + 3); } pr = q; } } return b.geometry(g); }
   const kinds = { broad: [new THREE.CylinderGeometry(.014, .026, .55, 7).translate(0, .25, 0), bark, crown(230, .36, .3, .68, .066), leafM(leafT, 0xe6f0d8)], slim: [new THREE.CylinderGeometry(.008, .02, .95, 6).translate(0, .47, 0), bark, crown(150, .14, .4, .6, .042), leafM(leafT, 0xdfe8a0)], palm: [new THREE.CylinderGeometry(.018, .028, 1, 9).translate(0, .5, 0), palmBark, fronds(), leafM(frondT)], red: [new THREE.CylinderGeometry(.012, .022, .55, 7).translate(0, .25, 0), bark, crown(170, .3, .28, .66, .062), leafM(leafT, 0xffc890)], pink: [new THREE.CylinderGeometry(.012, .022, .55, 7).translate(0, .25, 0), bark, crown(170, .32, .26, .66, .062), leafM(leafT, 0xffb7d8)], shrub: [new THREE.CylinderGeometry(.03, .05, .3, 5).translate(0, .15, 0), bark, crown(80, .55, .42, .45, .13), leafM(leafT, 0xd3e2b8)] };
-  for (const [k, [tg, tm, lg, lm]] of Object.entries(kinds)) { const L = D.trees.items.concat(roofTrees).filter(t => t[2] === k); if (!L.length) continue; const A = new THREE.InstancedMesh(tg, tm, L.length), B = new THREE.InstancedMesh(lg, lm, L.length), m = new THREE.Matrix4(), q = new THREE.Quaternion(), c = new THREE.Color(); L.forEach(([x, z, , h, y0 = 0], i) => { q.setFromAxisAngle(new THREE.Vector3(0, 1, 0), R() * 6.28); const w = h * (.9 + R() * .25); m.compose(new THREE.Vector3(x, y0, z), q, new THREE.Vector3(w, h, w)); A.setMatrixAt(i, m); B.setMatrixAt(i, m); const v = .85 + R() * .3; B.setColorAt(i, c.setRGB(v, v, v * .95)); solid(rect(x, z, .5, .5), 0, 3); }); for (const o of [A, B]) { o.castShadow = o.receiveShadow = true; o.frustumCulled = false; scene.add(o); } }
+  for (const [k, [tg, tm, lg, lm]] of Object.entries(kinds)) { const L = D.trees.items.concat(roofTrees).filter(t => t[2] === k); if (!L.length) continue; const A = new THREE.InstancedMesh(tg, tm, L.length), B = new THREE.InstancedMesh(lg, lm, L.length), m = new THREE.Matrix4(), q = new THREE.Quaternion(), c = new THREE.Color(); L.forEach(([x, z, , h, y0 = 0], i) => { q.setFromAxisAngle(new THREE.Vector3(0, 1, 0), R() * 6.28); const w = h * (.9 + R() * .25); m.compose(new THREE.Vector3(x, y0, z), q, new THREE.Vector3(w, h, w)); A.setMatrixAt(i, m); B.setMatrixAt(i, m); const v = .85 + R() * .3; B.setColorAt(i, c.setRGB(v, v, v * .95)); solid(rect(x, z, .5, .5), y0, y0 + 3); }); for (const o of [A, B]) { o.castShadow = o.receiveShadow = true; o.frustumCulled = false; scene.add(o); } }
   // ---------- 周邊街屋（示意） ----------
   { const T = tex(cv(256, 256, g => { g.fillStyle = '#ffffff'; g.fillRect(0, 0, 256, 256); for (let y = 0; y < 4; y++) { g.fillStyle = 'rgba(0,0,0,.07)'; g.fillRect(0, y * 64 + 56, 256, 5); for (let x = 0; x < 3; x++) { g.fillStyle = `hsl(205 12% ${42 + R() * 18}%)`; g.fillRect(x * 85 + 18, y * 64 + 18, 50, 28); } } })), P = [0xd9d2c5, 0xcfcac0, 0xe2ddd4, 0xc8b8a4, 0xd8c9b4, 0xbfc3c2], L = D.surroundings.items;
     const near = L.filter(b => Math.hypot(b[0] + 20, b[1] - 130) < 430), far = L.filter(b => !near.includes(b)), geos = {}; const mk = (list, cast) => { for (const fl of [2, 3, 4, 5, 10]) { const Z = list.filter(b => { const f = Math.round(b[4] / 3.2); return fl === 10 ? f > 6 : fl === 2 ? f <= 2 : fl === Math.min(5, f) && f <= 6; }); if (!Z.length) continue; const g = new THREE.BoxGeometry(1, 1, 1).translate(0, .5, 0), uv = g.attributes.uv; for (let i = 0; i < uv.count; i++) { const top = i >= 8 && i < 16; uv.setXY(i, top ? .01 : uv.getX(i), top ? .01 : uv.getY(i) * fl / 4); } const o = new THREE.InstancedMesh(g, new THREE.MeshStandardMaterial({ map: T, roughness: .95 }), Z.length), m = new THREE.Matrix4(), q = new THREE.Quaternion(), c = new THREE.Color(); Z.forEach((b, i) => { q.setFromAxisAngle(new THREE.Vector3(0, 1, 0), b[5]); m.compose(new THREE.Vector3(b[0], 0, b[1]), q, new THREE.Vector3(b[2], b[4], b[3])); o.setMatrixAt(i, m); o.setColorAt(i, c.setHex(P[b[6]])); }); o.receiveShadow = cast; o.castShadow = cast; o.frustumCulled = false; scene.add(o); } }; mk(near, true); mk(far, false);
