@@ -4,6 +4,7 @@ import {
   LANDMARKS,
   QUEST_ORDER,
   getRoomDestination,
+  isToiletQuery,
   searchRooms,
   type DestinationItem,
 } from '../data/campus';
@@ -153,7 +154,7 @@ export class CampusHUD {
       </div>
 
       <div class="hud-card drawer hidden" id="search-drawer">
-        <input class="search-input" id="search-input" type="text" placeholder="搜尋：國三8、第五電腦教室、學務處、圖書館…" />
+        <input class="search-input" id="search-input" type="text" placeholder="搜尋：國三8、第五電腦教室、學務處、廁所…" />
         <div class="dest-list" id="dest-list"></div>
       </div>
 
@@ -323,7 +324,9 @@ export class CampusHUD {
       .filter((item) => item.hits);
 
     // 教室與處室排最前面，可以直接導航到該樓層
-    const rooms = searchRooms(query);
+    const here = this.engine.getSnapshotPublic().player;
+    const rooms = searchRooms(query, 12, here);
+    if (isToiletQuery(query)) matched.length = 0;
     matched.unshift(...rooms.map((dest) => ({ dest, matchedFloors: [], hits: true })));
 
     if (matched.length === 0) {
@@ -356,6 +359,12 @@ export class CampusHUD {
       `;
       })
       .join('');
+    if (isToiletQuery(query)) {
+      this.destListEl.insertAdjacentHTML(
+        'beforeend',
+        '<div class="dest-sub" style="padding:10px;">由近到遠排列。學校的教室圖只標了明道、輸智、明謹、明遠四棟的廁所，其他棟請看現場標示。</div>',
+      );
+    }
 
     this.destListEl.querySelectorAll('.dest-item').forEach((el) => {
       el.addEventListener('click', () => {
