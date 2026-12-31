@@ -1,0 +1,942 @@
+{
+  "schemaVersion": "0.1.0",
+  "_readme": "模板阶段文件。isPlaceholder=true 的条目全是虚构的格式示范，与真实校园无关，填入真实资料后应整条删除。未知一律填 null 或 []，不要猜。字段说明见 SPEC.md。",
+  "campus": {
+    "name": "臺中市私立明道高級中學",
+    "englishName": "Mingdao High School",
+    "address": "臺中市烏日區中山路一段497號",
+    "website": "https://www3.mingdao.edu.tw/",
+    "sourceIds": [
+      "src-official-home"
+    ],
+    "notToBeConfusedWith": [
+      "明道大學",
+      "明德高級中學（臺中市南區明德街，網域 mdhs.tc.edu.tw）"
+    ]
+  },
+  "coordinateSystem": {
+    "units": "meter",
+    "axes": "x=东，y=上，z=南（Three.js 右手系，北为 -z）",
+    "origin": {
+      "description": "建议取正门中心地面点，待确认",
+      "lat": null,
+      "lon": null
+    },
+    "headingConvention": "正立面朝外的方向；正北 0、正东 90、正南 180、正西 270",
+    "modelFrontAxis": "+z",
+    "rotationYFormula": "rotationY = Math.PI - headingDeg * Math.PI / 180"
+  },
+  "renderDefaults": {
+    "_note": "仅在真实值为 null 时供画面使用的假设值，不是校园事实，不可回填到 buildings。",
+    "floorHeightM": 3.6,
+    "wallHex": "#CCCCCC"
+  },
+  "sources": [
+    {
+      "id": "src-official-home",
+      "type": "official",
+      "title": "明道中學官網首頁",
+      "url": "https://www3.mingdao.edu.tw/",
+      "collectedBy": "Claude",
+      "checkedAt": "2026-12-29",
+      "supports": "校名、地址"
+    },
+    {
+      "id": "src-official-history",
+      "type": "official",
+      "title": "明道中學校史頁",
+      "url": "https://sites.google.com/ms.mingdao.edu.tw/about/校史",
+      "collectedBy": "Claude",
+      "checkedAt": "2026-12-29",
+      "supports": "明道樓 2015 年拆除重建；明德、明謹樓改建為「明謹創意」大樓"
+    },
+    {
+      "id": "src-official-rooms-114",
+      "type": "official",
+      "title": "明道高級中學 114 學年度教室與空間位置圖",
+      "url": "https://s44.mingdao.edu.tw/WWW/_UFile/attachFile/M20250723002_1.pdf",
+      "collectedBy": "Claude",
+      "checkedAt": "2026-12-29",
+      "supports": "已被 115 學年度版取代，仅供对照"
+    },
+    {
+      "id": "src-official-map",
+      "type": "official",
+      "title": "校園地圖完整版（制定日期 2026.10.1）",
+      "url": "https://sites.google.com/ms.mingdao.edu.tw/mdgeneralaffairsoffice/校園地圖",
+      "collectedBy": "Claude",
+      "checkedAt": "2026-12-29",
+      "supports": "建筑名称、相对位置、校门、道路、步道、63 个编号空间；没有比例尺"
+    },
+    {
+      "id": "src-official-rooms-115",
+      "type": "official",
+      "title": "明道高級中學 115 學年度教室與空間位置圖（115/07/08 修改，115/07/27 起用）",
+      "url": "https://sites.google.com/ms.mingdao.edu.tw/mdgeneralaffairsoffice/校園地圖",
+      "collectedBy": "Claude",
+      "checkedAt": "2026-12-29",
+      "supports": "建筑名称；各楼层教室与处室（尚未逐项填入）"
+    }
+  ],
+  "photos": [
+    {
+      "id": "ph-example-a-front",
+      "isPlaceholder": true,
+      "file": "photos/example-a/example-a_front_01.jpg",
+      "buildingId": "example-a",
+      "angle": "front",
+      "takenAt": null,
+      "sourceId": null,
+      "credit": null,
+      "license": "unknown",
+      "allowedUse": "reference-only",
+      "note": "【示例占位】文件不存在，仅示范命名"
+    }
+  ],
+  "zones": [
+    {
+      "id": "example-zone",
+      "isPlaceholder": true,
+      "name": "【示例占位】教學區"
+    }
+  ],
+  "buildings": [
+    {
+      "id": "example-a",
+      "isPlaceholder": true,
+      "dataStatus": "placeholder",
+      "names": {
+        "official": "【示例占位】甲棟",
+        "english": "EXAMPLE Building A",
+        "aliases": [
+          "【示例占位】甲棟俗稱"
+        ],
+        "former": []
+      },
+      "category": "teaching",
+      "zone": "example-zone",
+      "geometry": {
+        "center": {
+          "x": -30,
+          "z": -40
+        },
+        "latLon": {
+          "lat": null,
+          "lon": null
+        },
+        "groundElevationM": 0,
+        "widthM": 40,
+        "depthM": 12,
+        "heightM": 15,
+        "headingDeg": 180,
+        "footprint": []
+      },
+      "floors": {
+        "aboveGround": 4,
+        "basement": 0,
+        "floorHeightM": 3.6,
+        "groundFloorHeightM": 4.2
+      },
+      "appearance": {
+        "styleSummary": "【示例占位】长条形教学楼，正面有连续走廊，中央为主入口。",
+        "massing": "【示例占位】单一长方体，中央楼梯间略微凸出。",
+        "palette": [
+          {
+            "part": "wall",
+            "name": "【示例占位】米白",
+            "hex": "#E8E2D4"
+          },
+          {
+            "part": "trim",
+            "name": "【示例占位】灰",
+            "hex": "#8A8D91"
+          }
+        ],
+        "materials": [
+          {
+            "part": "wall",
+            "material": "tile",
+            "description": "【示例占位】小口砖",
+            "textureFile": null
+          },
+          {
+            "part": "ground-floor",
+            "material": "washed-stone",
+            "description": "【示例占位】洗石子",
+            "textureFile": null
+          }
+        ],
+        "windows": {
+          "type": "sliding",
+          "arrangement": "【示例占位】每开间 2 扇横拉窗，逐层对齐",
+          "frameColorHex": "#C9CCD0",
+          "glass": "clear",
+          "sunshade": null
+        },
+        "roof": {
+          "type": "flat",
+          "colorHex": "#9A9A96",
+          "material": "【示例占位】混凝土",
+          "features": [
+            "water-tank",
+            "parapet"
+          ]
+        },
+        "facades": {
+          "front": {
+            "description": "【示例占位】开放走廊与栏杆",
+            "bays": 8,
+            "photoIds": [
+              "ph-example-a-front"
+            ]
+          },
+          "back": {
+            "description": "【示例占位】整排窗户",
+            "bays": 8,
+            "photoIds": []
+          },
+          "left": {
+            "description": "【示例占位】无窗山墙",
+            "bays": 3,
+            "photoIds": []
+          },
+          "right": {
+            "description": "【示例占位】2 楼接连廊",
+            "bays": 3,
+            "photoIds": []
+          }
+        },
+        "signage": [
+          {
+            "text": "【示例占位】甲棟",
+            "facade": "front",
+            "position": "above-entrance",
+            "orientation": "horizontal",
+            "colorHex": "#B8923A",
+            "photoId": null
+          }
+        ],
+        "distinctiveFeatures": [
+          "【示例占位】中央凸出楼梯间"
+        ],
+        "surroundings": "【示例占位】楼前有步道与花台"
+      },
+      "entrances": [
+        {
+          "id": "example-a-main",
+          "nodeId": "n-example-a-entrance",
+          "facade": "front",
+          "isMain": true,
+          "level": 1,
+          "widthM": 3,
+          "stepFree": true,
+          "description": "【示例占位】正面中央大门"
+        }
+      ],
+      "guide": {
+        "summary": "【示例占位】普通教室大楼。",
+        "newStudentTip": "【示例占位】从校门直走，左手边第一栋。",
+        "searchKeywords": [
+          "【示例占位】甲棟",
+          "教室"
+        ],
+        "floors": [
+          {
+            "level": 1,
+            "label": "1F",
+            "spaces": [
+              {
+                "id": "example-a-101",
+                "name": "【示例占位】某處室",
+                "type": "office",
+                "roomCode": "EX-A101",
+                "nodeId": null
+              }
+            ]
+          },
+          {
+            "level": 2,
+            "label": "2F",
+            "spaces": [
+              {
+                "id": "example-a-201",
+                "name": "【示例占位】某教室",
+                "type": "classroom",
+                "roomCode": "EX-A201",
+                "nodeId": "n-example-a-201"
+              }
+            ]
+          }
+        ]
+      },
+      "fieldStatus": {
+        "floors.aboveGround": {
+          "status": "placeholder",
+          "sourceIds": [],
+          "note": "演示写法；真实数据须填 sourceIds"
+        }
+      }
+    },
+    {
+      "id": "example-b",
+      "isPlaceholder": true,
+      "dataStatus": "placeholder",
+      "names": {
+        "official": "【示例占位】乙棟",
+        "english": "EXAMPLE Building B",
+        "aliases": [],
+        "former": []
+      },
+      "category": "library",
+      "zone": "example-zone",
+      "geometry": {
+        "center": {
+          "x": 20,
+          "z": -40
+        },
+        "latLon": {
+          "lat": null,
+          "lon": null
+        },
+        "groundElevationM": 0,
+        "widthM": 24,
+        "depthM": 20,
+        "heightM": 12,
+        "headingDeg": 180,
+        "footprint": [
+          {
+            "x": 8,
+            "z": -50
+          },
+          {
+            "x": 32,
+            "z": -50
+          },
+          {
+            "x": 32,
+            "z": -30
+          },
+          {
+            "x": 8,
+            "z": -30
+          }
+        ]
+      },
+      "floors": {
+        "aboveGround": 3,
+        "basement": 1,
+        "floorHeightM": 3.6,
+        "groundFloorHeightM": 4.8
+      },
+      "appearance": {
+        "styleSummary": "【示例占位】方正量体，正面大片玻璃。",
+        "massing": "【示例占位】方形主体，入口有雨遮。",
+        "palette": [
+          {
+            "part": "wall",
+            "name": "【示例占位】浅灰",
+            "hex": "#C4C6C8"
+          }
+        ],
+        "materials": [
+          {
+            "part": "front-facade",
+            "material": "curtain-wall",
+            "description": "【示例占位】玻璃帷幕",
+            "textureFile": null
+          }
+        ],
+        "windows": {
+          "type": "curtain-wall",
+          "arrangement": "【示例占位】正面整面玻璃，侧面为竖向长窗",
+          "frameColorHex": "#4A4D50",
+          "glass": "tinted",
+          "sunshade": "vertical-fins"
+        },
+        "roof": {
+          "type": "flat",
+          "colorHex": "#7F8285",
+          "material": null,
+          "features": [
+            "parapet"
+          ]
+        },
+        "facades": {
+          "front": {
+            "description": "【示例占位】玻璃帷幕",
+            "bays": 6,
+            "photoIds": []
+          },
+          "back": {
+            "description": "【示例占位】实墙与小窗",
+            "bays": 6,
+            "photoIds": []
+          },
+          "left": {
+            "description": "【示例占位】2 楼接连廊",
+            "bays": 5,
+            "photoIds": []
+          },
+          "right": {
+            "description": "【示例占位】竖向长窗",
+            "bays": 5,
+            "photoIds": []
+          }
+        },
+        "signage": [],
+        "distinctiveFeatures": [
+          "【示例占位】入口雨遮"
+        ],
+        "surroundings": null
+      },
+      "entrances": [
+        {
+          "id": "example-b-main",
+          "nodeId": "n-example-b-entrance",
+          "facade": "front",
+          "isMain": true,
+          "level": 1,
+          "widthM": 4,
+          "stepFree": true,
+          "description": "【示例占位】正面入口"
+        }
+      ],
+      "guide": {
+        "summary": "【示例占位】图书馆示例。",
+        "newStudentTip": "【示例占位】雨天可从甲棟 2 楼连廊过来。",
+        "searchKeywords": [
+          "图书馆",
+          "圖書館"
+        ],
+        "floors": [
+          {
+            "level": 2,
+            "label": "2F",
+            "spaces": [
+              {
+                "id": "example-b-reading",
+                "name": "【示例占位】閱覽室",
+                "type": "library",
+                "roomCode": null,
+                "nodeId": "n-example-b-2f"
+              }
+            ]
+          }
+        ]
+      },
+      "fieldStatus": {}
+    }
+  ],
+  "landmarks": [
+    {
+      "id": "example-landmark",
+      "isPlaceholder": true,
+      "name": "【示例占位】地標",
+      "type": "sculpture",
+      "position": {
+        "x": 5,
+        "z": -10
+      },
+      "description": "【示例占位】可作为认路参照物",
+      "photoIds": [],
+      "nodeId": null,
+      "sourceIds": []
+    }
+  ],
+  "navigation": {
+    "nodes": [
+      {
+        "id": "n-example-gate",
+        "isPlaceholder": true,
+        "type": "gate",
+        "name": "【示例占位】校門",
+        "x": 0,
+        "z": 20,
+        "level": 1,
+        "buildingId": null
+      },
+      {
+        "id": "n-example-junction",
+        "isPlaceholder": true,
+        "type": "junction",
+        "name": "【示例占位】主道路口",
+        "x": 0,
+        "z": -20,
+        "level": 1,
+        "buildingId": null
+      },
+      {
+        "id": "n-example-a-entrance",
+        "isPlaceholder": true,
+        "type": "entrance",
+        "name": "【示例占位】甲棟入口",
+        "x": -30,
+        "z": -34,
+        "level": 1,
+        "buildingId": "example-a"
+      },
+      {
+        "id": "n-example-b-entrance",
+        "isPlaceholder": true,
+        "type": "entrance",
+        "name": "【示例占位】乙棟入口",
+        "x": 20,
+        "z": -30,
+        "level": 1,
+        "buildingId": "example-b"
+      },
+      {
+        "id": "n-example-a-stair-1f",
+        "isPlaceholder": true,
+        "type": "stairs",
+        "name": "【示例占位】甲棟樓梯 1F",
+        "x": -30,
+        "z": -40,
+        "level": 1,
+        "buildingId": "example-a"
+      },
+      {
+        "id": "n-example-a-stair-2f",
+        "isPlaceholder": true,
+        "type": "stairs",
+        "name": "【示例占位】甲棟樓梯 2F",
+        "x": -30,
+        "z": -40,
+        "level": 2,
+        "buildingId": "example-a"
+      },
+      {
+        "id": "n-example-a-201",
+        "isPlaceholder": true,
+        "type": "room",
+        "name": "【示例占位】甲棟 201 門口",
+        "x": -22,
+        "z": -40,
+        "level": 2,
+        "buildingId": "example-a"
+      },
+      {
+        "id": "n-example-a-bridge",
+        "isPlaceholder": true,
+        "type": "bridge-end",
+        "name": "【示例占位】連廊甲棟端",
+        "x": -10,
+        "z": -40,
+        "level": 2,
+        "buildingId": "example-a"
+      },
+      {
+        "id": "n-example-b-bridge",
+        "isPlaceholder": true,
+        "type": "bridge-end",
+        "name": "【示例占位】連廊乙棟端",
+        "x": 8,
+        "z": -40,
+        "level": 2,
+        "buildingId": "example-b"
+      },
+      {
+        "id": "n-example-b-2f",
+        "isPlaceholder": true,
+        "type": "room",
+        "name": "【示例占位】乙棟 2F 閱覽室門口",
+        "x": 20,
+        "z": -40,
+        "level": 2,
+        "buildingId": "example-b"
+      },
+      {
+        "id": "n-example-b-lift-1f",
+        "isPlaceholder": true,
+        "type": "elevator",
+        "name": "【示例占位】乙棟電梯 1F",
+        "x": 26,
+        "z": -38,
+        "level": 1,
+        "buildingId": "example-b"
+      },
+      {
+        "id": "n-example-b-lift-2f",
+        "isPlaceholder": true,
+        "type": "elevator",
+        "name": "【示例占位】乙棟電梯 2F",
+        "x": 26,
+        "z": -38,
+        "level": 2,
+        "buildingId": "example-b"
+      }
+    ],
+    "edges": [
+      {
+        "id": "e-example-main-road",
+        "isPlaceholder": true,
+        "from": "n-example-gate",
+        "to": "n-example-junction",
+        "type": "main-road",
+        "name": "【示例占位】主要道路",
+        "bidirectional": true,
+        "covered": false,
+        "stepFree": true,
+        "widthM": 8,
+        "lengthM": null,
+        "waypoints": [],
+        "restrictions": null
+      },
+      {
+        "id": "e-example-path-a",
+        "isPlaceholder": true,
+        "from": "n-example-junction",
+        "to": "n-example-a-entrance",
+        "type": "path",
+        "name": null,
+        "bidirectional": true,
+        "covered": false,
+        "stepFree": true,
+        "widthM": 3,
+        "lengthM": null,
+        "waypoints": [],
+        "restrictions": null
+      },
+      {
+        "id": "e-example-path-b",
+        "isPlaceholder": true,
+        "from": "n-example-junction",
+        "to": "n-example-b-entrance",
+        "type": "path",
+        "name": null,
+        "bidirectional": true,
+        "covered": false,
+        "stepFree": true,
+        "widthM": 3,
+        "lengthM": null,
+        "waypoints": [],
+        "restrictions": null
+      },
+      {
+        "id": "e-example-a-hall",
+        "isPlaceholder": true,
+        "from": "n-example-a-entrance",
+        "to": "n-example-a-stair-1f",
+        "type": "corridor",
+        "name": null,
+        "bidirectional": true,
+        "covered": true,
+        "stepFree": true,
+        "widthM": 3,
+        "lengthM": null,
+        "waypoints": [],
+        "restrictions": null
+      },
+      {
+        "id": "e-example-a-stairs",
+        "isPlaceholder": true,
+        "from": "n-example-a-stair-1f",
+        "to": "n-example-a-stair-2f",
+        "type": "stairs",
+        "name": null,
+        "bidirectional": true,
+        "covered": true,
+        "stepFree": false,
+        "widthM": 2,
+        "lengthM": null,
+        "waypoints": [],
+        "restrictions": null
+      },
+      {
+        "id": "e-example-a-2f-1",
+        "isPlaceholder": true,
+        "from": "n-example-a-stair-2f",
+        "to": "n-example-a-201",
+        "type": "corridor",
+        "name": null,
+        "bidirectional": true,
+        "covered": true,
+        "stepFree": true,
+        "widthM": 3,
+        "lengthM": null,
+        "waypoints": [],
+        "restrictions": null
+      },
+      {
+        "id": "e-example-a-2f-2",
+        "isPlaceholder": true,
+        "from": "n-example-a-201",
+        "to": "n-example-a-bridge",
+        "type": "corridor",
+        "name": null,
+        "bidirectional": true,
+        "covered": true,
+        "stepFree": true,
+        "widthM": 3,
+        "lengthM": null,
+        "waypoints": [],
+        "restrictions": null
+      },
+      {
+        "id": "e-example-bridge",
+        "isPlaceholder": true,
+        "from": "n-example-a-bridge",
+        "to": "n-example-b-bridge",
+        "type": "sky-bridge",
+        "name": "【示例占位】2 樓連廊",
+        "bidirectional": true,
+        "covered": true,
+        "stepFree": true,
+        "widthM": 2.5,
+        "lengthM": null,
+        "waypoints": [],
+        "restrictions": null
+      },
+      {
+        "id": "e-example-b-2f-1",
+        "isPlaceholder": true,
+        "from": "n-example-b-bridge",
+        "to": "n-example-b-2f",
+        "type": "corridor",
+        "name": null,
+        "bidirectional": true,
+        "covered": true,
+        "stepFree": true,
+        "widthM": 3,
+        "lengthM": null,
+        "waypoints": [],
+        "restrictions": null
+      },
+      {
+        "id": "e-example-b-1f",
+        "isPlaceholder": true,
+        "from": "n-example-b-entrance",
+        "to": "n-example-b-lift-1f",
+        "type": "corridor",
+        "name": null,
+        "bidirectional": true,
+        "covered": true,
+        "stepFree": true,
+        "widthM": 3,
+        "lengthM": null,
+        "waypoints": [],
+        "restrictions": null
+      },
+      {
+        "id": "e-example-b-lift",
+        "isPlaceholder": true,
+        "from": "n-example-b-lift-1f",
+        "to": "n-example-b-lift-2f",
+        "type": "elevator",
+        "name": null,
+        "bidirectional": true,
+        "covered": true,
+        "stepFree": true,
+        "widthM": 1.5,
+        "lengthM": null,
+        "waypoints": [],
+        "restrictions": null
+      },
+      {
+        "id": "e-example-b-2f-2",
+        "isPlaceholder": true,
+        "from": "n-example-b-lift-2f",
+        "to": "n-example-b-2f",
+        "type": "corridor",
+        "name": null,
+        "bidirectional": true,
+        "covered": true,
+        "stepFree": true,
+        "widthM": 3,
+        "lengthM": null,
+        "waypoints": [],
+        "restrictions": null
+      }
+    ]
+  },
+  "roomCodeRules": [
+    {
+      "id": "example-rule",
+      "isPlaceholder": true,
+      "appliesTo": [
+        "example-a"
+      ],
+      "pattern": "EX-{building}{floor}{room:2}",
+      "regex": "^EX-(?<building>[A-Z])(?<floor>\\d)(?<room>\\d{2})$",
+      "example": "EX-A201",
+      "explanation": "【示例占位】甲棟 2 楼 01 室。真实编号规则待向学校核实。",
+      "sourceIds": []
+    }
+  ],
+  "autoplayTests": [
+    {
+      "id": "example-gate-to-a201",
+      "isPlaceholder": true,
+      "title": "【示例占位】新生从校门走到甲棟 201",
+      "startNodeId": "n-example-gate",
+      "targetNodeId": "n-example-a-201",
+      "options": {
+        "stepFreeOnly": false
+      },
+      "expect": {
+        "reachable": true,
+        "mustPassNodeIds": [
+          "n-example-a-entrance"
+        ],
+        "maxRouteLengthM": 120,
+        "arrivalRadiusM": 2,
+        "timeLimitSec": 120
+      }
+    },
+    {
+      "id": "example-stepfree-to-a201",
+      "isPlaceholder": true,
+      "title": "【示例占位】无障碍路线到甲棟 201，须搭乙棟电梯并走连廊",
+      "startNodeId": "n-example-gate",
+      "targetNodeId": "n-example-a-201",
+      "options": {
+        "stepFreeOnly": true
+      },
+      "expect": {
+        "reachable": true,
+        "mustPassNodeIds": [
+          "n-example-b-bridge"
+        ],
+        "maxRouteLengthM": 160,
+        "arrivalRadiusM": 2,
+        "timeLimitSec": 150
+      }
+    }
+  ],
+  "_templates": {
+    "building": {
+      "id": null,
+      "isPlaceholder": false,
+      "dataStatus": "unverified",
+      "names": {
+        "official": null,
+        "english": null,
+        "aliases": [],
+        "former": []
+      },
+      "category": null,
+      "zone": null,
+      "geometry": {
+        "center": {
+          "x": null,
+          "z": null
+        },
+        "latLon": {
+          "lat": null,
+          "lon": null
+        },
+        "groundElevationM": null,
+        "widthM": null,
+        "depthM": null,
+        "heightM": null,
+        "headingDeg": null,
+        "footprint": []
+      },
+      "floors": {
+        "aboveGround": null,
+        "basement": null,
+        "floorHeightM": null,
+        "groundFloorHeightM": null
+      },
+      "appearance": {
+        "styleSummary": null,
+        "massing": null,
+        "palette": [],
+        "materials": [],
+        "windows": {
+          "type": null,
+          "arrangement": null,
+          "frameColorHex": null,
+          "glass": null,
+          "sunshade": null
+        },
+        "roof": {
+          "type": null,
+          "colorHex": null,
+          "material": null,
+          "features": []
+        },
+        "facades": {
+          "front": {
+            "description": null,
+            "bays": null,
+            "photoIds": []
+          },
+          "back": {
+            "description": null,
+            "bays": null,
+            "photoIds": []
+          },
+          "left": {
+            "description": null,
+            "bays": null,
+            "photoIds": []
+          },
+          "right": {
+            "description": null,
+            "bays": null,
+            "photoIds": []
+          }
+        },
+        "signage": [],
+        "distinctiveFeatures": [],
+        "surroundings": null
+      },
+      "entrances": [],
+      "guide": {
+        "summary": null,
+        "newStudentTip": null,
+        "searchKeywords": [],
+        "floors": []
+      },
+      "fieldStatus": {}
+    },
+    "photo": {
+      "id": null,
+      "isPlaceholder": false,
+      "file": null,
+      "buildingId": null,
+      "angle": null,
+      "takenAt": null,
+      "sourceId": null,
+      "credit": null,
+      "license": "unknown",
+      "allowedUse": "reference-only",
+      "note": null
+    },
+    "source": {
+      "id": null,
+      "type": null,
+      "title": null,
+      "url": null,
+      "collectedBy": null,
+      "checkedAt": null,
+      "supports": null
+    },
+    "node": {
+      "id": null,
+      "isPlaceholder": false,
+      "type": null,
+      "name": null,
+      "x": null,
+      "z": null,
+      "level": 1,
+      "buildingId": null
+    },
+    "edge": {
+      "id": null,
+      "isPlaceholder": false,
+      "from": null,
+      "to": null,
+      "type": null,
+      "name": null,
+      "bidirectional": true,
+      "covered": null,
+      "stepFree": null,
+      "widthM": null,
+      "lengthM": null,
+      "waypoints": [],
+      "restrictions": null
+    }
+  }
+}
