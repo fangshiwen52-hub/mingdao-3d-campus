@@ -184,12 +184,32 @@ export function buildEnvironment(scene: THREE.Scene, renderer: THREE.WebGLRender
 
   let frame = 0;
   let t = 0;
+
+  // 跟不上時逐級降低：0 原樣，1 解析度降到 1 倍，2 陰影改成每 20 格重畫，3 解析度 0.75 倍。只降不升，畫質才不會忽高忽低
+  let level = 0;
+  let slow = 0;
+  let last = performance.now();
+  const watchSpeed = () => {
+    const now = performance.now();
+    const ms = now - last;
+    last = now;
+    // 剛載入的前 2 秒和切到背景的停頓都不算
+    if (t < 2 || ms > 500 || level >= 3 || document.hidden) return;
+    slow = Math.max(0, slow + (ms > 30 ? ms : -ms * 1.5));
+    if (slow < 2500) return;
+    slow = 0;
+    level++;
+    if (level === 1) renderer.setPixelRatio(Math.min(window.devicePixelRatio, 1));
+    if (level === 3) renderer.setPixelRatio(Math.min(window.devicePixelRatio, 0.75));
+  };
+
   return {
     setWeather,
     getWeather: () => weather,
     update: (x, z, camera, dt) => {
       t += dt;
-      if (frame++ % 3 === 0) renderer.shadowMap.needsUpdate = true;
+      watchSpeed();
+      if (frame++ % (level >= 2 ? 20 : 3) === 0) renderer.shadowMap.needsUpdate = true;
       sky.uniforms.time.value = t;
       sky.mesh.position.copy(camera.position);
       const grid = 4;
