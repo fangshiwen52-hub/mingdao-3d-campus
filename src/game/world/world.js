@@ -261,6 +261,7 @@ export function buildWorld(D, scene) {
   }
   // ---------- 連通道、樓梯、美食街 ----------
   // 一段坡道或樓梯：a→b，高度 h0→h1，steps=0 為斜坡
+  const stairSigns = [], floorName = k => k < 0 ? `B${-k}` : `${k + 1}F`;
   function flight(a, b, w, h0, h1, steps, rail = true) {
     const L = Math.hypot(b[0] - a[0], b[1] - a[1]), u = [(b[0] - a[0]) / L, (b[1] - a[1]) / L], N = [-u[1], u[0]], P = (s, t) => [a[0] + u[0] * s + N[0] * t, a[1] + u[1] * s + N[1] * t], H = s => h0 + (h1 - h0) * s / L, h = w / 2;
     if (steps) for (let k = 0; k < steps; k++) { const c = P((k + .5) * L / steps, 0), y = h0 + (h1 - h0) * (k + 1) / steps; S.box('granite', c[0], c[1], L / steps + .02, w, y - .38, y, ...u); surface(rect(c[0], c[1], L / steps + .04, w, ...u), y); }
@@ -269,7 +270,11 @@ export function buildWorld(D, scene) {
       S.quad('floor', Q(0, h, h0), Q(L, h, h1), Q(L, -h, h1), Q(0, -h, h0), [0, 0, L / 3, 0, L / 3, w / 3, 0, w / 3]); S.quad('slabUnder', Q(0, -h, h0 - .3), Q(L, -h, h1 - .3), Q(L, h, h1 - .3), Q(0, h, h0 - .3));
       surface([P(0, -h), P(L, -h), P(L, h), P(0, h)], (x, z) => H(Math.max(0, Math.min(L, (x - a[0]) * u[0] + (z - a[1]) * u[1]))));
     }
-    if (!rail) return;
+    if (!rail) { // 靠牆的不鏽鋼扶手
+      const Q = (s, t, y) => { const q = P(s, t); return [q[0], y, q[1]]; };
+      for (const o of [-1, 1]) { const t = o * (h - .09), i = o * (h - .02), v = [Q(.1, t, h0 + .92), Q(L - .1, t, h1 + .92), Q(L - .1, t, h1 + .98), Q(.1, t, h0 + .98)]; S.quad('metal', ...(o < 0 ? [v[1], v[0], v[3], v[2]] : v)); const e = [v[3], Q(.1, i, h0 + .98), Q(L - .1, i, h1 + .98), v[2]]; S.quad('metal', ...(o < 0 ? [e[0], e[3], e[2], e[1]] : e)); }
+      return;
+    }
     const Q = (s, t, y) => { const q = P(s, t); return [q[0], y, q[1]]; };
     for (const t of [-h, h]) {
       for (const [m, lo, hi, e] of [['white', -.6, .62, .09], ['glassrail', .62, 1.08, .02]]) { const o = t > 0 ? 1 : -1; for (const [d, f] of [[t + o * e, o], [t - o * e, -o]]) { const v = [Q(0, d, h0 + lo), Q(L, d, h1 + lo), Q(L, d, h1 + hi), Q(0, d, h0 + hi)]; S.quad(m, ...(f > 0 ? [v[1], v[0], v[3], v[2]] : v)); } if (m === 'white') S.quad(m, Q(0, t - e, h0 + hi), Q(0, t + e, h0 + hi), Q(L, t + e, h1 + hi), Q(L, t - e, h1 + hi)); }
@@ -289,6 +294,9 @@ export function buildWorld(D, scene) {
       const top = l.levels * h - (l.inner ? .3 : 0); for (const [x, a, b] of [[m, T + .05, z1 - .1], [x0, z0, z1], [x1, z0, z1]]) bx('white', x, (a + b) / 2, .18, b - a, kb * h, x === m ? l.levels * h - h + 1.1 : top, [kb * h, top]);
       if (kb < 0 && !l.inner) bx('white', m, z0, x1 - x0, .18, kb * h, 0); if (l.inner) bx('white', m, z0, x1 - x0, .18, kb * h, top); if (!l.inner || l.cap) S.prism([P(x0, z0), P(x1, z0), P(x1, z1), P(x0, z1)], top - .28, top, 'white', 'roof', 'slabUnder');
       bx('metal', (m + x1) / 2, z1, x1 - m, .08, (l.levels - 1) * h + .2, (l.levels - 1) * h + 1.1);
+      // 樓層標示：平台牆寫往上、往下各到幾樓，靠走廊的側牆寫這一層；樣式為示意
+      for (let k = kb; k < l.levels - 1; k++) { const y = (k + .5) * h + 1.45, a = P(m - .65, z0 + .12), b = P(m + .65, z0 + .12); stairSigns.push([a, b, y, .55, `↑ ${floorName(k + 1)}   ↓ ${floorName(k)}`]); }
+      for (let k = kb; k < l.levels; k++) for (const [x, za, zb] of [[x0 + .11, z1 - .35, z1 - 1.25], [x1 - .11, z1 - 1.25, z1 - .35]]) stairSigns.push([P(x, za), P(x, zb), k * h + 1.45, .5, floorName(k)]);
     }
     if (l.type === 'basement') { // 地下一樓：地板、天花板、四面牆與示意家具；樓梯井上方的地面在 cutHoles 挖開
       const Y = l.y, p = orient(l.footprint); S.cap('floor', p, Y); basements.push(Object.assign(boxed(p, 0), { floor: Y, hole: l.hole }));
@@ -462,6 +470,11 @@ export function buildWorld(D, scene) {
     }
   }
   S.addTo(scene, M);
+  { // 樓梯間標示合成一個網格，只多一次繪製
+    const texts = [...new Set(stairSigns.map(q => q[4]))], cw = 256, ch = 100, cols = 4, rows = Math.ceil(texts.length / cols), cn = document.createElement('canvas'), g = (cn.width = cw * cols, cn.height = ch * rows, cn.getContext('2d')); g.textAlign = 'center'; g.textBaseline = 'middle';
+    texts.forEach((t, i) => { const X = i % cols * cw, Y = Math.floor(i / cols) * ch; g.fillStyle = '#17406d'; g.fillRect(X, Y, cw, ch); g.fillStyle = '#ffffff'; g.font = `700 ${t.length < 4 ? 78 : 44}px "Noto Sans TC", "PingFang TC", sans-serif`; g.fillText(t, X + cw / 2, Y + ch / 2 + 3); });
+    const ps = [], us = [], ix = []; for (const [a, b, y, H, t] of stairSigns) { const i = texts.indexOf(t), u0 = i % cols / cols, u1 = u0 + 1 / cols, v1 = 1 - Math.floor(i / cols) / rows, v0 = v1 - 1 / rows, k = ps.length / 3; ps.push(a[0], y, a[1], b[0], y, b[1], b[0], y + H, b[1], a[0], y + H, a[1]); us.push(u0, v0, u1, v0, u1, v1, u0, v1); ix.push(k, k + 1, k + 2, k, k + 2, k + 3); }
+    const G = new THREE.BufferGeometry(); G.setAttribute('position', new THREE.Float32BufferAttribute(ps, 3)); G.setAttribute('uv', new THREE.Float32BufferAttribute(us, 2)); G.setIndex(ix); const m = new THREE.CanvasTexture(cn); m.colorSpace = THREE.SRGBColorSpace; m.anisotropy = 4; scene.add(new THREE.Mesh(G, new THREE.MeshBasicMaterial({ map: m, color: 0xdddddd }))); }
   // ---------- 樹 ----------
   const leafT = tex(cv(128, 128, g => { for (let i = 0; i < 90; i++) { const a = R() * 6.28, r = Math.sqrt(R()) * 50; g.save(); g.translate(64 + r * Math.cos(a), 64 + r * Math.sin(a)); g.rotate(R() * 6.3); g.fillStyle = `hsl(${88 + R() * 26} ${40 + R() * 20}% ${30 + R() * 26}%)`; g.beginPath(); g.ellipse(0, 0, 10, 4.4, 0, 0, 7); g.fill(); g.restore(); } }), false);
   const frondT = tex(cv(256, 64, g => { g.strokeStyle = '#6c8a3c'; g.lineWidth = 3; g.beginPath(); g.moveTo(0, 32); g.lineTo(250, 32); g.stroke(); for (let x = 8; x < 250; x += 5) { const l = 28 * Math.sin(Math.PI * Math.min(1, x / 256 * .9 + .12)); g.strokeStyle = `hsl(${92 + R() * 14} 42% ${26 + R() * 15}%)`; g.lineWidth = 3; g.beginPath(); g.moveTo(x, 32); g.lineTo(x + 13, 32 - l); g.moveTo(x, 32); g.lineTo(x + 13, 32 + l); g.stroke(); } }), false);

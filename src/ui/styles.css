@@ -896,3 +896,14 @@ body,
     margin-left: auto;
   }
 }
+
+@media (min-width: 641px) {
+  .nav-banner {
+    width: max-content;
+    max-width: calc(100vw - 40px);
+  }
+  .nav-banner .nav-name,
+  .nav-banner button {
+    white-space: nowrap;
+  }
+}
