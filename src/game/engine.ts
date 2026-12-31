@@ -141,6 +141,7 @@ export class CampusEngine {
   private lastSpeed = 0;
 
   // Camera orbit state
+  private arrivePitch = 0.1;
   private arriveYaw: number | null = null; // 到教室後，鏡頭慢慢轉向教室外牆
   private camYaw = CAMPUS_META.spawn.facingRad; // 站在玩家身後
   private camPitch = 0.16;
@@ -827,6 +828,43 @@ export class CampusEngine {
     return out;
   }
 
+  /** 走廊窄，正對教室時鏡頭會貼牆；試各個方向，挑門牌入鏡、又沒被柱子擋住的角度 */
+  private pickArriveView(signX: number, signY: number, signZ: number, facing: number): { yaw: number; pitch: number } {
+    const keep = [this.camYaw, this.camPitch, this.currentCamDist] as const;
+    let best = { yaw: facing, pitch: 0.1 };
+    let bestScore = -Infinity;
+    const look = new THREE.Vector3();
+    const toSign = new THREE.Vector3();
+    for (let k = -12; k < 12; k++) {
+      for (const pitch of [0, 0.1, 0.22]) {
+        this.camYaw = facing + (k * Math.PI) / 12;
+        this.camPitch = pitch;
+        const cam = this.computeSafeCameraPos(true);
+        look.set(this.playerPos.x, this.playerPos.y + 1.8, this.playerPos.z).sub(cam);
+        toSign.set(signX, signY, signZ).sub(cam);
+        const angle = look.angleTo(toSign);
+        const away = toSign.length();
+        let hidden = false;
+        for (let t = 0.1; t < 0.9 && !hidden; t += 0.08) {
+          const p = { x: cam.x + toSign.x * t, z: cam.z + toSign.z * t };
+          hidden = this.world.collide(p, cam.y + toSign.y * t - 0.9);
+        }
+        const score =
+          Math.min(this.lastSafeDist, 4) * 0.5 -
+          Math.max(0, angle - 0.22) * 8 -
+          Math.max(0, 2.6 - away) * 1.5 -
+          Math.abs(k) * 0.05 -
+          (hidden ? 3 : 0);
+        if (score > bestScore) {
+          bestScore = score;
+          best = { yaw: this.camYaw, pitch };
+        }
+      }
+    }
+    [this.camYaw, this.camPitch, this.currentCamDist] = keep;
+    return best;
+  }
+
   private recomputeRoute() {
     if (!this.activeTarget) {
       this.currentRoute = EMPTY_ROUTE;
@@ -940,6 +978,7 @@ export class CampusEngine {
       const diff = Math.atan2(Math.sin(this.arriveYaw - this.camYaw), Math.cos(this.arriveYaw - this.camYaw));
       this.camYaw += diff * Math.min(1, dt * 4);
       this.playerYaw = this.camYaw;
+      this.camPitch += (this.arrivePitch - this.camPitch) * Math.min(1, dt * 3);
       if (Math.abs(diff) < 0.02) this.arriveYaw = null;
     }
     const sprint = this.keys.has('shift');
@@ -1084,7 +1123,12 @@ export class CampusEngine {
           this.lastArrivedTargetId = this.activeTarget.id;
           this.markVisited(this.activeTarget);
           const wall = this.activeTarget.kind === 'room' ? nearestWall(this.world, node.x, node.y, node.z) : null;
-          if (wall) this.arriveYaw = Math.atan2(-wall.nx, -wall.nz);
+          if (wall) {
+            const reachOut = wall.d - 0.5;
+            const view = this.pickArriveView(node.x + wall.nx * reachOut, node.y + 2.6, node.z + wall.nz * reachOut, Math.atan2(-wall.nx, -wall.nz));
+            this.arriveYaw = view.yaw;
+            this.arrivePitch = view.pitch;
+          }
           this.callbacks.onArrive(this.activeTarget);
         }
       }

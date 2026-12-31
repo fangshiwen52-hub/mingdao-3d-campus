@@ -338,7 +338,7 @@ export class CampusHUD {
     });
   }
 
-  public showInfoCard(dest: DestinationItem) {
+  public showInfoCard(dest: DestinationItem, arrived = false) {
     if (this.latestPlaytest?.active) {
       this.showToast(`✅ 已抵達「${dest.name}」`);
       return;
@@ -350,7 +350,7 @@ export class CampusHUD {
       : '';
     this.infoCardEl.innerHTML = `
       <div class="info-header">
-        <h3>${dest.name}</h3>
+        <h3>${arrived ? '📍 到了，' : ''}${dest.name}</h3>
         <span class="grade-pill grade-${dest.dataGrade}">外觀資料 ${dest.dataGrade}</span>
       </div>
       <div style="font-size:12px;line-height:1.45">${dest.summary}</div>
@@ -358,18 +358,27 @@ export class CampusHUD {
       ${dest.appearanceNotes ? `<div class="info-meta">外觀：${dest.appearanceNotes}</div>` : ''}
       <div class="info-actions">
         <button class="hud-btn" id="info-close">關閉</button>
-        <button class="hud-btn" id="info-guide">🧭 設為導航</button>
-        <button class="hud-btn primary" id="info-tp">${dest.kind === 'room' ? '✦ 從這裡出發' : '✦ 傳送至此'}</button>
+        ${
+          arrived
+            ? '<button class="hud-btn primary" id="info-next">🔍 找下一個地方</button>'
+            : `<button class="hud-btn" id="info-guide">🧭 設為導航</button>
+        <button class="hud-btn primary" id="info-tp">${dest.kind === 'room' ? '✦ 從這裡出發' : '✦ 傳送至此'}</button>`
+        }
       </div>
     `;
     this.infoCardEl.classList.remove('hidden');
     this.infoCardEl.querySelector('#info-close')!.addEventListener('click', () => {
       this.infoCardEl.classList.add('hidden');
     });
-    this.infoCardEl.querySelector('#info-guide')!.addEventListener('click', () => {
+    this.infoCardEl.querySelector('#info-next')?.addEventListener('click', () => {
+      this.engine.setTarget(null);
+      this.infoCardEl.classList.add('hidden');
+      this.root.querySelector<HTMLElement>('#btn-search')?.click();
+    });
+    this.infoCardEl.querySelector('#info-guide')?.addEventListener('click', () => {
       this.engine.setTarget(dest.id);
     });
-    this.infoCardEl.querySelector('#info-tp')!.addEventListener('click', () => {
+    this.infoCardEl.querySelector('#info-tp')?.addEventListener('click', () => {
       this.engine.teleportTo(dest.id);
       if (dest.kind === 'room') {
         this.engine.setTarget(null);
@@ -704,7 +713,13 @@ export class CampusHUD {
       this.navBannerEl.querySelector('strong')!.textContent = snap.target.name;
       const distEl = this.navBannerEl.querySelector('#nav-dist')!;
       const dotEl = this.navBannerEl.querySelector('#nav-dot') as HTMLElement;
-      if (snap.hintsEnabled) {
+      const here = snap.target.routeDistance < 1.5;
+      this.navBannerEl.querySelector('.nav-label')!.textContent = here ? '已抵達：' : '導航中：';
+      this.navBannerEl.querySelector<HTMLElement>('#btn-steps')!.style.display = here ? 'none' : '';
+      if (here) {
+        distEl.textContent = '';
+        dotEl.style.visibility = 'hidden';
+      } else if (snap.hintsEnabled) {
         distEl.textContent = [`${Math.round(snap.target.routeDistance)} m`, snap.target.floorHint].filter(Boolean).join(' · ');
         dotEl.style.visibility = 'visible';
       } else {
