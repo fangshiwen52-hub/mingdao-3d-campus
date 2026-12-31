@@ -63,10 +63,17 @@ export function buildEnvironment(scene: THREE.Scene, renderer: THREE.WebGLRender
   scene.fog = new THREE.Fog('#bcdcf2', 260, 980);
   scene.add(new THREE.HemisphereLight('#f2f6ff', '#b0a898', 1.9));
 
+  // 手機與平板：解析度與陰影貼圖小一點，畫面才順
+  const touch = window.matchMedia('(pointer: coarse)').matches;
+  if (touch) renderer.setPixelRatio(Math.min(window.devicePixelRatio, 1.5));
+
   const reach = 85;
   const sun = new THREE.DirectionalLight('#fff4e0', 3.1);
   sun.castShadow = true;
-  sun.shadow.mapSize.set(2048, 2048);
+  sun.shadow.mapSize.setScalar(touch ? 1024 : 2048);
+  // 陰影不必每格重畫：每三格一次，角色的影子最多慢 0.05 秒
+  renderer.shadowMap.autoUpdate = false;
+  let frame = 0;
   sun.shadow.bias = -0.0004;
   sun.shadow.normalBias = 0.06;
   Object.assign(sun.shadow.camera, { left: -reach, right: reach, top: reach, bottom: -reach, near: 20, far: 520 });
@@ -83,6 +90,7 @@ export function buildEnvironment(scene: THREE.Scene, renderer: THREE.WebGLRender
   scene.add(sky);
 
   return (x: number, z: number, camera: THREE.Camera) => {
+    if (frame++ % 3 === 0) renderer.shadowMap.needsUpdate = true;
     sky.position.copy(camera.position);
     const grid = 4;
     sun.target.position.set(Math.round(x / grid) * grid, 0, Math.round(z / grid) * grid);
