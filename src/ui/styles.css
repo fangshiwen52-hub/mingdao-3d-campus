@@ -368,6 +368,13 @@ body,
   color: rgba(241, 245, 249, 0.86);
 }
 
+/* 導航列會說明樓層，字較長；螢幕不夠寬時先收起操作提示，避免互相遮住 */
+@media (max-width: 1240px) {
+  .nav-banner:not([style*='none']) ~ .controls-hint {
+    display: none;
+  }
+}
+
 /* Search & Directory Drawer */
 .drawer {
   position: fixed;

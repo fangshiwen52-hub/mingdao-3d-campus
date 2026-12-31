@@ -5,6 +5,7 @@ import {
   LANDMARKS,
   QUEST_ORDER,
   getAllDestinations,
+  getRoomDestination,
   type DestinationItem,
 } from '../data/campus';
 import layout from '../data/mingdao-campus.json';
@@ -16,7 +17,8 @@ import {
 } from '../data/missions';
 import { buildCampus, buildEnvironment, type WaypointVisual } from './campusBuilder';
 import { createPlayerRig } from './character';
-import { EMPTY_ROUTE, type CampusNav, type RouteResult } from './pathfinding';
+import { ROOMS, getRoomSpot } from '../data/rooms';
+import { EMPTY_ROUTE, describeFloors, type CampusNav, type RouteResult } from './pathfinding';
 import type { CampusWorld } from './world/world.js';
 
 export type MissionStopStatus =
@@ -63,7 +65,7 @@ export interface PlaytestState {
 
 export interface EngineSnapshot {
   player: { x: number; y: number; z: number; yawDeg: number; speed: number };
-  target: { id: string; name: string; distance: number; routeDistance: number } | null;
+  target: { id: string; name: string; distance: number; routeDistance: number; floorHint: string } | null;
   route: Array<{ x: number; z: number }>;
   hintsEnabled: boolean;
   playtest: {
@@ -106,6 +108,8 @@ declare global {
       teleportTo: (id: string) => boolean;
       /** 以固定時間步沿導航路線走到目標，回傳是否抵達 */
       walkRoute: (id: string, maxSeconds?: number) => { arrived: boolean; seconds: number; distance: number };
+      listRooms: () => Array<{ id: string; name: string; floor: string; walkable: boolean }>;
+      wander: (id: string, steps: number) => number;
       /** 把人物放在指定位置並轉動鏡頭，回傳鏡頭與頭部之間隔著樓板的角度數（應為 0） */
       probeCamera: (x: number, y: number, z: number) => number;
     };
@@ -119,7 +123,7 @@ export class CampusEngine {
   private renderer: THREE.WebGLRenderer;
   private world!: CampusWorld;
   private nav!: CampusNav;
-  private goals = new Map<string, { x: number; z: number }>();
+  private goals = new Map<string, { x: number; y: number; z: number }>();
   private updateEnvironment!: (x: number, z: number, camera: THREE.Camera) => void;
   private waypoints: WaypointVisual[] = [];
   private updateWaypoints!: (elapsed: number, unlocked: Set<string>) => void;
@@ -177,7 +181,7 @@ export class CampusEngine {
   private snapshotAccum = 0;
   private callbacks: EngineCallbacks;
   private routeMesh: THREE.InstancedMesh;
-  private routeDotPositions: Array<{ x: number; z: number }> = [];
+  private routeDotPositions: Array<{ x: number; y: number; z: number }> = [];
   private routeDummy = new THREE.Object3D();
   private maxRouteDots = 260;
   private lastRouteSignature = '';
@@ -705,14 +709,14 @@ export class CampusEngine {
       this.emitSnapshot();
       return true;
     }
-    const found = this.destinations.find((d) => d.id === destId);
+    const found = this.findDestination(destId);
     if (!found) return false;
 
     this.activeTarget = found;
     this.lastArrivedTargetId = null;
     const node = this.goals.get(found.id);
     if (node) {
-      this.beaconGroup.position.set(node.x, 0, node.z);
+      this.beaconGroup.position.set(node.x, node.y, node.z);
     }
     this.syncGuidanceVisibility();
     this.recomputeRoute();
@@ -720,17 +724,27 @@ export class CampusEngine {
     return true;
   }
 
+  /** 教室不放進 destinations（逐幀檢查附近地點用），需要時才查 */
+  private findDestination(id: string): DestinationItem | undefined {
+    const found = this.destinations.find((d) => d.id === id) ?? getRoomDestination(id);
+    if (found && !this.goals.has(id)) {
+      const p = this.nav.goalPoint(found.targetNodeId);
+      if (p) this.goals.set(id, p);
+    }
+    return found;
+  }
+
   public teleportTo(destId: string): boolean {
-    const found = this.destinations.find((d) => d.id === destId);
+    const found = this.findDestination(destId);
     if (!found) return false;
     const node = this.goals.get(found.id);
     if (!node) return false;
 
-    this.playerPos.set(node.x, 0, node.z);
+    this.playerPos.set(node.x, node.y, node.z);
     this.playerVelY = 0;
     this.isGrounded = true;
-    this.smoothPlayerY = 0;
-    this.smoothCamY = 0;
+    this.smoothPlayerY = node.y;
+    this.smoothCamY = node.y;
     // 抵達後面向建築；第一校門則面向校園內
     const lookYaw = Math.atan2(-(found.x - node.x), -(found.z - node.z));
     this.playerYaw = lookYaw;
@@ -802,6 +816,7 @@ export class CampusEngine {
       this.playerPos.x,
       this.playerPos.z,
       this.activeTarget.targetNodeId,
+      this.playerPos.y,
     );
     const sig = `${this.currentRoute.nodeIds.join('|')}:${Math.round(this.playerPos.x / 2)}:${Math.round(this.playerPos.z / 2)}`;
     if (sig !== this.lastRouteSignature) {
@@ -822,18 +837,21 @@ export class CampusEngine {
       const b = this.currentRoute.points[i];
       const segLen = Math.hypot(b.x - a.x, b.z - a.z);
       const count = Math.max(1, Math.floor(segLen / 2.2));
-      for (let s = 0; s < count; s++) {
+      // 第一顆不畫在角色腳下
+      for (let s = i === 1 ? 1 : 0; s < count; s++) {
         if (this.routeDotPositions.length >= this.maxRouteDots) break;
         const t = s / count;
         this.routeDotPositions.push({
           x: THREE.MathUtils.lerp(a.x, b.x, t),
+          y: THREE.MathUtils.lerp(a.y, b.y, t),
           z: THREE.MathUtils.lerp(a.z, b.z, t),
         });
       }
     }
     this.routeMesh.count = this.routeDotPositions.length;
     for (let i = 0; i < this.routeDotPositions.length; i++) {
-      this.routeDummy.position.set(this.routeDotPositions[i].x, 0.45, this.routeDotPositions[i].z);
+      const p = this.routeDotPositions[i];
+      this.routeDummy.position.set(p.x, p.y + 0.45, p.z);
       this.routeDummy.updateMatrix();
       this.routeMesh.setMatrixAt(i, this.routeDummy.matrix);
     }
@@ -993,7 +1011,7 @@ export class CampusEngine {
       for (let i = 0; i < this.routeDotPositions.length; i++) {
         this.routeDummy.position.set(
           this.routeDotPositions[i].x,
-          0.45 + Math.sin(elapsed * 4.5 - i * 0.45) * 0.16,
+          this.routeDotPositions[i].y + 0.45 + Math.sin(elapsed * 4.5 - i * 0.45) * 0.16,
           this.routeDotPositions[i].z,
         );
         this.routeDummy.updateMatrix();
@@ -1031,7 +1049,8 @@ export class CampusEngine {
       const node = this.goals.get(this.activeTarget.id);
       if (node) {
         const dist = Math.hypot(this.playerPos.x - node.x, this.playerPos.z - node.z);
-        if (dist < 4.5 && this.lastArrivedTargetId !== this.activeTarget.id) {
+        const reach = this.activeTarget.kind === 'room' ? 2.5 : 4.5;
+        if (dist < reach && Math.abs(this.playerPos.y - node.y) < 1.5 && this.lastArrivedTargetId !== this.activeTarget.id) {
           this.lastArrivedTargetId = this.activeTarget.id;
           this.markVisited(this.activeTarget);
           this.callbacks.onArrive(this.activeTarget);
@@ -1060,8 +1079,9 @@ export class CampusEngine {
   };
 
   private walkRoute(id: string, maxSeconds = 300) {
+    const reached = this.setTarget(id);
     const goal = this.goals.get(id);
-    if (!goal || !this.setTarget(id)) return { arrived: false, seconds: 0, distance: 0 };
+    if (!goal || !reached) return { arrived: false, seconds: 0, distance: 0 };
     const { points, distance } = this.currentRoute;
     const dt = 1 / 30;
     let k = 1;
@@ -1075,7 +1095,7 @@ export class CampusEngine {
     }
     const left = Math.hypot(goal.x - this.playerPos.x, goal.z - this.playerPos.z);
     this.recomputeRoute();
-    return { arrived: left < 1, seconds: Math.round(t), distance: Math.round(distance) };
+    return { arrived: left < 1 && Math.abs(goal.y - this.playerPos.y) < 0.6, seconds: Math.round(t), distance: Math.round(distance) };
   }
 
   private getSnapshot(): EngineSnapshot {
@@ -1090,6 +1110,7 @@ export class CampusEngine {
         name: this.activeTarget.name,
         distance: Math.round(dist * 10) / 10,
         routeDistance: Math.round(this.currentRoute.distance * 10) / 10,
+        floorHint: describeFloors(this.currentRoute.points),
       };
     }
 
@@ -1127,6 +1148,22 @@ export class CampusEngine {
     };
   }
 
+  /** 測試用：在某地點附近隨機推擠，回傳一步內最大的掉落高度 */
+  private wander(id: string, steps: number): number {
+    if (!this.teleportTo(id)) return -1;
+    const y0 = this.playerPos.y;
+    let worst = 0;
+    let a = 0;
+    for (let k = 0; k < steps && worst < 1; k++) {
+      if (k % 50 === 0) a = Math.random() * Math.PI * 2;
+      this.movePlayer(Math.cos(a) * 0.12, Math.sin(a) * 0.12);
+      if (this.isGrounded) continue;
+      worst = Math.max(worst, this.playerPos.y - this.world.ground(this.playerPos.x, this.playerPos.z, this.playerPos.y));
+      this.isGrounded = true;
+    }
+    return y0 > 1 ? worst : 0;
+  }
+
   private emitSnapshot() {
     this.callbacks.onSnapshot(this.getSnapshot());
   }
@@ -1151,6 +1188,8 @@ export class CampusEngine {
         setTarget: (id) => this.setTarget(id),
         teleportTo: (id) => this.teleportTo(id),
         walkRoute: (id, maxSeconds) => this.walkRoute(id, maxSeconds),
+        listRooms: () => ROOMS.map((r) => ({ id: r.id, name: r.name, floor: r.floor, walkable: !!getRoomSpot(r.id) })),
+        wander: (id, steps) => this.wander(id, steps),
         probeCamera: (x, y, z) => {
           this.playerPos.set(x, y, z);
           this.smoothCamY = this.smoothPlayerY = y;

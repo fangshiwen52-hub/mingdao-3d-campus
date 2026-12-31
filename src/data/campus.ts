@@ -1,6 +1,6 @@
 import layout from './mingdao-campus.json';
 import { PLACES, PLACE_CHECK_TEXT } from './places';
-import { roomDirectory } from './rooms';
+import { ROOMS, getRoom, getRoomSpot, roomDirectory } from './rooms';
 
 export type DataGrade = 'A' | 'B' | 'C';
 
@@ -361,7 +361,7 @@ export const NAV_NODES: NavNode[] = [
 export interface DestinationItem {
   id: string;
   name: string;
-  kind: 'building' | 'landmark' | 'place';
+  kind: 'building' | 'landmark' | 'place' | 'room';
   dataGrade: DataGrade;
   x: number;
   z: number;
@@ -430,6 +430,42 @@ export function getAllDestinations(): DestinationItem[] {
   });
 
   return [...landmarkItems, ...buildingItems, ...placeItems];
+}
+
+/**
+ * 教室與處室的導航資料。數量多，不放進 getAllDestinations()；搜尋或設為目標時再查。
+ * 有走廊位置的帶到該樓層走廊，其餘帶到大樓門口。
+ */
+export function getRoomDestination(id: string): DestinationItem | undefined {
+  const r = getRoom(id);
+  const b = r && BUILDINGS.find((x) => x.id === r.buildingId);
+  if (!r || !b) return undefined;
+  const spot = getRoomSpot(id);
+  return {
+    id,
+    name: r.name,
+    kind: 'room',
+    dataGrade: b.dataGrade,
+    x: b.x,
+    z: b.z,
+    targetNodeId: spot ? id : b.entranceNodeId,
+    summary: spot
+      ? `${b.name} ${r.floor}。導航帶到教室前的走廊，位置依 115 學年度教室圖推估。`
+      : `${b.name} ${r.floor}。導航先帶到大樓門口，這棟裡面還沒做出來。`,
+    keywords: [],
+    floorsLabel: `${b.name} ${r.floor}`,
+  };
+}
+
+/** 依名稱找教室，完全相同與開頭相同的排前面 */
+export function searchRooms(query: string, limit = 12): DestinationItem[] {
+  const q = query.trim().toLowerCase();
+  if (!q) return [];
+  const rank = (n: string) => (n === q ? 0 : n.startsWith(q) ? 1 : 2);
+  return ROOMS.filter((r) => r.name.toLowerCase().includes(q))
+    .sort((a, b) => rank(a.name.toLowerCase()) - rank(b.name.toLowerCase()))
+    .slice(0, limit)
+    .flatMap((r) => getRoomDestination(r.id) ?? []);
 }
 
 export const QUEST_ORDER = ['main-gate', 'mingdao-building', 'hongdao-building', 'mingyuan-building', 'blue-run'];

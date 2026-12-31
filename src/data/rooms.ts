@@ -16,7 +16,7 @@ export interface RoomDef {
   floor: string;
   /** 0–100，圖面由左到右；沒有值代表只知道棟別與樓層 */
   along?: number;
-  /** 分成兩段的建築：對應 WINGS 的 key */
+  /** 分成兩段的建築：對應 CORRIDORS 的 key */
   wing?: string;
 }
 
@@ -159,4 +159,43 @@ export function roomDirectory(buildingId: string): Record<string, string> {
     if (names.length) out[f] = [...new Set(names)].join('、');
   }
   return out;
+}
+
+const FLOOR_H = 3.6;
+
+/**
+ * 各棟走廊的中線，每個點是 [圖面左右位置 along, x, z]，兩點之間線性內插。
+ * 走廊位置取自模型平面，教室在走廊上的位置依教室圖的先後順序推估，不是門口的實測座標。
+ */
+const CORRIDORS: Record<string, Array<[number, number, number]>> = {
+  'mingcheng-building': [[0, 152, 85.8], [51, 106.7, 85.3], [100, 63.2, 84.8]],
+  'mingren-building': [[0, 61.5, 86.1], [100, -20.5, 87.6]],
+  'mingzhi-building/south': [[0, -22, 87.6], [100, -49, 87.4]],
+  'mingzhi-building/west': [[0, -50.1, 76], [100, -50.1, 53.8]],
+  'shuzhi-building/west': [[0, -48.3, 50.3], [12, -47.1, 46], [100, -47.1, 20.6]],
+  'shuzhi-building/north': [[0, 19, 8.2], [20, 5, 6.9], [31, -6, 6.9], [41, -11.2, 9.4], [47, -14.8, 13.6], [52, -18.6, 17.2], [100, -44.4, 17.5]],
+  'lihai-building': [[0, 37.6, 62], [13, 49.5, 62.3], [17, 55, 62.6], [68, 116, 65.5], [72, 121.6, 65.8], [100, 155, 67.3]],
+  'mingdao-building': [[0, 20.4, 10.8], [33, 19, 15.6], [60, 20.3, 25.5], [78, 20.8, 32], [92, 19.5, 38], [100, 19.4, 46]],
+};
+
+const roomById = new Map(ROOMS.map((r) => [r.id, r]));
+
+export function getRoom(id: string): RoomDef | undefined {
+  return roomById.get(id);
+}
+
+/**
+ * 教室前走廊的推估位置。沒有走廊資料、地下室或六樓以上的教室回傳 null，
+ * 這些目前只能帶到大樓門口，再由文字說明樓層。
+ */
+export function getRoomSpot(id: string): { x: number; y: number; z: number } | null {
+  const r = roomById.get(id);
+  const level = r ? Number(/^([1-5])F$/.exec(r.floor)?.[1] ?? 0) : 0;
+  const line = r && CORRIDORS[r.wing ? `${r.buildingId}/${r.wing}` : r.buildingId];
+  if (!r || !level || !line || r.along === undefined) return null;
+  let k = 1;
+  while (k < line.length - 1 && r.along > line[k][0]) k++;
+  const [a, b] = [line[k - 1], line[k]];
+  const t = Math.min(1, Math.max(0, (r.along - a[0]) / (b[0] - a[0])));
+  return { x: a[1] + (b[1] - a[1]) * t, y: (level - 1) * FLOOR_H, z: a[2] + (b[2] - a[2]) * t };
 }

@@ -1,4 +1,12 @@
-import { BUILDINGS, CAMPUS_META, LANDMARKS, QUEST_ORDER, type DestinationItem } from '../data/campus';
+import {
+  BUILDINGS,
+  CAMPUS_META,
+  LANDMARKS,
+  QUEST_ORDER,
+  getRoomDestination,
+  searchRooms,
+  type DestinationItem,
+} from '../data/campus';
 import layout from '../data/mingdao-campus.json';
 import { FLOOR_CHOICES } from '../data/missions';
 import type { CampusEngine, EngineSnapshot, PlaytestState } from '../game/engine';
@@ -74,7 +82,7 @@ export class CampusHUD {
       </div>
 
       <div class="hud-card drawer hidden" id="search-drawer">
-        <input class="search-input" id="search-input" type="text" placeholder="搜尋：教務處、圖書館、星象館、1F、Fab Lab…" />
+        <input class="search-input" id="search-input" type="text" placeholder="搜尋：國三8、第五電腦教室、學務處、圖書館…" />
         <div class="dest-list" id="dest-list"></div>
       </div>
 
@@ -223,6 +231,10 @@ export class CampusHUD {
       })
       .filter((item) => item.hits);
 
+    // 教室與處室排最前面，可以直接導航到該樓層
+    const rooms = searchRooms(query);
+    matched.unshift(...rooms.map((dest) => ({ dest, matchedFloors: [], hits: true })));
+
     if (matched.length === 0) {
       this.destListEl.innerHTML = `<div class="dest-sub" style="padding:10px;text-align:center;">找不到符合「${query.replace(/</g, '&lt;')}」的建築或處室</div>`;
       return;
@@ -232,8 +244,8 @@ export class CampusHUD {
       .map(({ dest: d, matchedFloors }) => {
         const locationLabel = d.floorsLabel ? `${d.name} · ${d.floorsLabel}` : d.name;
         const badgeHtml =
-          d.kind === 'place'
-            ? `<span class="grade-pill grade-place">地點</span>`
+          d.kind === 'place' || d.kind === 'room'
+            ? `<span class="grade-pill grade-place">${d.kind === 'room' ? '教室／處室' : '地點'}</span>`
             : `<span class="grade-pill grade-${d.dataGrade}">資料 ${d.dataGrade}</span>`;
         const floorHtml =
           matchedFloors.length > 0
@@ -257,7 +269,7 @@ export class CampusHUD {
     this.destListEl.querySelectorAll('.dest-item').forEach((el) => {
       el.addEventListener('click', () => {
         const id = el.getAttribute('data-id')!;
-        const dest = this.destinations.find((x) => x.id === id)!;
+        const dest = this.destinations.find((x) => x.id === id) ?? getRoomDestination(id)!;
         this.engine.setTarget(id);
         this.showInfoCard(dest);
         this.drawerEl.classList.add('hidden');
@@ -286,7 +298,7 @@ export class CampusHUD {
       <div class="info-actions">
         <button class="hud-btn" id="info-close">關閉</button>
         <button class="hud-btn" id="info-guide">🧭 設為導航</button>
-        <button class="hud-btn primary" id="info-tp">✦ 傳送至此</button>
+        <button class="hud-btn primary" id="info-tp">${dest.kind === 'room' ? '✦ 從這裡出發' : '✦ 傳送至此'}</button>
       </div>
     `;
     this.infoCardEl.classList.remove('hidden');
@@ -298,6 +310,12 @@ export class CampusHUD {
     });
     this.infoCardEl.querySelector('#info-tp')!.addEventListener('click', () => {
       this.engine.teleportTo(dest.id);
+      if (dest.kind === 'room') {
+        this.engine.setTarget(null);
+        this.infoCardEl.classList.add('hidden');
+        this.showToast(`你在 ${dest.name}（${dest.floorsLabel}）。再搜尋要去的地方，就會從這裡帶路`);
+        return;
+      }
       this.showToast(`已傳送至 ${dest.name}`);
     });
   }
@@ -612,7 +630,7 @@ export class CampusHUD {
       const distEl = this.navBannerEl.querySelector('#nav-dist')!;
       const dotEl = this.navBannerEl.querySelector('#nav-dot') as HTMLElement;
       if (snap.hintsEnabled) {
-        distEl.textContent = `${Math.round(snap.target.distance)} m`;
+        distEl.textContent = [`${Math.round(snap.target.routeDistance)} m`, snap.target.floorHint].filter(Boolean).join(' · ');
         dotEl.style.visibility = 'visible';
       } else {
         distEl.textContent = '記憶找路中（提示已關閉）';

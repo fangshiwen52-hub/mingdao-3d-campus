@@ -1,7 +1,9 @@
 import * as THREE from 'three';
 import layout from '../data/mingdao-campus.json';
 import { getAllDestinations } from '../data/campus';
+import { ROOMS, getRoomSpot } from '../data/rooms';
 import { CampusNav } from './pathfinding';
+import { inside } from './world/kit.js';
 import { buildWorld, type CampusWorld } from './world/world.js';
 
 export interface WaypointVisual {
@@ -125,9 +127,87 @@ function buildWaypoint(id: string, x: number, z: number, scene: THREE.Scene): Wa
 
 const WAYPOINT_IDS = ['main-gate', 'mingdao-building', 'hongdao-building', 'mingyuan-building', 'blue-run'];
 
+/**
+ * 走廊上的班級牌：垂直掛在教室外牆上，沿走廊走就看得到前方是哪一間。
+ * 全部畫在同一張貼圖、合成一個網格，只多一次繪製。位置與牌面樣式都是示意。
+ */
+function buildRoomSigns(world: CampusWorld): THREE.Mesh {
+  const W = 256;
+  const H = 64;
+  const COLS = 8;
+  const rooms = ROOMS.map((r) => ({ r, spot: getRoomSpot(r.id) })).filter((q) => q.spot);
+  const rows = Math.ceil(rooms.length / COLS);
+  const canvas = document.createElement('canvas');
+  canvas.width = W * COLS;
+  canvas.height = H * rows;
+  const g = canvas.getContext('2d')!;
+  g.textAlign = 'center';
+  g.textBaseline = 'middle';
+  const pos: number[] = [];
+  const uv: number[] = [];
+  const index: number[] = [];
+  const used = new Map<string, number>();
+
+  rooms.forEach(({ r, spot }, n) => {
+    const { x, y, z } = spot!;
+    // 八個方向裡最近的整面牆就是教室外牆；欄杆只有 1.1 m 高，不會被算進來
+    let wall: { nx: number; nz: number; d: number } | null = null;
+    for (let k = 0; k < 16; k++) {
+      const nx = Math.cos((k * Math.PI) / 8);
+      const nz = Math.sin((k * Math.PI) / 8);
+      for (let d = 0.2; d < (wall?.d ?? 2.6); d += 0.1) {
+        if (world.colliders.some((c) => c.y0 < y + 2 && c.y1 > y + 2.4 && c.x1 - c.x0 + c.z1 - c.z0 > 4 && inside(x + nx * d, z + nz * d, c.poly))) {
+          wall = { nx, nz, d };
+          break;
+        }
+      }
+    }
+    if (!wall) return;
+
+    const u0 = (n % COLS) * W;
+    const v0 = Math.floor(n / COLS) * H;
+    g.fillStyle = '#17406d';
+    g.fillRect(u0, v0, W, H);
+    g.fillStyle = '#f7f8f4';
+    g.fillRect(u0 + 4, v0 + 4, W - 8, H - 8);
+    g.fillStyle = '#17406d';
+    const text = r.name.replace(/[（【].*$/, '');
+    let size = 40;
+    do g.font = `700 ${size}px "Noto Sans TC", "PingFang TC", "Microsoft JhengHei", sans-serif`;
+    while (g.measureText(text).width > W - 20 && --size > 12);
+    g.fillText(text, u0 + W / 2, v0 + H / 2 + 2);
+
+    const key = `${x.toFixed(1)},${y},${z.toFixed(1)}`;
+    const slot = used.get(key) ?? 0;
+    used.set(key, slot + 1);
+    const top = y + 2.75 - slot * 0.32;
+    const near = [x + wall.nx * (wall.d - 0.02), z + wall.nz * (wall.d - 0.02)];
+    const far = [near[0] - wall.nx * 1.15, near[1] - wall.nz * 1.15];
+    // 正反兩面各一個四邊形，字才不會左右相反
+    for (const [a, b] of [[near, far], [far, near]]) {
+      const k = pos.length / 3;
+      pos.push(a[0], top - 0.29, a[1], b[0], top - 0.29, b[1], b[0], top, b[1], a[0], top, a[1]);
+      const [l, t] = [u0 / canvas.width, 1 - v0 / canvas.height];
+      const [rr, bb] = [(u0 + W) / canvas.width, 1 - (v0 + H) / canvas.height];
+      uv.push(l, bb, rr, bb, rr, t, l, t);
+      index.push(k, k + 1, k + 2, k, k + 2, k + 3);
+    }
+  });
+
+  const geometry = new THREE.BufferGeometry();
+  geometry.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+  geometry.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2));
+  geometry.setIndex(index);
+  const map = new THREE.CanvasTexture(canvas);
+  map.colorSpace = THREE.SRGBColorSpace;
+  map.anisotropy = 4;
+  return new THREE.Mesh(geometry, new THREE.MeshBasicMaterial({ map, color: 0xdddddd }));
+}
+
 export function buildCampus(scene: THREE.Scene): CampusBuildResult {
   const world = buildWorld(layout, scene);
   const nav = new CampusNav(world);
+  scene.add(buildRoomSigns(world));
 
   const waypoints: WaypointVisual[] = [];
   for (const dest of getAllDestinations()) {
