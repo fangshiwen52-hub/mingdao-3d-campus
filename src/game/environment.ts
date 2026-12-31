@@ -240,21 +240,46 @@ export function buildEnvironment(scene: THREE.Scene, renderer: THREE.WebGLRender
   let t = 0;
 
   // 跟不上時逐級降低：0 原樣，1 解析度降到 1 倍，2 陰影改成每 20 格重畫，3 解析度 0.75 倍。只降不升，畫質才不會忽高忽低
+  // 上次降到第幾級會記在這台裝置，下次直接從前一級開始，慢的手機不必每次先卡幾秒；偶爾卡一次的也會慢慢回到原本畫質
+  const SPEED_KEY = 'mingdao-speed-level';
+  const applyLevel = () => {
+    if (level >= 3) renderer.setPixelRatio(Math.min(window.devicePixelRatio, 0.75));
+    else if (level >= 1) renderer.setPixelRatio(Math.min(window.devicePixelRatio, 1));
+  };
+  const remember = () => {
+    try {
+      localStorage.setItem(SPEED_KEY, String(level));
+    } catch {
+      // 無痕模式等不能存就算了
+    }
+  };
   let level = 0;
+  try {
+    level = Math.min(2, Math.max(0, (Number(localStorage.getItem(SPEED_KEY)) || 0) - 1));
+  } catch {
+    // 讀不到就從原畫質開始
+  }
+  applyLevel();
+  remember();
   let slow = 0;
   let last = performance.now();
+  const born = last;
+  let stalled = false;
   const watchSpeed = () => {
     const now = performance.now();
     const ms = now - last;
     last = now;
     // 剛載入的前 2 秒和切到背景的停頓都不算
-    if (t < 2 || ms > 500 || level >= 3 || document.hidden) return;
+    // 單獨一次長停頓不算；連續都超過半秒，才是真的跑不動
+    const pause = ms > 500 && !stalled;
+    stalled = ms > 500;
+    if (now - born < 2000 || pause || level >= 3 || document.hidden) return;
     slow = Math.max(0, slow + (ms > 30 ? ms : -ms * 1.5));
     if (slow < 2500) return;
     slow = 0;
     level++;
-    if (level === 1) renderer.setPixelRatio(Math.min(window.devicePixelRatio, 1));
-    if (level === 3) renderer.setPixelRatio(Math.min(window.devicePixelRatio, 0.75));
+    applyLevel();
+    remember();
   };
 
   return {
