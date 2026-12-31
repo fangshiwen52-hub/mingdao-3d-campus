@@ -779,6 +779,8 @@ export class CampusEngine {
     this.cameraBlocked = false;
     const step = 0.2;
     let lastY = head.y;
+    // 在地下一樓或往下的樓梯上，鏡頭可以低於地面
+    const base = this.playerPos.y < -0.2 ? this.world.ground(this.playerPos.x, this.playerPos.z, -1.5) : 0;
     for (let d = step; d <= this.camDist; d += step) {
       const px = head.x + dir.x * d;
       const py = head.y + dir.y * d;
@@ -786,7 +788,7 @@ export class CampusEngine {
       // Only treat as blocking camera if above stair-railing grazing noise
       const throughFloor = this.world.crossesFloor(px, pz, lastY, py);
       lastY = py;
-      if (throughFloor || (py > 0.2 && this.world.collide({ x: px, z: pz }, Math.max(0, py - 0.9)))) {
+      if (throughFloor || (py > base + 0.2 && this.world.collide({ x: px, z: pz }, Math.max(base, py - 0.9)))) {
         safeDist = Math.max(0.3, d - step);
         this.cameraBlocked = true;
         break;
@@ -801,7 +803,7 @@ export class CampusEngine {
       this.currentCamDist = THREE.MathUtils.lerp(this.currentCamDist, safeDist, alpha);
     }
     const out = head.addScaledVector(dir, this.currentCamDist);
-    out.y = Math.max(0.5, out.y);
+    out.y = Math.max(base + 0.5, out.y);
     return out;
   }
 

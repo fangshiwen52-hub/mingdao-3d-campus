@@ -63,6 +63,21 @@ export class CampusNav {
         }
       }
     }
+    // 地下一樓：樓梯井沒有地面，其餘範圍是地面加上地下室地板
+    for (const b of world.basements) {
+      const [i0, j0] = this.cell(b.x0, b.z0);
+      const [i1, j1] = this.cell(b.x1, b.z1);
+      for (let j = j0; j <= j1; j++) {
+        for (let i = i0; i <= i1; i++) {
+          const c = j * NX + i;
+          const [x, z] = this.centre(c);
+          if (!inside(x, z, b.poly)) continue;
+          const ys = levels.get(c) ?? [0];
+          if (inside(x, z, b.hole)) ys.splice(ys.indexOf(0), 1);
+          levels.set(c, [b.floor, ...ys]);
+        }
+      }
+    }
     const heights: number[] = [];
     const cells: number[] = [];
     for (let c = 0; c < NX * NZ; c++) {
@@ -95,7 +110,7 @@ export class CampusNav {
             if (this.blocked[u] || c.y0 >= y + HEAD || c.y1 <= y + STEP) continue;
             const [x, z] = this.centre(at);
             // 走廊與樓梯較窄，樓上離牆的距離放寬一點
-            if (inside(x, z, c.poly) || nearEdge(x, z, c.poly, y > 0.6 ? 0.45 : 0.6)) this.blocked[u] = 1;
+            if (inside(x, z, c.poly) || nearEdge(x, z, c.poly, y > 0.6 || y < -0.3 ? 0.45 : 0.6)) this.blocked[u] = 1;
           }
         }
       }
@@ -246,19 +261,21 @@ export class CampusNav {
 const FLOOR_H = 3.6;
 const floorOf = (y: number) => Math.round(y / FLOOR_H) + 1;
 
+const floorName = (n: number) => (n < 1 ? '地下一樓' : `${n} 樓`);
+
 /** 給導航列的一句話：還要走多遠到樓梯、要上或下到幾樓。全程同一層時回傳空字串 */
 export function describeFloors(points: RoutePoint[]): string {
   if (points.length < 2) return '';
   const goal = floorOf(points[points.length - 1].y);
   const y0 = points[0].y;
-  if (floorOf(y0) === goal) return goal > 1 ? `就在這一層（${goal} 樓）` : '';
+  if (floorOf(y0) === goal) return goal !== 1 ? `就在這一層（${floorName(goal)}）` : '';
   let d = 0;
   for (let k = 1; k < points.length; k++) {
     const [a, b] = [points[k - 1], points[k]];
     if (Math.abs(b.y - y0) > 0.9) break;
     d += Math.hypot(b.x - a.x, b.z - a.z);
   }
-  const way = `走樓梯${goal > floorOf(y0) ? '上' : '下'}到 ${goal} 樓`;
+  const way = `走樓梯${goal > floorOf(y0) ? '上' : '下'}到 ${floorName(goal)}`;
   return d > 3 ? `先走 ${Math.round(d)} m，再${way}` : way;
 }
 

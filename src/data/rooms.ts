@@ -190,6 +190,24 @@ const CORRIDORS: Record<string, Array<[number, number, number]>> = {
   'mingjiao-building': [[0, 151.2, 94], [100, 148.1, 133]],
 };
 
+/** 地下一樓：樓梯通到 B1 依教室圖，各間在樓下的位置為示意 */
+const BASEMENT_SPOTS: Record<string, Record<string, [number, number]>> = {
+  'mingjin-building': { 學生用餐區: [119.6, 185], 謹L3: [122.6, 192.6], 國中部家政教室: [122.6, 201.1], 護教雅堂: [122.6, 197] },
+  'mingyuan-building': { 室內溫水游泳池: [96, 249] },
+  'hongdao-building': { 明道藝廊: [-103, 161], 志學齋解惑室: [-106.9, 146.3], 志學齋: [-106.8, 137.5] },
+  'lihai-building': { FusionLab: [66.7, 61.6], FutureLab: [86.7, 62.5] },
+  'shuzhi-building': { 頂真坊: [-21.2, 13], 髹飾坊: [-32.2, 13], 技職教育中心: [-30, 15.5], '7-11': [-40.6, 13.5] },
+  'mingheng-building': { '桌球教室(二)': [-128.77, 226.19], '桌球教室(三)': [-124.4, 232.2], 肌力體能訓練中心: [-121.57, 234.94] },
+};
+
+function basementSpot(r: RoomDef) {
+  const spots = BASEMENT_SPOTS[r.buildingId] ?? {};
+  // 名稱長的先比，免得「志學齋解惑室」對到「志學齋」
+  const key = Object.keys(spots).sort((a, b) => b.length - a.length).find((k) => r.name.startsWith(k));
+  const h = LEVELS[r.buildingId]?.h ?? 3.6;
+  return key ? { x: spots[key][0], y: -h, z: spots[key][1] } : null;
+}
+
 const roomById = new Map(ROOMS.map((r) => [r.id, r]));
 
 export function getRoom(id: string): RoomDef | undefined {
@@ -197,11 +215,12 @@ export function getRoom(id: string): RoomDef | undefined {
 }
 
 /**
- * 教室前走廊的推估位置。沒有走廊資料、地下室或樓梯到不了的教室回傳 null，
+ * 教室前走廊的推估位置。沒有走廊資料或樓梯到不了的教室回傳 null，
  * 這些目前只能帶到大樓門口，再由文字說明樓層。
  */
 export function getRoomSpot(id: string): { x: number; y: number; z: number } | null {
   const r = roomById.get(id);
+  if (r?.floor === 'B1') return basementSpot(r);
   const level = r ? Number(/^(\d+)F$/.exec(r.floor)?.[1] ?? 0) : 0;
   const line = r && CORRIDORS[r.wing ? `${r.buildingId}/${r.wing}` : r.buildingId];
   const { h, top } = LEVELS[r?.buildingId ?? ''] ?? { h: 3.6, top: 5 };
