@@ -110,6 +110,7 @@ declare global {
     };
     __MINGDAO_TEST__?: {
       setTarget: (id: string | null) => boolean;
+      setWeather: (w: 'sunny' | 'cloudy' | 'rain' | 'dusk') => void;
       teleportTo: (id: string) => boolean;
       /** 以固定時間步沿導航路線走到目標，回傳是否抵達 */
       autoWalk: (id: string) => boolean;
@@ -1367,6 +1368,7 @@ export class CampusEngine {
     if (new URLSearchParams(window.location.search).get('test') === '1') {
       window.__MINGDAO_TEST__ = {
         setTarget: (id) => this.setTarget(id),
+        setWeather: (w) => this.setWeather(w),
         teleportTo: (id) => this.teleportTo(id),
         walkRoute: (id, maxSeconds) => this.walkRoute(id, maxSeconds),
         autoWalk: (id) => {

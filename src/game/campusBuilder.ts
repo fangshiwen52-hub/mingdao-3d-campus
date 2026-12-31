@@ -26,14 +26,6 @@ function buildWaypoint(id: string, x: number, z: number, scene: THREE.Scene): Wa
   const group = new THREE.Group();
   group.position.set(x, 0, z);
 
-  const base = new THREE.Mesh(
-    new THREE.CylinderGeometry(1.15, 1.45, 0.28, 6),
-    new THREE.MeshStandardMaterial({ color: '#cfd9e3', roughness: 0.45, metalness: 0.35 }),
-  );
-  base.position.y = 0.14;
-  base.receiveShadow = true;
-  group.add(base);
-
   const lightMat = new THREE.MeshBasicMaterial({
     color: '#ff6b6b',
     transparent: true,
@@ -50,7 +42,8 @@ function buildWaypoint(id: string, x: number, z: number, scene: THREE.Scene): Wa
     lightMat,
   );
   ring.rotation.x = Math.PI / 2;
-  ring.position.y = 0.32;
+  ring.scale.z = 0.5;
+  ring.position.y = 0.07;
   group.add(ring);
 
   scene.add(group);

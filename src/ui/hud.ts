@@ -147,7 +147,7 @@ export class CampusHUD {
           <button class="hud-btn" id="btn-challenge">🎮 找路挑戰</button>
           <button class="hud-btn" id="btn-playtest">🧪 試玩驗收</button>
           <button class="hud-btn" id="btn-hints">🙈 關閉提示</button>
-          <button class="hud-btn" id="btn-weather" title="切換晴天、陰天、下雨">☀️ 晴天</button>
+          <button class="hud-btn" id="btn-weather" title="切換晴天、陰天、下雨、傍晚">☀️ 晴天</button>
           <button class="hud-btn" id="btn-gate" title="回到 ${spawnLabel}">⟲ 回校門</button>
         </div>
         <div class="status-badge" title="${CAMPUS_META.layoutNote}">⚠ 位置依官方地圖推估，非實測</div>

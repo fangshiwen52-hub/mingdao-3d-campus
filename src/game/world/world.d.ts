@@ -22,6 +22,10 @@ export interface CampusWorld {
   ground(x: number, z: number, feet: number): number;
   /** 從高度 y0 移到 y1 途中有沒有穿過樓板（鏡頭用） */
   crossesFloor(x: number, z: number, y0: number, y1: number): boolean;
+  /** 傍晚會亮的窗戶與路燈材質 */
+  night: THREE.MeshStandardMaterial[];
+  /** 路燈位置 [x, z] */
+  lamps: number[][];
   /** 就地把 p 推出牆外，回傳是否碰到東西 */
   collide(p: { x: number; z: number }, feet: number): boolean;
 }
