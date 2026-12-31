@@ -596,14 +596,17 @@ export class CampusEngine {
     );
     let safeDist = this.camDist;
     this.cameraBlocked = false;
-    const step = 0.35;
+    const step = 0.2;
+    let lastY = head.y;
     for (let d = step; d <= this.camDist; d += step) {
       const px = head.x + dir.x * d;
       const py = head.y + dir.y * d;
       const pz = head.z + dir.z * d;
       // Only treat as blocking camera if above stair-railing grazing noise
-      if (py > 0.2 && this.world.collide({ x: px, z: pz }, Math.max(0, py - 0.9))) {
-        safeDist = Math.max(1.4, d - step);
+      const throughFloor = this.world.crossesFloor(px, pz, lastY, py);
+      lastY = py;
+      if (throughFloor || (py > 0.2 && this.world.collide({ x: px, z: pz }, Math.max(0, py - 0.9)))) {
+        safeDist = Math.max(throughFloor ? 0.8 : 1.4, d - step);
         this.cameraBlocked = true;
         break;
       }
@@ -612,7 +615,8 @@ export class CampusEngine {
     if (snap) {
       this.currentCamDist = safeDist;
     } else {
-      const alpha = safeDist < this.currentCamDist ? 0.35 : 0.14;
+      // 往內收要立刻完成，否則鏡頭會有幾格穿進牆或樓板
+      const alpha = safeDist < this.currentCamDist ? 1 : 0.14;
       this.currentCamDist = THREE.MathUtils.lerp(this.currentCamDist, safeDist, alpha);
     }
     const out = head.addScaledVector(dir, this.currentCamDist);
@@ -798,7 +802,8 @@ export class CampusEngine {
     // Smooth orbit camera behind player with obstacle pull-in
     const safeCam = this.computeSafeCameraPos();
     const camLerp = 1 - Math.exp(-11 * dt);
-    this.camera.position.lerp(safeCam, camLerp);
+    if (this.cameraBlocked) this.camera.position.copy(safeCam);
+    else this.camera.position.lerp(safeCam, camLerp);
     this.camera.lookAt(this.playerPos.x, this.smoothCamY + 1.8, this.playerPos.z);
 
     this.updateEnvironment(this.playerPos.x, this.playerPos.z, this.camera);

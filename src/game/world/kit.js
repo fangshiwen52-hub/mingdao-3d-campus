@@ -31,6 +31,7 @@ export class Buckets {
   wall(m, a, b, y0, y1, uv) { this.quad(m, [b[0], y0, b[1]], [a[0], y0, a[1]], [a[0], y1, a[1]], [b[0], y1, b[1]], uv ?? this.wuv(a, b, y0, y1)); }
   wuv(a, b, y0, y1, s = 3) { const L = Math.hypot(b[0] - a[0], b[1] - a[1]) / s; return [0, y0 / s, L, y0 / s, L, y1 / s, 0, y1 / s]; }
   cap(m, poly, y, up = true, s = 3) {
+    if (up && typeof y === 'number' && y > .02) y += (this.capN = ((this.capN ?? 0) + 1) % 13) * .0025; // 同高的樓板錯開幾公釐，避免互相搶著顯示而閃爍
     const g = this.get(m), k = g.p.length / 3, T = THREE.ShapeUtils.triangulateShape(poly.map(p => new THREE.Vector2(p[0], p[1])), []);
     for (const p of poly) { g.p.push(p[0], typeof y === 'function' ? y(p) : y, p[1]); g.n.push(0, up ? 1 : -1, 0); g.u.push(p[0] / s, p[1] / s); }
     for (const t of T) { const [a, b, c] = t, A = poly[a], B = poly[b], C = poly[c], cw = (B[0] - A[0]) * (C[1] - A[1]) - (B[1] - A[1]) * (C[0] - A[0]) > 0; const f = cw === up; g.i.push(k + a, k + (f ? c : b), k + (f ? b : c)); }
@@ -114,7 +115,7 @@ export function makeMaterials() {
     neutral: std({ map: grain('#dddcd8', .04) }), darkglass: std({ color: 0x1c2831, roughness: .25 }), slabUnder: std({ color: 0xd4d3ce }), floor: std({ map: tex(cv(256, 256, g => { noise(g, 256, 256, '#a9aca9', .06, 1500); g.strokeStyle = 'rgba(60,60,60,.25)'; for (let i = 0; i <= 4; i++) { g.strokeRect(i * 64, -1, 64, 258); g.strokeRect(-1, i * 64, 258, 64); } })) }),
     roof: std({ map: grain('#b9bcbc', .06) }), roofdark: std({ color: 0x2c3338, roughness: .6 }), rooflight: std({ map: tex(cv(128, 128, g => { g.fillStyle = '#e4e6e5'; g.fillRect(0, 0, 128, 128); g.fillStyle = 'rgba(0,0,0,.09)'; for (let i = 0; i < 128; i += 16) g.fillRect(i, 0, 3, 128); })), roughness: .55 }),
     slate: std({ map: tex(cv(128, 128, g => { g.fillStyle = '#47535f'; g.fillRect(0, 0, 128, 128); g.fillStyle = 'rgba(0,0,0,.25)'; for (let i = 0; i < 128; i += 12) g.fillRect(i, 0, 3, 128); })), side: THREE.DoubleSide }),
-    tile: std({ color: 0x3a3532, side: THREE.DoubleSide }), wood: std({ color: 0x7a2f22 }), brick: std({ map: tex(cv(256, 256, g => brick(g, 256, 256))) }),
+    tile: std({ color: 0x6f7780, side: THREE.DoubleSide }), wood: std({ color: 0x7a2f22 }), brick: std({ map: tex(cv(256, 256, g => brick(g, 256, 256))) }),
     metal: std({ color: 0xc9ced0, roughness: .4, metalness: .5 }), red: std({ color: 0xb3201f }), blue: std({ color: 0x2b6cc4 }), bluelt: std({ color: 0x3f9ac4 }), solar: std({ color: 0x1c2c4f, roughness: .25, metalness: .4 }), bus: std({ color: 0x3a93b8, roughness: .4 }), bustop: std({ color: 0x6fc7a8, roughness: .4 }), black: std({ color: 0x1a1c1e, roughness: .5 }), green: std({ color: 0x3f7d57 }), yellow: std({ color: 0xe8b62c }),
     granite: std({ map: grain('#c3beb4', .16, 256, 6000) }), glassrail: new THREE.MeshStandardMaterial({ color: 0x8fc0bc, transparent: true, opacity: .42, roughness: .15, depthWrite: false }),
     awning: new THREE.MeshStandardMaterial({ color: 0xc678b4, transparent: true, opacity: .62, roughness: .4, depthWrite: false, side: THREE.DoubleSide }),
@@ -142,7 +143,7 @@ export function groundMaterials() {
 }
 
 export function courtTexture(t) {
-  const [L, W, a, b, line] = { 'basketball-new': [28, 15, '#2f66c9', '#c23b32', '#fff'], 'basketball-old': [28, 15, '#3f8f6c', '#a03c40', '#fff'], volleyball: [18, 9, '#2f66c9', '#c23b32', '#fff'], badminton: [13.4, 6.1, '#2f66c9', '#2f66c9', '#fff'] }[t], k = 36;
+  const [L, W, a, b, line] = { 'basketball-new': [28, 15, '#2f66c9', '#c23b32', '#fff'], 'basketball-old': [28, 15, '#2f56a8', '#8f9aa6', '#fff'], volleyball: [18, 9, '#2f66c9', '#c23b32', '#fff'], badminton: [13.4, 6.1, '#2f66c9', '#2f66c9', '#fff'] }[t], k = 36;
   return tex(cv(L * k, W * k, (g, w, h) => {
     g.fillStyle = a; g.fillRect(0, 0, w, h); g.strokeStyle = line; g.lineWidth = 3; const C = h / 2;
     if (t[1] === 'a' && t.startsWith('bas')) for (const s of [0, 1]) { g.save(); if (s) { g.translate(w, 0); g.scale(-1, 1); } g.fillStyle = b; g.fillRect(0, C - 2.45 * k, 5.8 * k, 4.9 * k); g.strokeRect(0, C - 2.45 * k, 5.8 * k, 4.9 * k); g.beginPath(); g.arc(5.8 * k, C, 1.8 * k, -1.571, 1.571); g.stroke(); g.beginPath(); g.moveTo(0, C - 6.6 * k); g.lineTo(3 * k, C - 6.6 * k); g.arc(1.575 * k, C, 6.75 * k, -1.36, 1.36); g.lineTo(0, C + 6.6 * k); g.stroke(); g.restore(); }
