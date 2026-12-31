@@ -921,7 +921,7 @@ body,
 
 .challenge-modal.hidden,
 .challenge-card.hidden,
-.in-challenge :is(.quest-card, .nav-banner, .info-card, .drawer, #btn-search, #btn-challenge, #btn-playtest, #btn-hints) {
+.in-challenge :is(.quest-card, .near-tip, .nav-banner, .info-card, .drawer, #btn-search, #btn-challenge, #btn-playtest, #btn-hints) {
   display: none !important;
 }
 
@@ -1130,5 +1130,60 @@ body,
 @media (max-width: 640px) {
   #btn-playtest {
     display: none;
+  }
+}
+
+/* 走近大樓時跳出的樓層資訊 */
+.near-tip {
+  position: fixed;
+  right: 14px;
+  bottom: 64px;
+  width: 250px;
+  padding: 10px 12px;
+  font: inherit;
+  font-size: 13px;
+  text-align: left;
+  color: #fff;
+  cursor: pointer;
+}
+
+.near-tip.hidden {
+  display: none;
+}
+
+.near-tip strong {
+  font-size: 15px;
+  color: #ffe27a;
+}
+
+.near-rooms {
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 3;
+  overflow: hidden;
+  margin-top: 4px;
+  line-height: 1.45;
+}
+
+.near-more {
+  display: block;
+  margin-top: 4px;
+  font-size: 12px;
+  color: #9fd8ff;
+}
+
+@media (max-width: 640px) {
+  .near-tip {
+    top: 140px;
+    right: auto;
+    bottom: auto;
+    left: 8px;
+    width: min(210px, calc(100vw - 16px));
+    padding: 8px 10px;
+    font-size: 12px;
+  }
+
+  .near-rooms {
+    -webkit-line-clamp: 2;
   }
 }

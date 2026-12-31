@@ -243,3 +243,38 @@ export function getRoomSpot(id: string): { x: number; y: number; z: number } | n
   const t = Math.min(1, Math.max(0, (r.along - a[0]) / (b[0] - a[0])));
   return { x: a[1] + (b[1] - a[1]) * t, y: (level - 1) * h, z: a[2] + (b[2] - a[2]) * t };
 }
+
+/** 「國三8、國三7、…、國三1」寫成「國三1–8」，其餘照原順序 */
+export function shortenNames(names: string[]): string {
+  const out: string[] = [];
+  const groups = new Map<string, number[]>();
+  for (const name of names) {
+    const m = /^(國[一二三]|高[一二三])(\d+)$/.exec(name);
+    if (!m) out.push(name.replace(/【.*$/, ''));
+    else if (groups.has(m[1])) groups.get(m[1])!.push(Number(m[2]));
+    else {
+      groups.set(m[1], [Number(m[2])]);
+      out.push(m[1]);
+    }
+  }
+  return out
+    .map((part) => {
+      const list = groups.get(part)?.sort((a, b) => a - b);
+      if (!list) return part;
+      const runs: string[] = [];
+      for (let i = 0; i < list.length; ) {
+        let j = i;
+        while (list[j + 1] === list[j] + 1) j++;
+        runs.push(j > i ? `${list[i]}–${list[j]}` : `${list[i]}`);
+        i = j + 1;
+      }
+      return `${part}${runs.join('、')} 班`;
+    })
+    .join('、');
+}
+
+/** 站在某棟、腳底高度 y 時是幾樓；一樓以下是 B1 */
+export function floorAt(buildingId: string, y: number): string {
+  if (y < -1) return 'B1';
+  return `${Math.floor((y + 0.6) / (LEVELS[buildingId]?.h ?? 3.6)) + 1}F`;
+}

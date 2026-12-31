@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import layout from '../data/mingdao-campus.json';
-import { BUILDINGS, getAllDestinations } from '../data/campus';
-import { ROOMS, getRoomSpot, roomDirectory } from '../data/rooms';
+import { getAllDestinations } from '../data/campus';
+import { ROOMS, getRoomSpot } from '../data/rooms';
 import { CampusNav } from './pathfinding';
 import { inside } from './world/kit.js';
 import { buildWorld, type CampusWorld } from './world/world.js';
@@ -144,148 +144,8 @@ function buildRoomSigns(world: CampusWorld): THREE.Mesh {
   return new THREE.Mesh(geometry, new THREE.MeshBasicMaterial({ map, color: 0xdddddd }));
 }
 
-/** 「國三8、國三7、…、國三1」寫成「國三1–8」，其餘照原順序 */
-function shortenNames(names: string[]): string {
-  const out: string[] = [];
-  const groups = new Map<string, number[]>();
-  for (const name of names) {
-    const m = /^(國[一二三]|高[一二三])(\d+)$/.exec(name);
-    if (!m) out.push(name.replace(/【.*$/, ''));
-    else if (groups.has(m[1])) groups.get(m[1])!.push(Number(m[2]));
-    else {
-      groups.set(m[1], [Number(m[2])]);
-      out.push(m[1]);
-    }
-  }
-  return out
-    .map((part) => {
-      const list = groups.get(part)?.sort((a, b) => a - b);
-      if (!list) return part;
-      const runs: string[] = [];
-      for (let i = 0; i < list.length; ) {
-        let j = i;
-        while (list[j + 1] === list[j] + 1) j++;
-        runs.push(j > i ? `${list[i]}–${list[j]}` : `${list[i]}`);
-        i = j + 1;
-      }
-      return `${part}${runs.join('、')} 班`;
-    })
-    .join('、');
-}
-
-/**
- * 每棟門口的樓層索引牌：列出各樓有哪些教室與處室，內容抄自 115 學年度教室圖。
- * 牌子本身是遊戲加的，不是校內實物；要在建立導航網格之前放，路線才會繞過它。
- */
-function buildFloorBoards(scene: THREE.Scene, world: CampusWorld): void {
-  const [W, H] = [640, 760];
-  const frame = new THREE.MeshStandardMaterial({ color: 0x17406d, roughness: 0.6 });
-  for (const b of BUILDINGS) {
-    const at = layout.buildings.find((l) => l.id === b.layoutId)!.approach.position;
-    const near = world.colliders.filter((c) => c.y0 < 1.4 && c.y1 > 1.5 && c.x0 < at[0] + 36 && c.x1 > at[0] - 36 && c.z0 < at[1] + 36 && c.z1 > at[1] - 36);
-    const hit = (x: number, z: number) => near.some((c) => x >= c.x0 && x <= c.x1 && z >= c.z0 && z <= c.z1 && inside(x, z, c.poly));
-    let away: number[] | null = null; // 背對大樓的方向
-    for (let d = 0.3; d < 26 && !away; d += 0.2) {
-      for (let k = 0; k < 16; k++) {
-        const [nx, nz] = [Math.cos((k * Math.PI) / 8), Math.sin((k * Math.PI) / 8)];
-        if (hit(at[0] + nx * d, at[1] + nz * d)) {
-          away = [-nx, -nz];
-          break;
-        }
-      }
-    }
-    if (!away) continue;
-    const side = [away[1], -away[0]];
-    const onTrack = (x: number, z: number) => layout.ground.layers.some((l) => l.kind === 'track' && inside(x, z, l.footprint));
-    const lowCeiling = (x: number, z: number) => world.walk.some((w) => x >= w.x0 && x <= w.x1 && z >= w.z0 && z <= w.z1 && w.y(x, z) > 0.5 && w.y(x, z) < 3 && inside(x, z, w.poly));
-    const free = (x: number, z: number) => {
-      for (let t = -1.1; t <= 1.1; t += 0.2) for (const o of [-0.5, 0, 0.5, 1, 1.5, 2.5, 3.5]) {
-        const [px, pz] = [x + side[0] * t + away![0] * o, z + side[1] * t + away![1] * o];
-        if (hit(px, pz) || onTrack(px, pz) || lowCeiling(px, pz) || Math.abs(world.ground(px, pz, 0.3)) > 0.35) return false;
-      }
-      return true;
-    };
-    const spot = [2.6, -2.6, 3.6, -3.6, 5, -5, 6.5, -6.5]
-      .flatMap((t) => [0, 1, 2].map((o) => [at[0] + side[0] * t + away![0] * o, at[1] + side[1] * t + away![1] * o]))
-      .find(([x, z]) => free(x, z));
-    if (!spot) {
-      console.warn('樓層索引牌找不到空位', b.id);
-      continue;
-    }
-
-    const canvas = document.createElement('canvas');
-    canvas.width = W;
-    canvas.height = H;
-    const g = canvas.getContext('2d')!;
-    const font = (weight: number, size: number) => `${weight} ${size}px "Noto Sans TC", "PingFang TC", "Microsoft JhengHei", sans-serif`;
-    g.fillStyle = '#f7f8f4';
-    g.fillRect(0, 0, W, H);
-    g.fillStyle = '#17406d';
-    g.fillRect(0, 0, W, 96);
-    g.fillStyle = '#fff';
-    g.textBaseline = 'middle';
-    g.font = font(700, 50);
-    g.fillText(b.name, 28, 50);
-    g.font = font(500, 26);
-    g.textAlign = 'right';
-    g.fillText('各樓教室與處室', W - 28, 52);
-    g.textAlign = 'left';
-    const rows = Object.entries(roomDirectory(b.id)).reverse().map(([f, names]) => [f, shortenNames(names.split('、'))]);
-    let size = 36;
-    let laid: Array<{ f: string; lines: string[] }> = [];
-    for (; size > 13; size--) {
-      g.font = font(500, size);
-      laid = rows.map(([f, text]) => {
-        const lines = [''];
-        for (const ch of text) {
-          if (g.measureText(lines[lines.length - 1] + ch).width > W - 150) lines.push('');
-          lines[lines.length - 1] += ch;
-        }
-        return { f, lines };
-      });
-      if (laid.reduce((sum, r) => sum + r.lines.length * size * 1.28 + 14, 0) < H - 116) break;
-    }
-    let y = 108;
-    for (const { f, lines } of laid) {
-      const h = lines.length * size * 1.28 + 14;
-      g.fillStyle = '#c6962f';
-      g.font = font(700, Math.min(34, size + 8));
-      g.fillText(f, 28, y + 7 + size * 0.64);
-      g.fillStyle = '#1c2a38';
-      g.font = font(500, size);
-      lines.forEach((l, i) => g.fillText(l, 122, y + 7 + size * (0.64 + i * 1.28)));
-      y += h;
-      g.fillStyle = '#d5dae0';
-      g.fillRect(28, y - 1, W - 56, 2);
-    }
-    const map = new THREE.CanvasTexture(canvas);
-    map.colorSpace = THREE.SRGBColorSpace;
-    map.anisotropy = 8;
-
-    const board = new THREE.Group();
-    const back = new THREE.Mesh(new THREE.BoxGeometry(1.72, 2.02, 0.07), frame);
-    back.position.y = 1.5;
-    const face = new THREE.Mesh(new THREE.PlaneGeometry(1.62, 1.92), new THREE.MeshBasicMaterial({ map, color: 0xe6e6e6 }));
-    face.position.set(0, 1.5, 0.04);
-    board.add(back, face);
-    for (const x of [-0.7, 0.7]) {
-      const post = new THREE.Mesh(new THREE.BoxGeometry(0.08, 0.6, 0.08), frame);
-      post.position.set(x, 0.3, 0);
-      board.add(post);
-    }
-    board.position.set(spot[0], world.ground(spot[0], spot[1], 0.3), spot[1]);
-    board.rotation.y = Math.atan2(away[0], away[1]);
-    board.traverse((o) => (o.castShadow = true));
-    scene.add(board);
-    const poly = [[-0.9, -0.1], [0.9, -0.1], [0.9, 0.1], [-0.9, 0.1]].map(([t, o]) => [spot[0] + side[0] * t + away![0] * o, spot[1] + side[1] * t + away![1] * o]);
-    const [xs, zs] = [poly.map((q) => q[0]), poly.map((q) => q[1])];
-    world.addCollider({ poly, y0: 0, y1: 2.5, x0: Math.min(...xs), x1: Math.max(...xs), z0: Math.min(...zs), z1: Math.max(...zs) });
-  }
-}
-
 export function buildCampus(scene: THREE.Scene): CampusBuildResult {
   const world = buildWorld(layout, scene);
-  buildFloorBoards(scene, world);
   const nav = new CampusNav(world);
   scene.add(buildRoomSigns(world));
 
