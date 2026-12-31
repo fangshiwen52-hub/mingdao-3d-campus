@@ -1,4 +1,5 @@
 import layout from './mingdao-campus.json';
+import { PLACES, PLACE_CHECK_TEXT } from './places';
 
 export type DataGrade = 'A' | 'B' | 'C';
 
@@ -404,12 +405,19 @@ export const NAV_NODES: NavNode[] = [
     const [x, z] = layout.buildings.find((l) => l.id === b.layoutId)!.approach.position;
     return { id: b.entranceNodeId, x, z, label: `${b.name}前` };
   }),
+  // 以下由平面圖的左右順序換算到立面上，誤差可達一兩間教室，門口位置未確認
+  { id: 'ent-gate-lobby', x: 8.5, z: 6, label: '第一校門東側' },
+  { id: 'ent-mingzhi-southwest', x: -62, z: 95, label: '明智樓西南角' },
+  { id: 'ent-mingren-service', x: 16, z: 96.3, label: '明仁樓聯合服務中心外' },
+  { id: 'ent-mingren-health', x: -8.4, z: 96.3, label: '明仁樓健康中心外' },
+  { id: 'ent-lihai-east', x: 149, z: 71.5, label: '蠡海樓東端' },
+  { id: 'ent-stage', x: -3, z: 247.5, label: '中正台前' },
 ];
 
 export interface DestinationItem {
   id: string;
   name: string;
-  kind: 'building' | 'landmark';
+  kind: 'building' | 'landmark' | 'place';
   dataGrade: DataGrade;
   x: number;
   z: number;
@@ -460,7 +468,24 @@ export function getAllDestinations(): DestinationItem[] {
     questHint: b.questHint,
   }));
 
-  return [...landmarkItems, ...buildingItems];
+  const placeItems: DestinationItem[] = PLACES.map((p) => {
+    const b = BUILDINGS.find((x) => x.id === p.buildingId);
+    const at = b ? { x: b.x, z: b.z } : { x: -1, z: 256 };
+    const where = b?.name ?? '中正台';
+    return {
+      id: `place-${String(p.no).padStart(2, '0')}`,
+      name: p.name,
+      kind: 'place',
+      dataGrade: b?.dataGrade ?? 'C',
+      ...at,
+      targetNodeId: p.nodeId ?? b!.entranceNodeId,
+      summary: `${where} ${p.floors}，校園地圖第 ${p.no} 號。${p.note ? `${p.note}。` : ''}${PLACE_CHECK_TEXT[p.check]}導航只到樓外，實際門口未確認。`,
+      keywords: [p.english, ...(p.keywords ?? [])],
+      floorsLabel: `${where} ${p.floors}`,
+    };
+  });
+
+  return [...landmarkItems, ...buildingItems, ...placeItems];
 }
 
 export const QUEST_ORDER = ['main-gate', 'mingdao-building', 'hongdao-building', 'mingyuan-building', 'blue-run'];

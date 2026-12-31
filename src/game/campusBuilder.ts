@@ -127,7 +127,7 @@ const WAYPOINT_IDS = ['main-gate', 'mingdao-building', 'hongdao-building', 'ming
 
 export function buildCampus(scene: THREE.Scene): CampusBuildResult {
   const world = buildWorld(layout, scene);
-  const nav = new CampusNav(world.colliders);
+  const nav = new CampusNav(world);
 
   const waypoints: WaypointVisual[] = [];
   for (const dest of getAllDestinations()) {

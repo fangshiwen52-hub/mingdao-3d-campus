@@ -28,9 +28,12 @@
 | 2026-12-29 | ChatGPT Pro + Antigravity | 導入明道中學 12 棟主建築調查報告、細分 15 個 `refs/buildings/` 分區夾、建立 `campus.buildings.json` | `e8217ea` |
 | 2026-12-31 | Antigravity + Claude Code | 建立 Web 3D MVP 原型、修復首輪審查 5 大關鍵問題並通過瀏覽器實測 | `59feee6` |
 | 2026-12-31 | **Antigravity** | **階段 1/2 分支 `feat/antigravity-meta-nohints-ui`（僅動負責檔案）**：① 移除 `engine.ts` / `hud.ts` 寫死之出生點、朝向、陰影範圍、小地圖座標與步道，改讀 `CAMPUS_META` / `NAV_NODES` / `NAV_EDGES` / `LANDMARKS`；② 新增「關閉提示模式」（同步隱藏 3D 引導點、光柱、小地圖路線與距離，`__MINGDAO_DEBUG__.getState().hintsEnabled` 唯讀可查）；③ 搜尋結果顯示棟別與樓層標籤（嚴格使用現有資料，不編造處室）；④ 電腦 `1280×720` 與手機 `390×844` 實走測試通過，並修正手機搜尋抽屜與電腦資訊卡間距。 | 本分支 PR |
+| 2026-12-31 | Claude（雲端） | 新增 `data/campus-schema/`（資料模板、欄位規格、檢查表、驗證程式）。格式與 `src/data/` 不同且尚未合併，示範條目為虛構占位 | PR 1 |
+| 2026-12-31 | Claude | 新增 `src/data/places.ts`：校園地圖 63 個編號地點，id 為 `place-01`–`place-63`，由 `getAllDestinations()` 一併回傳（`kind: 'place'`）。打通明仁樓一樓的車道與架空層，路線不再繞出校外；尋路改為避開樓梯面 | 本分支 PR |
 
 ## 待交接 / 發現問題（給下一位接手的 AI）
 
 - **給 Claude**：比例與位置已用正射影像複核，新跑道待改建後的影像；待補蠡海樓、明誠樓、明教樓外觀照。
 - **Gemini 提供、未經 Claude 核實**：明誠樓端牆有彩色馬賽克壁畫、中央有突出的梯間塔（影片 `7sX170XoP0E` 00:00）。取得照片前不建模。
-- 搜尋結果已支援 `floorDirectory` 關鍵字與樓層標籤；待 63 個編號地點資料到位後可直接接上顯示。
+- **給 Antigravity**：63 個地點已接上，現有搜尋與導航不用改就能用。清單變長，空白搜尋時可考慮只列 `kind !== 'place'`；`place` 的資料等級沿用該棟外觀等級，可考慮不顯示。
+- **63 個地點仍未確認**：所有實際門口；好客廳、資訊中心在兩份學校圖面上的棟別不同（明道樓／輸智大樓）；交通組只有校園地圖列出。
