@@ -62,12 +62,18 @@ const WAYPOINT_IDS = ['main-gate', 'mingdao-building', 'hongdao-building', 'ming
 /** 教室走廊上某一點旁邊的外牆方向與距離 */
 export function nearestWall(world: CampusWorld, x: number, y: number, z: number): { nx: number; nz: number; d: number } | null {
   // 十六個方向裡最近的整面牆就是教室外牆；欄杆只有 1.1 m 高，不會被算進來
+  // 先挑出 2.6 m 內的牆再逐步比對，四百多間教室才不會拖慢載入
+  const R = 2.6;
+  const near = world.colliders.filter(
+    (c) => c.x0 < x + R && c.x1 > x - R && c.z0 < z + R && c.z1 > z - R && c.y0 < y + 2 && c.y1 > y + 2.4 && c.x1 - c.x0 + c.z1 - c.z0 > 4,
+  );
+  if (!near.length) return null;
   let wall: { nx: number; nz: number; d: number } | null = null;
   for (let k = 0; k < 16; k++) {
     const nx = Math.cos((k * Math.PI) / 8);
     const nz = Math.sin((k * Math.PI) / 8);
-    for (let d = 0.2; d < (wall?.d ?? 2.6); d += 0.1) {
-      if (world.colliders.some((c) => c.y0 < y + 2 && c.y1 > y + 2.4 && c.x1 - c.x0 + c.z1 - c.z0 > 4 && inside(x + nx * d, z + nz * d, c.poly))) {
+    for (let d = 0.2; d < (wall?.d ?? R); d += 0.1) {
+      if (near.some((c) => inside(x + nx * d, z + nz * d, c.poly))) {
         wall = { nx, nz, d };
         break;
       }
@@ -183,7 +189,8 @@ function buildFloorBoards(scene: THREE.Scene, world: CampusWorld): void {
   const frame = new THREE.MeshStandardMaterial({ color: 0x17406d, roughness: 0.6 });
   for (const b of BUILDINGS) {
     const at = layout.buildings.find((l) => l.id === b.layoutId)!.approach.position;
-    const hit = (x: number, z: number) => world.colliders.some((c) => c.y0 < 1.4 && c.y1 > 1.5 && inside(x, z, c.poly));
+    const near = world.colliders.filter((c) => c.y0 < 1.4 && c.y1 > 1.5 && c.x0 < at[0] + 36 && c.x1 > at[0] - 36 && c.z0 < at[1] + 36 && c.z1 > at[1] - 36);
+    const hit = (x: number, z: number) => near.some((c) => x >= c.x0 && x <= c.x1 && z >= c.z0 && z <= c.z1 && inside(x, z, c.poly));
     let away: number[] | null = null; // 背對大樓的方向
     for (let d = 0.3; d < 26 && !away; d += 0.2) {
       for (let k = 0; k < 16; k++) {
