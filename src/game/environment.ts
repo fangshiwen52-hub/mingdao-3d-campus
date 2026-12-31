@@ -1,9 +1,9 @@
 import * as THREE from 'three';
 import type { CampusWorld } from './world/world.js';
 
-export type Weather = 'sunny' | 'cloudy' | 'rain';
+export type Weather = 'sunny' | 'cloudy' | 'rain' | 'dusk';
 
-export const WEATHER_LABEL: Record<Weather, string> = { sunny: '☀️ 晴天', cloudy: '☁️ 陰天', rain: '🌧️ 下雨' };
+export const WEATHER_LABEL: Record<Weather, string> = { sunny: '☀️ 晴天', cloudy: '☁️ 陰天', rain: '🌧️ 下雨', dusk: '🌇 傍晚' };
 
 export interface CampusEnvironment {
   update: (x: number, z: number, camera: THREE.Camera, dt: number) => void;
@@ -11,20 +11,26 @@ export interface CampusEnvironment {
   getWeather: () => Weather;
 }
 
-const SUN_DIR = new THREE.Vector3(0.45, 0.8, 0.5).normalize();
+// 天空著色器與日光共用同一個方向，換天氣時一起改
+const SUN_DIR = new THREE.Vector3();
+const HIGH_SUN = [0.45, 0.8, 0.5] as const;
 
-const LOOK = {
-  sunny: { top: '#2474cf', hor: '#c3dff2', cloud: 1.8, cover: 0, glow: 1, sun: 3.5, sunColor: '#fff0d6', hemi: 1.55, hemiSky: '#e3eeff', hemiGround: '#b7a88f', env: 0.32, near: 260, far: 980, wet: 0 },
-  cloudy: { top: '#8d9cab', hor: '#cfd7dd', cloud: 1.02, cover: 0.62, glow: 0.05, sun: 1.05, sunColor: '#f1f4f8', hemi: 2.35, hemiSky: '#e6ecf2', hemiGround: '#aaa59c', env: 0.4, near: 180, far: 820, wet: 0 },
-  rain: { top: '#6b7884', hor: '#aeb8c0', cloud: 0.72, cover: 0.8, glow: 0, sun: 0.5, sunColor: '#e4ebf2', hemi: 2.0, hemiSky: '#d7e0e8', hemiGround: '#8e8c88', env: 0.45, near: 60, far: 520, wet: 1 },
-} as const;
+const LOOK: Record<Weather, {
+  dir: readonly [number, number, number]; top: string; hor: string; cloud: readonly [number, number, number]; cover: number; glow: number; sun: number; sunColor: string;
+  hemi: number; hemiSky: string; hemiGround: string; env: number; near: number; far: number; wet: number; lit: number;
+}> = {
+  sunny: { dir: HIGH_SUN, top: '#2474cf', hor: '#c3dff2', cloud: [1.8, 1.8, 1.8], cover: 0, glow: 1, sun: 3.5, sunColor: '#fff0d6', hemi: 1.55, hemiSky: '#e3eeff', hemiGround: '#b7a88f', env: 0.32, near: 260, far: 980, wet: 0, lit: 0 },
+  cloudy: { dir: HIGH_SUN, top: '#8d9cab', hor: '#cfd7dd', cloud: [1.02, 1.02, 1.02], cover: 0.62, glow: 0.05, sun: 1.05, sunColor: '#f1f4f8', hemi: 2.35, hemiSky: '#e6ecf2', hemiGround: '#aaa59c', env: 0.4, near: 180, far: 820, wet: 0, lit: 0 },
+  rain: { dir: HIGH_SUN, top: '#6b7884', hor: '#aeb8c0', cloud: [0.72, 0.72, 0.72], cover: 0.8, glow: 0, sun: 0.5, sunColor: '#e4ebf2', hemi: 2.0, hemiSky: '#d7e0e8', hemiGround: '#8e8c88', env: 0.45, near: 60, far: 520, wet: 1, lit: 0.25 },
+  dusk: { dir: [-0.86, 0.3, 0.32], top: '#3f5f9c', hor: '#f0b88f', cloud: [1.5, 1.02, 0.8], cover: 0.12, glow: 0.8, sun: 2.7, sunColor: '#ffae6b', hemi: 1.15, hemiSky: '#b9c3e6', hemiGround: '#a38a78', env: 0.34, near: 240, far: 900, wet: 0, lit: 0.9 },
+};
 
 function buildSky(): { mesh: THREE.Mesh; uniforms: Record<string, THREE.IUniform> } {
   const uniforms = {
     top: { value: new THREE.Color() },
     hor: { value: new THREE.Color() },
     sun: { value: SUN_DIR },
-    cloud: { value: 1.8 },
+    cloud: { value: new THREE.Vector3() },
     cover: { value: 0 },
     glow: { value: 1 },
     time: { value: 0 },
@@ -38,7 +44,7 @@ function buildSky(): { mesh: THREE.Mesh; uniforms: Record<string, THREE.IUniform
       uniforms,
       vertexShader:
         'varying vec3 v; void main(){ v = normalize(position); gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.); }',
-      fragmentShader: `varying vec3 v; uniform vec3 top, hor, sun; uniform float cloud, cover, glow, time;
+      fragmentShader: `varying vec3 v; uniform vec3 top, hor, sun, cloud; uniform float cover, glow, time;
 float h(vec2 p){ return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5); }
 float n(vec2 p){ vec2 i = floor(p), f = fract(p); f = f*f*(3.-2.*f); return mix(mix(h(i), h(i+vec2(1,0)), f.x), mix(h(i+vec2(0,1)), h(i+1.), f.x), f.y); }
 float fb(vec2 p){ float a = .5, s = 0.; for (int i = 0; i < 5; i++) { s += a*n(p); p = p*2.1 + 3.; a *= .5; } return s; }
@@ -49,7 +55,7 @@ void main(){
     vec2 q = d.xz / (d.y + .12) * 1.6 + vec2(2. + time * .004, 7.);
     float f = fb(q), k = smoothstep(.52 - cover * .5, .8 - cover * .3, f) * smoothstep(.02, .3, d.y);
     float shade = 1. - .28 * smoothstep(.55, .95, fb(q + sun.xz * .22)); // 雲的背光面暗一點
-    c = mix(c, vec3(cloud) * shade, k * .85);
+    c = mix(c, cloud * shade, k * .85);
   }
   gl_FragColor = vec4(c, 1.);
   #include <tonemapping_fragment>
@@ -140,15 +146,63 @@ export function buildEnvironment(scene: THREE.Scene, renderer: THREE.WebGLRender
     if (o.renderOrder < 0 && m instanceof THREE.MeshStandardMaterial) wetMats.set(m, { color: m.color.clone(), roughness: m.roughness });
   });
 
+  // 傍晚路燈下的光暈：不用真的燈光，一次畫完，手機也跑得動
+  const glow = new THREE.InstancedMesh(
+    new THREE.CircleGeometry(4.2, 28).rotateX(-Math.PI / 2),
+    new THREE.ShaderMaterial({
+      transparent: true,
+      depthWrite: false,
+      blending: THREE.AdditiveBlending,
+      polygonOffset: true,
+      polygonOffsetFactor: -4,
+      polygonOffsetUnits: -4,
+      vertexShader: 'varying vec2 q; void main(){ q = uv * 2. - 1.; gl_Position = projectionMatrix * modelViewMatrix * instanceMatrix * vec4(position, 1.); }',
+      fragmentShader: 'varying vec2 q; void main(){ float a = max(0., 1. - length(q)); gl_FragColor = vec4(1., .72, .4, a * a * .55); }',
+    }),
+    world.lamps.length,
+  );
+  const spot = new THREE.Matrix4();
+  world.lamps.forEach(([x, z], i) => glow.setMatrixAt(i, spot.makeTranslation(x + 0.75, 0.05, z)));
+  glow.frustumCulled = false;
+  scene.add(glow);
+
+  // 樹葉隨風輕輕擺動；系統設定減少動態效果時不動
+  const wind = { value: 0 };
+  const calm = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+  if (!calm) {
+    scene.traverse((o) => {
+      if (!(o instanceof THREE.InstancedMesh)) return;
+      const m = o.material;
+      if (!(m instanceof THREE.MeshStandardMaterial) || !m.alphaTest || m.userData.wind) return;
+      m.userData.wind = true;
+      m.onBeforeCompile = (shader) => {
+        shader.uniforms.wind = wind;
+        shader.vertexShader = shader.vertexShader
+          .replace('#include <common>', '#include <common>\nuniform float wind;')
+          .replace(
+            '#include <begin_vertex>',
+            `#include <begin_vertex>
+#ifdef USE_INSTANCING
+  float gust = wind * 1.3 + instanceMatrix[3].x * .21 + instanceMatrix[3].z * .17;
+  transformed.xz += vec2(sin(gust) + .4 * sin(gust * 2.7 + position.y * 9.), cos(gust * .8)) * .009 * position.y;
+#endif`,
+          );
+      };
+    });
+  }
+
   let weather: Weather = 'sunny';
   let envTarget: THREE.WebGLRenderTarget | null = null;
   const setWeather = (w: Weather) => {
     weather = w;
     const L = LOOK[w];
+    SUN_DIR.set(...L.dir).normalize();
+    for (const m of world.night) m.emissiveIntensity = L.lit;
+    glow.visible = w === 'dusk';
     const u = sky.uniforms;
     u.top.value.set(L.top);
     u.hor.value.set(L.hor);
-    u.cloud.value = L.cloud;
+    u.cloud.value.set(...L.cloud);
     u.cover.value = L.cover;
     u.glow.value = L.glow;
     fog.color.set(L.hor);
@@ -186,21 +240,46 @@ export function buildEnvironment(scene: THREE.Scene, renderer: THREE.WebGLRender
   let t = 0;
 
   // 跟不上時逐級降低：0 原樣，1 解析度降到 1 倍，2 陰影改成每 20 格重畫，3 解析度 0.75 倍。只降不升，畫質才不會忽高忽低
+  // 上次降到第幾級會記在這台裝置，下次直接從前一級開始，慢的手機不必每次先卡幾秒；偶爾卡一次的也會慢慢回到原本畫質
+  const SPEED_KEY = 'mingdao-speed-level';
+  const applyLevel = () => {
+    if (level >= 3) renderer.setPixelRatio(Math.min(window.devicePixelRatio, 0.75));
+    else if (level >= 1) renderer.setPixelRatio(Math.min(window.devicePixelRatio, 1));
+  };
+  const remember = () => {
+    try {
+      localStorage.setItem(SPEED_KEY, String(level));
+    } catch {
+      // 無痕模式等不能存就算了
+    }
+  };
   let level = 0;
+  try {
+    level = Math.min(2, Math.max(0, (Number(localStorage.getItem(SPEED_KEY)) || 0) - 1));
+  } catch {
+    // 讀不到就從原畫質開始
+  }
+  applyLevel();
+  remember();
   let slow = 0;
   let last = performance.now();
+  const born = last;
+  let stalled = false;
   const watchSpeed = () => {
     const now = performance.now();
     const ms = now - last;
     last = now;
     // 剛載入的前 2 秒和切到背景的停頓都不算
-    if (t < 2 || ms > 500 || level >= 3 || document.hidden) return;
+    // 單獨一次長停頓不算；連續都超過半秒，才是真的跑不動
+    const pause = ms > 500 && !stalled;
+    stalled = ms > 500;
+    if (now - born < 2000 || pause || level >= 3 || document.hidden) return;
     slow = Math.max(0, slow + (ms > 30 ? ms : -ms * 1.5));
     if (slow < 2500) return;
     slow = 0;
     level++;
-    if (level === 1) renderer.setPixelRatio(Math.min(window.devicePixelRatio, 1));
-    if (level === 3) renderer.setPixelRatio(Math.min(window.devicePixelRatio, 0.75));
+    applyLevel();
+    remember();
   };
 
   return {
@@ -211,6 +290,7 @@ export function buildEnvironment(scene: THREE.Scene, renderer: THREE.WebGLRender
       watchSpeed();
       if (frame++ % (level >= 2 ? 20 : 3) === 0) renderer.shadowMap.needsUpdate = true;
       sky.uniforms.time.value = t;
+      wind.value = t * (weather === 'rain' ? 1.8 : 1);
       sky.mesh.position.copy(camera.position);
       const grid = 4;
       sun.target.position.set(Math.round(x / grid) * grid, 0, Math.round(z / grid) * grid);

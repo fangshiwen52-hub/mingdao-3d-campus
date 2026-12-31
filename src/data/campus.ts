@@ -491,10 +491,25 @@ export function getRoomDestination(id: string): DestinationItem | undefined {
   };
 }
 
-/** 依名稱找教室，完全相同與開頭相同的排前面 */
-export function searchRooms(query: string, limit = 12): DestinationItem[] {
+/** 搜尋字是不是在找廁所；名稱上各棟寫法不同（廁所、男廁、學生廁所） */
+export const isToiletQuery = (query: string) => /廁|洗手間|化妝室|toilet|restroom|wc/i.test(query);
+
+/** 依名稱找教室，完全相同與開頭相同的排前面；找廁所時由近到遠，換一層樓多算 20 公尺 */
+export function searchRooms(query: string, limit = 12, from?: { x: number; y: number; z: number }): DestinationItem[] {
   const q = query.trim().toLowerCase();
   if (!q) return [];
+  if (isToiletQuery(q)) {
+    const far = (id: string) => {
+      const s = getRoomSpot(id);
+      return s && from ? Math.hypot(s.x - from.x, s.z - from.z) + (Math.abs(s.y - from.y) / 3.6) * 20 : 0;
+    };
+    const only = ['男廁', '女廁'].find((n) => q.includes(n));
+    return ROOMS.filter((r) => r.name.includes('廁') && (!only || !/[男女]/.test(r.name) || r.name === only))
+      .map((r) => ({ r, d: far(r.id) }))
+      .sort((a, b) => a.d - b.d)
+      .slice(0, limit)
+      .flatMap(({ r }) => getRoomDestination(r.id) ?? []);
+  }
   const rank = (n: string) => (n === q ? 0 : n.startsWith(q) ? 1 : 2);
   return ROOMS.filter((r) => r.name.toLowerCase().includes(q))
     .sort((a, b) => rank(a.name.toLowerCase()) - rank(b.name.toLowerCase()))

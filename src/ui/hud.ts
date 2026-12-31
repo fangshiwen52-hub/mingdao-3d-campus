@@ -1,9 +1,11 @@
+import { floorAt, roomDirectory, shortenNames } from '../data/rooms';
 import {
   BUILDINGS,
   CAMPUS_META,
   LANDMARKS,
   QUEST_ORDER,
   getRoomDestination,
+  isToiletQuery,
   searchRooms,
   type DestinationItem,
 } from '../data/campus';
@@ -146,18 +148,20 @@ export class CampusHUD {
           <button class="hud-btn" id="btn-challenge">🎮 找路挑戰</button>
           <button class="hud-btn" id="btn-playtest">🧪 試玩驗收</button>
           <button class="hud-btn" id="btn-hints">🙈 關閉提示</button>
-          <button class="hud-btn" id="btn-weather" title="切換晴天、陰天、下雨">☀️ 晴天</button>
+          <button class="hud-btn" id="btn-weather" title="切換晴天、陰天、下雨、傍晚">☀️ 晴天</button>
           <button class="hud-btn" id="btn-gate" title="回到 ${spawnLabel}">⟲ 回校門</button>
         </div>
         <div class="status-badge" title="${CAMPUS_META.layoutNote}">⚠ 位置依官方地圖推估，非實測</div>
       </div>
 
       <div class="hud-card drawer hidden" id="search-drawer">
-        <input class="search-input" id="search-input" type="text" placeholder="搜尋：國三8、第五電腦教室、學務處、圖書館…" />
+        <input class="search-input" id="search-input" type="text" placeholder="搜尋：國三8、第五電腦教室、學務處、廁所…" />
         <div class="dest-list" id="dest-list"></div>
       </div>
 
       <div class="hud-card info-card hidden" id="info-card"></div>
+
+      <button class="hud-card near-tip hidden" id="near-tip"></button>
 
       <div class="hud-card nav-banner" id="nav-banner">
         <span class="dot" id="nav-dot"></span>
@@ -323,7 +327,9 @@ export class CampusHUD {
       .filter((item) => item.hits);
 
     // 教室與處室排最前面，可以直接導航到該樓層
-    const rooms = searchRooms(query);
+    const here = this.engine.getSnapshotPublic().player;
+    const rooms = searchRooms(query, 12, here);
+    if (isToiletQuery(query)) matched.length = 0;
     matched.unshift(...rooms.map((dest) => ({ dest, matchedFloors: [], hits: true })));
 
     if (matched.length === 0) {
@@ -356,6 +362,12 @@ export class CampusHUD {
       `;
       })
       .join('');
+    if (isToiletQuery(query)) {
+      this.destListEl.insertAdjacentHTML(
+        'beforeend',
+        '<div class="dest-sub" style="padding:10px;">由近到遠排列。學校的教室圖只標了明道、輸智、明謹、明遠四棟的廁所，其他棟請看現場標示。</div>',
+      );
+    }
 
     this.destListEl.querySelectorAll('.dest-item').forEach((el) => {
       el.addEventListener('click', () => {
@@ -723,8 +735,31 @@ export class CampusHUD {
     }, 2600);
   }
 
+  private nearKey = '';
+
+  /** 走近大樓時跳出棟名和這一層有哪些教室，點開看各樓。場景裡不放立牌，免得擋路 */
+  private updateNearTip(snap: EngineSnapshot) {
+    const tip = this.root.querySelector<HTMLElement>('#near-tip')!;
+    const testing = this.latestPlaytest?.active || !!this.root.querySelector('.playtest-result:not(.hidden)');
+    const covered = [this.infoCardEl, this.drawerEl].some((e) => !e.classList.contains('hidden'));
+    const b = testing || covered ? null : this.engine.detectNearestBuilding(12);
+    tip.classList.toggle('hidden', !b);
+    if (!b) return;
+    const floor = floorAt(b.id, snap.player.y);
+    const key = `${b.id}/${floor}`;
+    if (key === this.nearKey) return;
+    this.nearKey = key;
+    const names = roomDirectory(b.id)[floor];
+    tip.innerHTML = `<strong>${b.name}</strong> ${floor}<span class="near-rooms">${names ? shortenNames(names.split('、')) : '這一層沒有標示教室'}</span><span class="near-more">看各樓 ›</span>`;
+    tip.onclick = () => {
+      const dest = this.destinations.find((d) => d.id === b.id);
+      if (dest) this.showInfoCard(dest);
+    };
+  }
+
   public update(snap: EngineSnapshot) {
     this.challenge.update(snap);
+    this.updateNearTip(snap);
     const coord = this.root.querySelector('#coord-readout')!;
     coord.textContent = `${Math.round(snap.player.x)}, ${Math.round(snap.player.z)}`;
 
