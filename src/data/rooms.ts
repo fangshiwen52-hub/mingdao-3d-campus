@@ -208,6 +208,12 @@ function basementSpot(r: RoomDef) {
   return key ? { x: spots[key][0], y: -h, z: spots[key][1] } : null;
 }
 
+/** 屋頂層另外列位置：弘道五樓的兩座建築與庭院依空拍照與教室圖推估，明道六樓只走得到星象館門口 */
+const ROOF_SPOTS: Record<string, { y: number; spots: Record<string, [number, number]> }> = {
+  'hongdao-building/5F': { y: 14, spots: { 國學講壇: [-104, 154.6], 蘭亭雅集: [-116, 135.4], 庭院: [-106.8, 143] } },
+  'mingdao-building/6F': { y: 18, spots: { 星象館: [24, 41.8] } },
+};
+
 const roomById = new Map(ROOMS.map((r) => [r.id, r]));
 
 export function getRoom(id: string): RoomDef | undefined {
@@ -221,6 +227,11 @@ export function getRoom(id: string): RoomDef | undefined {
 export function getRoomSpot(id: string): { x: number; y: number; z: number } | null {
   const r = roomById.get(id);
   if (r?.floor === 'B1') return basementSpot(r);
+  const roof = r && ROOF_SPOTS[`${r.buildingId}/${r.floor}`];
+  if (r && roof) {
+    const at = roof.spots[r.name];
+    return at ? { x: at[0], y: roof.y, z: at[1] } : null;
+  }
   const level = r ? Number(/^(\d+)F$/.exec(r.floor)?.[1] ?? 0) : 0;
   const line = r && CORRIDORS[r.wing ? `${r.buildingId}/${r.wing}` : r.buildingId];
   const { h, top } = LEVELS[r?.buildingId ?? ''] ?? { h: 3.6, top: 5 };
