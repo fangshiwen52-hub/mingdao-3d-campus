@@ -309,6 +309,7 @@ export function buildWorld(D, scene) {
           for (let k = 0, m = Math.ceil(L / 1.2); k < m; k++) { const c = mix(a, b, (k + .5) / m), h = h0 + (h1 - h0) * (k + .5) / m; solid(rect(c[0], c[1], L / m + .05, .14, ...u), Math.max(0, h - .5), h + 1.1); S.box('blue', c[0], c[1], L / m + .02, .1, h + 1.06, h + 1.14, ...u); } } }
       for (const p of [P[i0], P[i1]]) block('gray', p[0], p[1], .8, .8, 0, H - .36); }
   }
+  block('granite', 19.3, 41, 3, 3.4, 0, .5, 1, 0, 'hedge'); solid(rect(19.3, 41, 3, 3.4), 0, 1.2); // 大樓梯下方死角改成花台
   { // 紀念校車（照片 17），停在明倫堂前，位置為示意
     const x = 72 * U, z = 87 * U, u = [.99, .13]; S.box('bus', x, z, 9.6, 2.45, .55, 1.75, ...u); S.box('black', x, z, 9.4, 2.4, 1.75, 2.5, ...u); S.box('bustop', x, z, 9.6, 2.45, 2.5, 2.95, ...u); S.box('red', x, z, 9.7, 2.5, .4, .62, ...u); for (let k = -4; k <= 4; k += 1.33) S.box('bus', x + u[0] * k, z + u[1] * k, .12, 2.47, 1.75, 2.5, ...u); solid(rect(x, z, 9.7, 2.5, ...u), 0, 3); for (const s of [-3, 3]) for (const t of [-1.1, 1.1]) { const o = mesh(new THREE.CylinderGeometry(.48, .48, .3, 18), 'black', x + u[0] * s - u[1] * t, .48, z + u[1] * s + u[0] * t); o.rotation.set(Math.PI / 2, 0, -.13, 'YXZ'); } }
 

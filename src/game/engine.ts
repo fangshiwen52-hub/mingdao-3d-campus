@@ -1,20 +1,51 @@
 import * as THREE from 'three';
 import {
+  BUILDINGS,
   CAMPUS_META,
   LANDMARKS,
   QUEST_ORDER,
   getAllDestinations,
   type DestinationItem,
 } from '../data/campus';
+import layout from '../data/mingdao-campus.json';
+import {
+  MISSION_START_ID,
+  drawMissions,
+  isMissionCorrect,
+  type MissionDef,
+} from '../data/missions';
 import { buildCampus, buildEnvironment, type WaypointVisual } from './campusBuilder';
 import { createPlayerRig } from './character';
 import { EMPTY_ROUTE, type CampusNav, type RouteResult } from './pathfinding';
 import type { CampusWorld } from './world/world.js';
 
+export type MissionStopStatus =
+  | 'pending'
+  | 'in_progress'
+  | 'correct'
+  | 'correct_with_hint'
+  | 'wrong'
+  | 'skipped';
+
 export interface PlaytestStopRecord {
-  id: string;
+  missionId: string;
+  placeId: string;
   name: string;
-  status: 'pending' | 'in_progress' | 'reached' | 'skipped';
+  scenario: string;
+  hint: string;
+  hintRevealed: boolean;
+  usedHint: boolean;
+  status: MissionStopStatus;
+  /** Only populated & revealed after submitting/skipping this mission */
+  submitted: boolean;
+  guessedBuildingId: string | null;
+  guessedBuildingName: string | null;
+  guessedFloor: string | null;
+  answerBuildingId?: string;
+  answerBuildingName?: string;
+  answerFloor?: string;
+  completionText?: string;
+  independentComplete: boolean;
   elapsedSec: number;
   pathLengthM: number;
   pathPoints: Array<{ x: number; z: number; t: number }>;
@@ -22,6 +53,7 @@ export interface PlaytestStopRecord {
 
 export interface PlaytestState {
   active: boolean;
+  awaitingNext: boolean;
   finished: boolean;
   currentIndex: number;
   total: number;
@@ -36,11 +68,13 @@ export interface EngineSnapshot {
   hintsEnabled: boolean;
   playtest: {
     active: boolean;
+    awaitingNext: boolean;
     finished: boolean;
     currentIndex: number;
     total: number;
-    currentTargetId: string | null;
-    reachedCount: number;
+    currentMissionId: string | null;
+    independentCount: number;
+    correctWithHintCount: number;
   };
   visitedIds: string[];
   unlockedWaypointIds: string[];
@@ -72,6 +106,8 @@ declare global {
       teleportTo: (id: string) => boolean;
       /** 以固定時間步沿導航路線走到目標，回傳是否抵達 */
       walkRoute: (id: string, maxSeconds?: number) => { arrived: boolean; seconds: number; distance: number };
+      /** 把人物放在指定位置並轉動鏡頭，回傳鏡頭與頭部之間隔著樓板的角度數（應為 0） */
+      probeCamera: (x: number, y: number, z: number) => number;
     };
   }
 }
@@ -148,8 +184,10 @@ export class CampusEngine {
   private origConsoleError: typeof console.error;
 
   // Playtest acceptance mode (strictly local, anonymous — no names collected)
+  private playtestMissions: MissionDef[] = [];
   private playtest: PlaytestState = {
     active: false,
+    awaitingNext: false,
     finished: false,
     currentIndex: 0,
     total: 0,
@@ -368,40 +406,97 @@ export class CampusEngine {
   }
 
   /**
-   * Start a 5-stop blind playtest using destinations read dynamically from src/data/.
-   * No names or personal info are collected.
+   * Detect the nearest building to (x, z) using real building polygon footprints from mingdao-campus.json.
+   * Any side of the building counts (distance 0 when inside footprint).
+   */
+  public detectNearestBuilding(maxDistM = 18): { id: string; name: string; distanceM: number } | null {
+    const px = this.playerPos.x;
+    const pz = this.playerPos.z;
+    let best: { id: string; name: string; distanceM: number } | null = null;
+
+    const pointToSegDist = (ax: number, az: number, bx: number, bz: number) => {
+      const abx = bx - ax;
+      const abz = bz - az;
+      const lenSq = abx * abx + abz * abz;
+      const t = lenSq > 1e-6 ? THREE.MathUtils.clamp(((px - ax) * abx + (pz - az) * abz) / lenSq, 0, 1) : 0;
+      return Math.hypot(px - (ax + abx * t), pz - (az + abz * t));
+    };
+
+    const pointInPoly = (poly: number[][]) => {
+      let inside = false;
+      for (let i = 0, j = poly.length - 1; i < poly.length; j = i++) {
+        const xi = poly[i][0];
+        const zi = poly[i][1];
+        const xj = poly[j][0];
+        const zj = poly[j][1];
+        const intersect = zi > pz !== zj > pz && px < ((xj - xi) * (pz - zi)) / (zj - zi + 1e-12) + xi;
+        if (intersect) inside = !inside;
+      }
+      return inside;
+    };
+
+    for (const b of BUILDINGS) {
+      const lb = layout.buildings.find((x) => x.id === b.layoutId);
+      if (!lb) continue;
+      let minDist = Infinity;
+      for (const part of lb.model.parts) {
+        const poly = part.footprint;
+        if (pointInPoly(poly)) {
+          minDist = 0;
+          break;
+        }
+        for (let i = 0; i < poly.length; i++) {
+          const a = poly[i];
+          const c = poly[(i + 1) % poly.length];
+          const d = pointToSegDist(a[0], a[1], c[0], c[1]);
+          if (d < minDist) minDist = d;
+        }
+      }
+      if (minDist <= maxDistM && (!best || minDist < best.distanceM)) {
+        best = { id: b.id, name: b.name, distanceM: Math.round(minDist * 10) / 10 };
+      }
+    }
+    return best;
+  }
+
+  /**
+   * Start a 5-mission blind playtest drawn randomly from M01–M10 (`src/data/missions.ts`).
+   * Each mission restarts from MISSION_START_ID and hides building/floor answers until submitted.
    */
   public startPlaytest(count = 5): boolean {
-    const pool = this.destinations.filter((d) => d.id !== this.spawnId);
-    if (pool.length === 0) return false;
+    const picked = drawMissions(count);
+    if (picked.length === 0) return false;
 
-    // Fisher-Yates shuffle on non-spawn destinations
-    const shuffled = [...pool];
-    for (let i = shuffled.length - 1; i > 0; i--) {
-      const j = Math.floor(Math.random() * (i + 1));
-      [shuffled[i], shuffled[j]] = [shuffled[j], shuffled[i]];
-    }
-    const picked = shuffled.slice(0, Math.min(count, shuffled.length));
-
+    this.playtestMissions = picked;
     this.playtestPrevHints = this.hintsEnabled;
     this.hintsEnabled = false;
+    this.setTarget(null);
     this.syncGuidanceVisibility();
 
-    // Start player at the spawn gate for fair testing
-    if (this.spawnId) {
-      this.teleportTo(this.spawnId);
-    }
+    // Start every mission from MISSION_START_ID (第一校門)
+    this.teleportTo(MISSION_START_ID);
 
     this.playtest = {
       active: true,
+      awaitingNext: false,
       finished: false,
       currentIndex: 0,
       total: picked.length,
       startedAtIso: new Date().toISOString(),
-      stops: picked.map((d, idx) => ({
-        id: d.id,
-        name: d.name,
+      stops: picked.map((m, idx) => ({
+        missionId: m.id,
+        placeId: m.placeId,
+        name: m.name,
+        scenario: m.scenario,
+        hint: m.hint,
+        hintRevealed: false,
+        usedHint: false,
         status: idx === 0 ? 'in_progress' : 'pending',
+        submitted: false,
+        guessedBuildingId: null,
+        guessedBuildingName: null,
+        guessedFloor: null,
+        independentComplete: false,
         elapsedSec: 0,
         pathLengthM: 0,
         pathPoints:
@@ -420,39 +515,106 @@ export class CampusEngine {
     this.playtestLastSampleTime = this.playtestStopStartTime;
     this.playtestLastSamplePos.set(this.playerPos.x, this.playerPos.z);
 
-    this.setTarget(picked[0].id);
     this.callbacks.onPlaytestUpdate?.(this.getPlaytestState());
+    this.emitSnapshot();
     return true;
   }
 
-  public skipPlaytestStop() {
-    if (!this.playtest.active) return;
+  public revealPlaytestHint() {
+    if (!this.playtest.active || this.playtest.awaitingNext) return;
     const stop = this.playtest.stops[this.playtest.currentIndex];
     if (!stop) return;
+    stop.hintRevealed = true;
+    stop.usedHint = true;
+    this.callbacks.onPlaytestUpdate?.(this.getPlaytestState());
+    this.emitSnapshot();
+  }
+
+  public submitPlaytestAnswer(buildingId: string, floor: string): PlaytestStopRecord | null {
+    if (!this.playtest.active || this.playtest.awaitingNext) return null;
+    const idx = this.playtest.currentIndex;
+    const stop = this.playtest.stops[idx];
+    const mission = this.playtestMissions[idx];
+    if (!stop || !mission) return null;
+
     this.recordPlaytestPoint(true);
     stop.elapsedSec = Math.round(((performance.now() - this.playtestStopStartTime) / 1000) * 10) / 10;
-    stop.status = 'skipped';
+    stop.submitted = true;
+    stop.guessedBuildingId = buildingId;
+    stop.guessedBuildingName = BUILDINGS.find((b) => b.id === buildingId)?.name ?? buildingId;
+    stop.guessedFloor = floor;
+
+    const correct = isMissionCorrect(mission, buildingId, floor);
+    stop.independentComplete = correct && !stop.usedHint;
+    stop.status = correct ? (stop.usedHint ? 'correct_with_hint' : 'correct') : 'wrong';
+    // Reveal answer & completion only AFTER this mission is submitted
+    stop.answerBuildingId = mission.answer.buildingId;
+    stop.answerBuildingName =
+      BUILDINGS.find((b) => b.id === mission.answer.buildingId)?.name ?? mission.answer.buildingId;
+    stop.answerFloor = mission.answer.floor;
+    stop.completionText = mission.completion;
+
+    this.playtest.awaitingNext = true;
+    this.callbacks.onPlaytestUpdate?.(this.getPlaytestState());
+    this.emitSnapshot();
+    return { ...stop, pathPoints: [...stop.pathPoints] };
+  }
+
+  public nextPlaytestMission() {
+    if (!this.playtest.active || !this.playtest.awaitingNext) return;
+    this.playtest.awaitingNext = false;
     this.advancePlaytest();
+  }
+
+  public skipPlaytestStop() {
+    if (!this.playtest.active || this.playtest.awaitingNext) return;
+    const idx = this.playtest.currentIndex;
+    const stop = this.playtest.stops[idx];
+    const mission = this.playtestMissions[idx];
+    if (!stop || !mission) return;
+    this.recordPlaytestPoint(true);
+    stop.elapsedSec = Math.round(((performance.now() - this.playtestStopStartTime) / 1000) * 10) / 10;
+    stop.submitted = true;
+    stop.status = 'skipped';
+    stop.answerBuildingId = mission.answer.buildingId;
+    stop.answerBuildingName =
+      BUILDINGS.find((b) => b.id === mission.answer.buildingId)?.name ?? mission.answer.buildingId;
+    stop.answerFloor = mission.answer.floor;
+    stop.completionText = mission.completion;
+    this.playtest.awaitingNext = true;
+    this.callbacks.onPlaytestUpdate?.(this.getPlaytestState());
+    this.emitSnapshot();
   }
 
   public finishPlaytestEarly() {
     if (!this.playtest.active) return;
-    const stop = this.playtest.stops[this.playtest.currentIndex];
-    if (stop && stop.status === 'in_progress') {
-      this.recordPlaytestPoint(true);
-      stop.elapsedSec = Math.round(((performance.now() - this.playtestStopStartTime) / 1000) * 10) / 10;
-      stop.status = 'skipped';
-    }
-    for (const s of this.playtest.stops) {
-      if (s.status === 'pending') s.status = 'skipped';
+    for (let i = this.playtest.currentIndex; i < this.playtest.stops.length; i++) {
+      const stop = this.playtest.stops[i];
+      const mission = this.playtestMissions[i];
+      if (stop.status === 'in_progress') {
+        this.recordPlaytestPoint(true);
+        stop.elapsedSec =
+          Math.round(((performance.now() - this.playtestStopStartTime) / 1000) * 10) / 10;
+      }
+      if (!stop.submitted && mission) {
+        stop.submitted = true;
+        stop.status = 'skipped';
+        stop.answerBuildingId = mission.answer.buildingId;
+        stop.answerBuildingName =
+          BUILDINGS.find((b) => b.id === mission.answer.buildingId)?.name ?? mission.answer.buildingId;
+        stop.answerFloor = mission.answer.floor;
+        stop.completionText = mission.completion;
+      }
     }
     this.completePlaytest();
   }
 
   public cancelPlaytest() {
     if (!this.playtest.active && !this.playtest.finished) return;
+    this.playtestMissions = [];
     this.playtest = {
       active: false,
+      awaitingNext: false,
       finished: false,
       currentIndex: 0,
       total: 0,
@@ -466,7 +628,7 @@ export class CampusEngine {
   }
 
   private recordPlaytestPoint(force = false) {
-    if (!this.playtest.active) return;
+    if (!this.playtest.active || this.playtest.awaitingNext) return;
     const stop = this.playtest.stops[this.playtest.currentIndex];
     if (!stop || stop.status !== 'in_progress') return;
     const now = performance.now();
@@ -496,6 +658,10 @@ export class CampusEngine {
       this.completePlaytest();
       return;
     }
+    // Every mission restarts from MISSION_START_ID (第一校門)
+    this.teleportTo(MISSION_START_ID);
+    this.setTarget(null);
+
     this.playtest.currentIndex = nextIdx;
     const nextStop = this.playtest.stops[nextIdx];
     nextStop.status = 'in_progress';
@@ -509,12 +675,13 @@ export class CampusEngine {
     this.playtestStopStartTime = performance.now();
     this.playtestLastSampleTime = this.playtestStopStartTime;
     this.playtestLastSamplePos.set(this.playerPos.x, this.playerPos.z);
-    this.setTarget(nextStop.id);
     this.callbacks.onPlaytestUpdate?.(this.getPlaytestState());
+    this.emitSnapshot();
   }
 
   private completePlaytest() {
     this.playtest.active = false;
+    this.playtest.awaitingNext = false;
     this.playtest.finished = true;
     this.hintsEnabled = this.playtestPrevHints;
     this.setTarget(null);
@@ -606,7 +773,7 @@ export class CampusEngine {
       const throughFloor = this.world.crossesFloor(px, pz, lastY, py);
       lastY = py;
       if (throughFloor || (py > 0.2 && this.world.collide({ x: px, z: pz }, Math.max(0, py - 0.9)))) {
-        safeDist = Math.max(throughFloor ? 0.8 : 1.4, d - step);
+        safeDist = Math.max(0.3, d - step);
         this.cameraBlocked = true;
         break;
       }
@@ -802,6 +969,7 @@ export class CampusEngine {
     // Smooth orbit camera behind player with obstacle pull-in
     const safeCam = this.computeSafeCameraPos();
     const camLerp = 1 - Math.exp(-11 * dt);
+    this.playerRig.root.visible = this.currentCamDist > 1.1; // 貼牆時鏡頭會靠到頭部，先隱藏人物
     if (this.cameraBlocked) this.camera.position.copy(safeCam);
     else this.camera.position.lerp(safeCam, camLerp);
     this.camera.lookAt(this.playerPos.x, this.smoothCamY + 1.8, this.playerPos.z);
@@ -859,26 +1027,14 @@ export class CampusEngine {
       this.recordPlaytestPoint(false);
     }
 
-    if (this.activeTarget) {
+    if (!this.playtest.active && this.activeTarget) {
       const node = this.goals.get(this.activeTarget.id);
       if (node) {
         const dist = Math.hypot(this.playerPos.x - node.x, this.playerPos.z - node.z);
         if (dist < 4.5 && this.lastArrivedTargetId !== this.activeTarget.id) {
           this.lastArrivedTargetId = this.activeTarget.id;
           this.markVisited(this.activeTarget);
-          if (this.playtest.active) {
-            const stop = this.playtest.stops[this.playtest.currentIndex];
-            if (stop && stop.id === this.activeTarget.id) {
-              this.recordPlaytestPoint(true);
-              stop.elapsedSec =
-                Math.round(((performance.now() - this.playtestStopStartTime) / 1000) * 10) / 10;
-              stop.status = 'reached';
-              this.callbacks.onArrive(this.activeTarget);
-              this.advancePlaytest();
-            }
-          } else {
-            this.callbacks.onArrive(this.activeTarget);
-          }
+          this.callbacks.onArrive(this.activeTarget);
         }
       }
     }
@@ -950,13 +1106,15 @@ export class CampusEngine {
       hintsEnabled: this.hintsEnabled,
       playtest: {
         active: this.playtest.active,
+        awaitingNext: this.playtest.awaitingNext,
         finished: this.playtest.finished,
         currentIndex: this.playtest.currentIndex,
         total: this.playtest.total,
-        currentTargetId: this.playtest.active
-          ? (this.playtest.stops[this.playtest.currentIndex]?.id ?? null)
+        currentMissionId: this.playtest.active
+          ? (this.playtest.stops[this.playtest.currentIndex]?.missionId ?? null)
           : null,
-        reachedCount: this.playtest.stops.filter((s) => s.status === 'reached').length,
+        independentCount: this.playtest.stops.filter((s) => s.independentComplete).length,
+        correctWithHintCount: this.playtest.stops.filter((s) => s.status === 'correct_with_hint').length,
       },
       visitedIds: Array.from(this.visitedIds),
       unlockedWaypointIds: Array.from(this.unlockedWaypointIds),
@@ -993,6 +1151,28 @@ export class CampusEngine {
         setTarget: (id) => this.setTarget(id),
         teleportTo: (id) => this.teleportTo(id),
         walkRoute: (id, maxSeconds) => this.walkRoute(id, maxSeconds),
+        probeCamera: (x, y, z) => {
+          this.playerPos.set(x, y, z);
+          this.smoothCamY = this.smoothPlayerY = y;
+          let bad = 0;
+          for (let k = 0; k < 24; k++) {
+            this.camYaw = (k / 24) * Math.PI * 2;
+            const cam = this.computeSafeCameraPos(true);
+            const head = y + 1.9;
+            let last = head;
+            for (let i = 1; i <= 40; i++) {
+              const t = i / 40;
+              const py = head + (cam.y - head) * t;
+              if (this.world.crossesFloor(x + (cam.x - x) * t, z + (cam.z - z) * t, last, py - 0.44)) {
+                bad++;
+                break;
+              }
+              last = py;
+            }
+          }
+          this.camera.position.copy(this.computeSafeCameraPos(true));
+          return bad;
+        },
       };
     }
   }
