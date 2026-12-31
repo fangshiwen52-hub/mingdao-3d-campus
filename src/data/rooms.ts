@@ -208,6 +208,9 @@ function basementSpot(r: RoomDef) {
   return key ? { x: spots[key][0], y: -h, z: spots[key][1] } : null;
 }
 
+/** 弘道大樓五樓在屋頂上，兩座建築與中間的庭院依空拍照與教室圖推估 */
+const HONGDAO_5F: Record<string, [number, number]> = { 國學講壇: [-104, 154.6], 蘭亭雅集: [-116, 135.4], 庭院: [-106.8, 143] };
+
 const roomById = new Map(ROOMS.map((r) => [r.id, r]));
 
 export function getRoom(id: string): RoomDef | undefined {
@@ -221,6 +224,10 @@ export function getRoom(id: string): RoomDef | undefined {
 export function getRoomSpot(id: string): { x: number; y: number; z: number } | null {
   const r = roomById.get(id);
   if (r?.floor === 'B1') return basementSpot(r);
+  if (r?.buildingId === 'hongdao-building' && r.floor === '5F') {
+    const at = HONGDAO_5F[r.name];
+    return at ? { x: at[0], y: 4 * LEVELS['hongdao-building'].h, z: at[1] } : null;
+  }
   const level = r ? Number(/^(\d+)F$/.exec(r.floor)?.[1] ?? 0) : 0;
   const line = r && CORRIDORS[r.wing ? `${r.buildingId}/${r.wing}` : r.buildingId];
   const { h, top } = LEVELS[r?.buildingId ?? ''] ?? { h: 3.6, top: 5 };
