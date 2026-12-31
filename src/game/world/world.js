@@ -191,6 +191,20 @@ export function buildWorld(D, scene) {
     for (const [ax, az, bx, bz] of [[-90.2, 131.5, -90.6, 137.5], [-91, 125.6, -94.6, 129.4]]) for (let k = 0; k < 7; k++) { const t = (k + .5) / 7, X = ax + (bx - ax) * t, Z = az + (bz - az) * t; if (k % 3 === 1) S.box('granite', X, Z, .7 + R() * .4, .5, 0, .35 + R() * .3, .8, .6); else roofTrees.push([X, Z, 'shrub', .7 + R() * .35, 0]); }
     for (const [X, Z, h] of [[-79, 108, 11], [-75.5, 103.5, 13], [-82, 113, 10], [-86, 109, 12], [-66, 103, 11]]) roofTrees.push([X, Z, 'palm', h, 0]);
   }
+  { // 明倫堂（照片 16）：兩側外掛混凝土樓梯、門廊兩旁花台；樓梯長度與高度為目視推估，只做外觀
+    const p = byId.minglun.model.parts[0].footprint, side = (o, e, f) => { // o 正面角點，e 沿側牆往後，f 朝外
+      const at = (s, w) => [o[0] + e[0] * s + f[0] * w, o[1] + e[1] * s + f[1] * w], bx = (m, s, w, l, d, y0, y1) => { const q = at(s, w); S.box(m, q[0], q[1], l, d, y0, y1, ...e); };
+      for (let k = 0; k < 22; k++) for (const [s, y] of [[10 - k * .3, k * .2], [3.4 + k * .3, 4.4 + k * .2]]) { bx('granite', s, 1.2, .32, 2, y - .02, y + .2); bx('white', s, 2.25, .32, .14, y - .25, y + 1.15); }
+      for (const [s, y] of [[2.3, 4.4], [11.1, 8.8]]) { bx('granite', s, 1.2, 2.2, 2, y - .2, y); bx('white', s, 2.25, 2.2, .14, y - .25, y + 1.05); bx('white', s + (s < 5 ? -1.1 : 1.1), 1.2, .14, 2.1, y - .25, y + 1.05); }
+      for (const [s, h] of [[1.4, 4.2], [3.3, 8.6], [10, 8.6], [12, 8.6]]) bx('white', s, 2.2, .35, .35, 0, h);
+      const c = at(6.7, 1.2); solid(rect(c[0], c[1], 11.2, 2.3, ...e), 0, 12); };
+    const U = (a, b) => { const l = Math.hypot(b[0] - a[0], b[1] - a[1]); return [(b[0] - a[0]) / l, (b[1] - a[1]) / l]; }, e0 = U(p[0], p[1]), e1 = U(p[3], p[2]), fr = U(p[0], p[3]);
+    side(p[0], e0, [-fr[0], -fr[1]]); side(p[3], e1, fr);
+    for (const [o, d] of [[p[0], fr], [p[3], [-fr[0], -fr[1]]]]) { const at = s => [o[0] + d[0] * s - e0[0] * 1.1, o[1] + d[1] * s - e0[1] * 1.1], c = at(4.6); S.box('white', c[0], c[1], 8, 1.5, 0, .72, ...d); S.box('hedge', c[0], c[1], 7.7, 1.2, .72, .8, ...d); solid(rect(c[0], c[1], 8, 1.5, ...d), 0, 1.4); for (let k = 0; k < 9; k++) { const q = at(1.1 + k * .88); if (k % 3 === 1) S.box('granite', q[0], q[1], .8, .6, .78, 1.1 + R() * .2, .8, .6); else roofTrees.push([q[0], q[1], 'shrub', .55 + R() * .25, .75]); } }
+  }
+  { // 前庭草坪邊的弧形矮牆與馬賽克壁畫（照片 05）；位置為示意
+    const W = [[-22.2, 41], [-23.2, 45], [-23.7, 49], [-23.6, 52.6]]; for (let i = 0; i < 3; i++) { const [a, b] = [W[i], W[i + 1]], l = Math.hypot(b[0] - a[0], b[1] - a[1]), d = [(b[0] - a[0]) / l, (b[1] - a[1]) / l], m = [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2]; S.box('granite', m[0], m[1], l + .1, .4, 0, .85, ...d); solid(rect(m[0], m[1], l, .4, ...d), 0, 1.2); const o = [d[1] * .22, -d[0] * .22]; for (const s of [1, -1]) { const A = [a[0] + o[0] * s, a[1] + o[1] * s], B = [b[0] + o[0] * s, b[1] + o[1] * s]; s > 0 ? S.wall('mosaicart', A, B, .1, .75, [i / 3, 0, (i + 1) / 3, 0, (i + 1) / 3, 1, i / 3, 1]) : S.wall('mosaicart', B, A, .1, .75, [i / 3, 0, (i + 1) / 3, 0, (i + 1) / 3, 1, i / 3, 1]); } }
+  }
   { // 弘道五樓（照片 21）：白磚牆、朱紅格扇門與圓柱、深色出簷、匾額、石板庭院、灰瓦白牆；開間數與位置為示意
     const Y = 14, hall = (x0, x1, z, N, text) => {
       const f = (x, w, o, d, y0, y1, m) => S.box(m, x, z + N * o, w, d, Y + y0, Y + y1), W = (m, a, b, y0, y1, uv) => N < 0 ? S.wall(m, [a, z + N * .12], [b, z + N * .12], Y + y0, Y + y1, uv) : S.wall(m, [b, z + N * .12], [a, z + N * .12], Y + y0, Y + y1, uv);
@@ -405,7 +419,7 @@ export function buildWorld(D, scene) {
 
   // ---------- 路燈 ----------
   const lamps = [[-14, 20], [-19, 45], [-14, 62], [40, 60], [80, 63], [-60, 100], [-20, 98], [48, 100], [-85, 130], [-70, 160], [-88, 180], [-50, 128], [0, 134], [40, 141], [85, 158], [98, 190], [96, 215], [-30, 250], [30, 262], [-5, -14], [14, -22]].map(p => [p[0] * U, p[1] * U]).filter(p => !colliders.some(c => inside(p[0], p[1], c.poly)));
-  for (const [x, z] of lamps) { S.cyl('white', x, z, .08, 0, 4.6, 8); S.cyl('white', x, z, .42, 4.72, 4.82, 14); S.cyl('lamp', x, z, .3, 4.6, 4.72, 12); solid(rect(x, z, .3, .3), 0, 4); }
+  for (const [x, z] of lamps) { S.cyl('white', x, z, .08, 0, 4.6, 8); S.box('white', x + .3, z, .7, .07, 4.45, 4.55); S.cyl('white', x + .75, z, .5, 4.66, 4.78, 18); S.cyl('white', x + .75, z, .3, 4.78, 4.9, 14); S.cyl('lamp', x + .75, z, .3, 4.56, 4.66, 14); solid(rect(x, z, .3, .3), 0, 4); }
 
   // ---------- 走廊端頭與接縫：外側沒有樓板、也沒有牆或欄杆的地方補一段矮牆，避免走偏掉下去 ----------
   for (const bd of D.buildings) for (const pt of bd.model.parts) {

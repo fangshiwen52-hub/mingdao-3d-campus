@@ -92,7 +92,7 @@ const FACADES = {
 };
 function shade(g, w, h, a) { const s = g.createLinearGradient(0, 0, 0, h * .8); s.addColorStop(0, `rgba(20,25,32,${a})`); s.addColorStop(1, 'rgba(20,25,32,0)'); g.fillStyle = s; g.fillRect(0, 0, w, h); }
 function stain(g, w, h) { for (let i = 0; i < 26; i++) { g.fillStyle = `rgba(50,45,40,${R() * .09})`; g.fillRect(R() * w, 0, 2 + R() * 8, h * R()); } }
-function brick(g, w, h) { g.fillStyle = '#b9674f'; g.fillRect(0, 0, w, h); for (let y = 0, r = 0; y < h; y += 8, r++) for (let x = (r % 2) * -9; x < w; x += 18) { g.fillStyle = `hsl(${9 + R() * 5} ${64 + R() * 10}% ${42 + R() * 6}%)`; g.fillRect(x, y, 16.6, 6.8); } }
+function brick(g, w, h) { g.fillStyle = '#b9674f'; g.fillRect(0, 0, w, h); for (let y = 0, r = 0; y < h; y += 8, r++) for (let x = (r % 2) * -9; x < w; x += 18) { g.fillStyle = `hsl(${12 + R() * 5} ${58 + R() * 9}% ${47 + R() * 7}%)`; g.fillRect(x, y, 16.6, 6.8); } }
 
 const LOW = typeof matchMedia === 'function' && matchMedia('(pointer:coarse)').matches, HD = LOW ? 1 : 2;
 export function makeMaterials() {
@@ -125,6 +125,7 @@ export function makeMaterials() {
     mosaic: std({ roughness: .4, map: tex(cv(128, 128, g => { for (let y = 0; y < 16; y++) for (let x = 0; x < 16; x++) { g.fillStyle = `hsl(${222 + R() * 22} ${34 + R() * 20}% ${38 + R() * 24}%)`; g.fillRect(x * 8, y * 8, 7, 7); } })) }),
     creamtile: std({ roughness: .45, map: tex(cv(128, 128, g => { g.fillStyle = '#c9bb9c'; g.fillRect(0, 0, 128, 128); for (let y = 0; y < 4; y++) for (let x = 0; x < 4; x++) { g.fillStyle = `hsl(42 ${38 + R() * 8}% ${80 + R() * 5}%)`; g.fillRect(x * 32 + 1, y * 32 + 1, 30, 30); } })) }),
     mural: std({ roughness: .6, map: tex(cv(512, 384, g => { g.fillStyle = '#d9c391'; g.fillRect(0, 0, 512, 384); g.fillStyle = '#1f1c1a'; const leaf = (x, y, l, a) => { g.save(); g.translate(x, y); g.rotate(a); g.beginPath(); g.moveTo(0, 0); g.quadraticCurveTo(l * .5, -l * .22, l, 0); g.quadraticCurveTo(l * .5, l * .12, 0, 0); g.fill(); g.restore(); }; for (const [x, y] of [[90, 90], [410, 110], [120, 320], [390, 300]]) for (let k = 0; k < 7; k++) leaf(x, y, 60 + R() * 50, k * .9 + R() * .3); for (const [x, y, a] of [[250, 120, -.5], [230, 220, .4], [300, 280, -.2]]) { leaf(x - 60, y, 130, a); leaf(x, y - 6, 36, a - 1.5); leaf(x - 58, y, 36, a + 2.5); } }), false) }),
+    mosaicart: std({ roughness: .5, map: tex(cv(1024, 96, g => { g.fillStyle = '#dfe3e2'; g.fillRect(0, 0, 1024, 96); const c = ['#6fa9c9', '#c98f6a', '#8d9aa0', '#e6d3b3', '#4f7f9c', '#b7c9c4']; for (let k = 0; k < 46; k++) { g.fillStyle = c[k % 6]; g.beginPath(); g.ellipse(R() * 1024, R() * 96, 18 + R() * 55, 8 + R() * 26, R() * 3, 0, 6.3); g.fill(); } g.fillStyle = 'rgba(255,255,255,.35)'; for (let x = 0; x < 1024; x += 8) g.fillRect(x, 0, 1, 96); for (let y = 0; y < 96; y += 8) g.fillRect(0, y, 1024, 1); }), false) }),
     darktile: std({ color: 0x243a78, roughness: .3 }),
     bluesign: std({ color: 0x1d4f91, roughness: .6 }),
     poolwater: std({ color: 0x39a9d6, roughness: .12, metalness: .1, emissive: 0x0b4a66, emissiveIntensity: .35 }),
