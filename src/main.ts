@@ -1,0 +1,27 @@
+import './ui/styles.css';
+import { CampusEngine } from './game/engine';
+import { CampusHUD } from './ui/hud';
+
+const canvasRoot = document.getElementById('canvas-root')!;
+const hudRoot = document.getElementById('hud-root')!;
+
+let hud: CampusHUD;
+
+const engine = new CampusEngine(canvasRoot, {
+  onSnapshot: (snap) => {
+    hud?.update(snap);
+  },
+  onArrive: (dest) => {
+    hud.showToast(`🎉 已抵達「${dest.name}」`);
+    hud.showInfoCard(dest);
+  },
+  onUnlockWaypoint: (dest) => {
+    hud.showToast(`✦ 已解鎖傳送錨點：${dest.name}`);
+  },
+  onNearbyChange: () => {
+    // reserved for future NPC/door prompt
+  },
+});
+
+hud = new CampusHUD(hudRoot, engine);
+hud.update(engine.getSnapshotPublic());

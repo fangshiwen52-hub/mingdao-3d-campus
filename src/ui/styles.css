@@ -1,0 +1,382 @@
+* {
+  box-sizing: border-box;
+  margin: 0;
+  padding: 0;
+}
+
+html,
+body,
+#canvas-root {
+  width: 100%;
+  height: 100%;
+  overflow: hidden;
+  font-family: "Microsoft JhengHei", "Noto Sans TC", "PingFang TC", system-ui, sans-serif;
+  background: #88bff2;
+  user-select: none;
+  -webkit-user-select: none;
+}
+
+#hud-root {
+  position: fixed;
+  inset: 0;
+  pointer-events: none;
+  z-index: 10;
+}
+
+.hud-card {
+  pointer-events: auto;
+  background: rgba(20, 30, 48, 0.72);
+  backdrop-filter: blur(12px);
+  -webkit-backdrop-filter: blur(12px);
+  border: 1px solid rgba(255, 255, 255, 0.22);
+  border-radius: 14px;
+  color: #f8fafc;
+  box-shadow: 0 8px 28px rgba(10, 20, 38, 0.28);
+}
+
+/* Minimap top-left */
+.minimap-wrap {
+  position: fixed;
+  top: 14px;
+  left: 14px;
+  padding: 8px;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.minimap-canvas {
+  width: 170px;
+  height: 144px;
+  border-radius: 10px;
+  background: #7ab369;
+  display: block;
+  cursor: pointer;
+}
+
+.minimap-label {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  font-size: 11px;
+  color: rgba(241, 245, 249, 0.9);
+  letter-spacing: 0.4px;
+}
+
+/* Top-right controls */
+.top-right {
+  position: fixed;
+  top: 14px;
+  right: 14px;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: 8px;
+}
+
+.btn-row {
+  display: flex;
+  gap: 8px;
+}
+
+.hud-btn {
+  pointer-events: auto;
+  background: rgba(20, 30, 48, 0.76);
+  backdrop-filter: blur(10px);
+  border: 1px solid rgba(255, 255, 255, 0.24);
+  color: #f8fafc;
+  border-radius: 999px;
+  padding: 8px 14px;
+  font-size: 13px;
+  font-weight: 600;
+  cursor: pointer;
+  transition: transform 0.12s, background 0.15s;
+}
+
+.hud-btn:hover {
+  background: rgba(45, 111, 163, 0.88);
+  transform: translateY(-1px);
+}
+
+.hud-btn.primary {
+  background: rgba(226, 179, 59, 0.92);
+  color: #1c2433;
+  border-color: rgba(255, 244, 199, 0.65);
+}
+
+.status-badge {
+  pointer-events: auto;
+  background: rgba(185, 52, 44, 0.88);
+  border: 1px solid rgba(255, 220, 210, 0.55);
+  color: #fff;
+  font-size: 11px;
+  font-weight: 600;
+  padding: 4px 10px;
+  border-radius: 999px;
+}
+
+/* Quest tracker */
+.quest-card {
+  position: fixed;
+  top: 204px;
+  left: 14px;
+  width: 208px;
+  padding: 10px 12px;
+  font-size: 12px;
+}
+
+.quest-title {
+  color: #ffd95e;
+  font-weight: 700;
+  margin-bottom: 6px;
+  display: flex;
+  justify-content: space-between;
+}
+
+.quest-item {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 3px 0;
+  cursor: pointer;
+  color: rgba(248, 250, 252, 0.9);
+}
+
+.quest-item.done {
+  color: rgba(148, 226, 170, 0.85);
+  text-decoration: line-through;
+}
+
+/* Active target distance bar */
+.nav-banner {
+  position: fixed;
+  bottom: 22px;
+  left: 50%;
+  transform: translateX(-50%);
+  padding: 9px 18px;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  font-size: 14px;
+}
+
+.nav-banner .dot {
+  width: 10px;
+  height: 10px;
+  border-radius: 50%;
+  background: #ffd95e;
+  box-shadow: 0 0 10px #ffd95e;
+}
+
+.nav-banner strong {
+  color: #ffe27a;
+}
+
+.nav-banner button {
+  background: rgba(255, 255, 255, 0.14);
+  border: 1px solid rgba(255, 255, 255, 0.25);
+  color: #fff;
+  border-radius: 8px;
+  padding: 4px 10px;
+  font-size: 12px;
+  cursor: pointer;
+}
+
+/* Controls hint */
+.controls-hint {
+  position: fixed;
+  bottom: 16px;
+  right: 16px;
+  padding: 7px 12px;
+  font-size: 11px;
+  color: rgba(241, 245, 249, 0.86);
+}
+
+/* Search & Directory Drawer */
+.drawer {
+  position: fixed;
+  top: 96px;
+  right: 14px;
+  width: 310px;
+  max-height: calc(100vh - 110px);
+  display: flex;
+  flex-direction: column;
+  padding: 12px;
+  gap: 10px;
+}
+
+.drawer.hidden {
+  display: none;
+}
+
+.search-input {
+  width: 100%;
+  padding: 9px 12px;
+  border-radius: 10px;
+  border: 1px solid rgba(255, 255, 255, 0.25);
+  background: rgba(15, 23, 42, 0.72);
+  color: #fff;
+  font-size: 13px;
+  outline: none;
+}
+
+.dest-list {
+  overflow-y: auto;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  max-height: 440px;
+  padding-right: 4px;
+}
+
+.dest-item {
+  background: rgba(255, 255, 255, 0.08);
+  border: 1px solid rgba(255, 255, 255, 0.12);
+  border-radius: 10px;
+  padding: 8px 10px;
+  cursor: pointer;
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  transition: background 0.15s;
+}
+
+.dest-item:hover {
+  background: rgba(56, 132, 196, 0.42);
+}
+
+.dest-head {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  font-size: 13px;
+  font-weight: 700;
+}
+
+.grade-pill {
+  font-size: 10px;
+  font-weight: 700;
+  padding: 2px 6px;
+  border-radius: 999px;
+}
+.grade-A { background: #22c55e; color: #052e16; }
+.grade-B { background: #f59e0b; color: #3b1d00; }
+.grade-C { background: #94a3b8; color: #0f172a; }
+
+.dest-sub {
+  font-size: 11px;
+  color: rgba(226, 232, 240, 0.85);
+}
+
+/* Info Card (Arrival / Building inspect) */
+.info-card {
+  position: fixed;
+  bottom: 72px;
+  left: 50%;
+  transform: translateX(-50%);
+  width: min(410px, calc(100vw - 28px));
+  padding: 14px 16px;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.info-card.hidden {
+  display: none;
+}
+
+.info-header {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+}
+
+.info-header h3 {
+  font-size: 16px;
+  color: #ffe27a;
+}
+
+.info-floors {
+  font-size: 12px;
+  background: rgba(15, 23, 42, 0.55);
+  border-radius: 8px;
+  padding: 8px 10px;
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+}
+
+.info-meta {
+  font-size: 11px;
+  color: rgba(203, 213, 225, 0.9);
+}
+
+.info-actions {
+  display: flex;
+  gap: 8px;
+  justify-content: flex-end;
+}
+
+/* Toast notification */
+.toast {
+  position: fixed;
+  top: 76px;
+  left: 50%;
+  transform: translateX(-50%);
+  padding: 10px 18px;
+  font-size: 14px;
+  font-weight: 700;
+  color: #7ef7ff;
+  opacity: 0;
+  transition: opacity 0.25s;
+}
+
+.toast.show {
+  opacity: 1;
+}
+
+/* Virtual mobile joystick */
+.joy-pad {
+  display: none;
+  position: fixed;
+  bottom: 24px;
+  left: 20px;
+  width: 96px;
+  height: 96px;
+  border-radius: 50%;
+  background: rgba(20, 30, 48, 0.45);
+  border: 2px solid rgba(255, 255, 255, 0.35);
+  pointer-events: auto;
+  touch-action: none;
+}
+
+.joy-knob {
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  width: 38px;
+  height: 38px;
+  margin-left: -19px;
+  margin-top: -19px;
+  border-radius: 50%;
+  background: rgba(255, 225, 110, 0.85);
+}
+
+@media (max-width: 720px) {
+  .minimap-canvas {
+    width: 126px;
+    height: 106px;
+  }
+  .quest-card {
+    display: none;
+  }
+  .controls-hint {
+    display: none;
+  }
+  .joy-pad {
+    display: block;
+  }
+  .drawer {
+    width: calc(100vw - 28px);
+  }
+}
