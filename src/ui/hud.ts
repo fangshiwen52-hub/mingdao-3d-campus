@@ -1,6 +1,6 @@
 import { BUILDINGS, CAMPUS_META, LANDMARKS, QUEST_ORDER, type DestinationItem } from '../data/campus';
 import layout from '../data/mingdao-campus.json';
-import type { CampusEngine, EngineSnapshot } from '../game/engine';
+import type { CampusEngine, EngineSnapshot, PlaytestState } from '../game/engine';
 
 const MINIMAP_COLORS: Record<string, string> = {
   cityblock: '#8a9099',
@@ -29,8 +29,11 @@ export class CampusHUD {
   private infoCardEl!: HTMLElement;
   private navBannerEl!: HTMLElement;
   private questEl!: HTMLElement;
+  private playtestEl!: HTMLElement;
+  private playtestResultEl!: HTMLElement;
   private toastEl!: HTMLElement;
   private toastTimer = 0;
+  private latestPlaytest: PlaytestState | null = null;
 
   constructor(root: HTMLElement, engine: CampusEngine) {
     this.root = root;
@@ -52,10 +55,13 @@ export class CampusHUD {
       </div>
 
       <div class="hud-card quest-card" id="quest-card"></div>
+      <div class="hud-card playtest-card hidden" id="playtest-card"></div>
+      <div class="hud-card playtest-result hidden" id="playtest-result"></div>
 
       <div class="top-right">
         <div class="btn-row">
           <button class="hud-btn primary" id="btn-search">🔍 找處室 / 建築</button>
+          <button class="hud-btn" id="btn-playtest">🧪 試玩驗收</button>
           <button class="hud-btn" id="btn-hints">🙈 關閉提示</button>
           <button class="hud-btn" id="btn-gate" title="回到 ${spawnLabel}">⟲ 回校門</button>
         </div>
@@ -95,13 +101,35 @@ export class CampusHUD {
     this.infoCardEl = this.root.querySelector('#info-card')!;
     this.navBannerEl = this.root.querySelector('#nav-banner')!;
     this.questEl = this.root.querySelector('#quest-card')!;
+    this.playtestEl = this.root.querySelector('#playtest-card')!;
+    this.playtestResultEl = this.root.querySelector('#playtest-result')!;
     this.toastEl = this.root.querySelector('#toast')!;
 
     this.root.querySelector('#btn-search')!.addEventListener('click', () => {
+      if (this.latestPlaytest?.active) {
+        this.showToast('🧪 試玩驗收中已停用搜尋提示');
+        return;
+      }
       this.drawerEl.classList.toggle('hidden');
       if (!this.drawerEl.classList.contains('hidden')) this.searchInput.focus();
     });
+    this.root.querySelector('#btn-playtest')!.addEventListener('click', () => {
+      if (this.latestPlaytest?.active) {
+        this.engine.finishPlaytestEarly();
+        return;
+      }
+      const ok = this.engine.startPlaytest(5);
+      if (ok) {
+        this.drawerEl.classList.add('hidden');
+        this.infoCardEl.classList.add('hidden');
+        this.showToast('🧪 試玩驗收開始：已關閉提示，請依序走到 5 個目的地');
+      }
+    });
     this.minimapCanvas.addEventListener('click', () => {
+      if (this.latestPlaytest?.active) {
+        this.showToast('🧪 試玩驗收中已停用建築清單');
+        return;
+      }
       this.drawerEl.classList.toggle('hidden');
     });
     this.root.querySelector('#btn-gate')!.addEventListener('click', () => {
@@ -109,6 +137,10 @@ export class CampusHUD {
       if (spawnId) this.engine.teleportTo(spawnId);
     });
     this.root.querySelector('#btn-hints')!.addEventListener('click', () => {
+      if (this.latestPlaytest?.active) {
+        this.showToast('🧪 試玩驗收期間無法開啟提示');
+        return;
+      }
       const next = !this.engine.isHintsEnabled();
       this.engine.setHintsEnabled(next);
       this.showToast(next ? '👁 已開啟導航提示' : '🙈 已關閉導航提示（記憶找路模式）');
@@ -221,6 +253,10 @@ export class CampusHUD {
   }
 
   public showInfoCard(dest: DestinationItem) {
+    if (this.latestPlaytest?.active) {
+      this.showToast(`✅ 已抵達「${dest.name}」`);
+      return;
+    }
     const floorsHtml = dest.floorDirectory
       ? Object.entries(dest.floorDirectory)
           .map(([f, desc]) => `<div><strong>${f}</strong>：${desc}</div>`)
@@ -251,6 +287,123 @@ export class CampusHUD {
       this.engine.teleportTo(dest.id);
       this.showToast(`已傳送至 ${dest.name}`);
     });
+  }
+
+  public updatePlaytest(state: PlaytestState) {
+    this.latestPlaytest = state;
+    const playBtn = this.root.querySelector('#btn-playtest') as HTMLButtonElement | null;
+    if (playBtn) {
+      playBtn.textContent = state.active ? '🧪 結束驗收' : '🧪 試玩驗收';
+      playBtn.classList.toggle('active-test', state.active);
+    }
+
+    if (state.active) {
+      this.questEl.style.display = 'none';
+      this.playtestResultEl.classList.add('hidden');
+      this.playtestEl.classList.remove('hidden');
+      const cur = state.stops[state.currentIndex];
+      const mm = String(Math.floor((cur?.elapsedSec ?? 0) / 60)).padStart(2, '0');
+      const ss = String(Math.floor((cur?.elapsedSec ?? 0) % 60)).padStart(2, '0');
+      this.playtestEl.innerHTML = `
+        <div class="quest-title">
+          <span>試玩驗收 · 第 ${state.currentIndex + 1}/${state.total} 題</span>
+          <span>${mm}:${ss}</span>
+        </div>
+        <div class="pt-target">請走去：<strong>${cur?.name ?? '--'}</strong></div>
+        <div class="pt-sub">已關閉提示，紀錄僅存在本機（不含姓名）</div>
+        <div class="pt-stops">
+          ${state.stops
+            .map((s, i) => {
+              const icon =
+                s.status === 'reached' ? '✓' : s.status === 'skipped' ? '−' : i === state.currentIndex ? '→' : '○';
+              return `<div class="pt-stop ${s.status}">${icon} ${i + 1}. ${s.name}</div>`;
+            })
+            .join('')}
+        </div>
+        <div class="pt-actions">
+          <button class="hud-btn pt-btn" id="pt-skip">跳過這題</button>
+          <button class="hud-btn pt-btn" id="pt-cancel">取消</button>
+        </div>
+      `;
+      this.playtestEl.querySelector('#pt-skip')!.addEventListener('click', () => {
+        this.engine.skipPlaytestStop();
+      });
+      this.playtestEl.querySelector('#pt-cancel')!.addEventListener('click', () => {
+        this.engine.cancelPlaytest();
+        this.showToast('已取消試玩驗收');
+      });
+    } else if (state.finished) {
+      this.questEl.style.display = '';
+      this.playtestEl.classList.add('hidden');
+      const reached = state.stops.filter((s) => s.status === 'reached').length;
+      const totalSec = Math.round(state.stops.reduce((acc, s) => acc + s.elapsedSec, 0) * 10) / 10;
+      const passed = reached >= Math.min(4, state.total);
+      this.playtestResultEl.classList.remove('hidden');
+      this.playtestResultEl.innerHTML = `
+        <div class="info-header">
+          <h3>試玩驗收結果：${reached}/${state.total}</h3>
+          <span class="grade-pill ${passed ? 'grade-A' : 'grade-B'}">${passed ? '達標（≥4/5）' : '再練習'}</span>
+        </div>
+        <div class="info-meta">總耗時 ${totalSec} 秒 · 紀錄僅保存在你的裝置，未收集姓名或個資。</div>
+        <div class="pt-table">
+          ${state.stops
+            .map(
+              (s, i) => `
+              <div class="pt-row">
+                <span>${i + 1}. ${s.name}</span>
+                <span>${s.status === 'reached' ? '✓ 抵達' : '− 跳過'}</span>
+                <span>${s.elapsedSec.toFixed(1)}s</span>
+                <span>${s.pathLengthM.toFixed(0)}m</span>
+              </div>`,
+            )
+            .join('')}
+        </div>
+        <div class="info-actions">
+          <button class="hud-btn" id="pt-close">關閉</button>
+          <button class="hud-btn" id="pt-retry">再測一次</button>
+          <button class="hud-btn primary" id="pt-download">⬇ 下載紀錄 JSON</button>
+        </div>
+      `;
+      this.playtestResultEl.querySelector('#pt-close')!.addEventListener('click', () => {
+        this.engine.cancelPlaytest();
+      });
+      this.playtestResultEl.querySelector('#pt-retry')!.addEventListener('click', () => {
+        this.engine.startPlaytest(5);
+      });
+      this.playtestResultEl.querySelector('#pt-download')!.addEventListener('click', () => {
+        this.downloadPlaytestJson(state);
+      });
+    } else {
+      this.questEl.style.display = '';
+      this.playtestEl.classList.add('hidden');
+      this.playtestResultEl.classList.add('hidden');
+    }
+  }
+
+  private downloadPlaytestJson(state: PlaytestState) {
+    const payload = {
+      schemaVersion: 1,
+      anonymous: true,
+      layoutVerified: CAMPUS_META.layoutVerified,
+      recordedAt: new Date().toISOString(),
+      startedAt: state.startedAtIso,
+      summary: {
+        total: state.total,
+        reached: state.stops.filter((s) => s.status === 'reached').length,
+        skipped: state.stops.filter((s) => s.status === 'skipped').length,
+        totalElapsedSec: Math.round(state.stops.reduce((a, s) => a + s.elapsedSec, 0) * 10) / 10,
+      },
+      stops: state.stops,
+    };
+    const blob = new Blob([JSON.stringify(payload, null, 2)], { type: 'application/json' });
+    const url = URL.createObjectURL(blob);
+    const ts = new Date().toISOString().replace(/[:T]/g, '-').slice(0, 19);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = `mingdao-playtest-${ts}.json`;
+    a.click();
+    window.setTimeout(() => URL.revokeObjectURL(url), 1000);
+    this.showToast('⬇ 已下載匿名試玩紀錄（僅存本機）');
   }
 
   public showToast(msg: string) {
