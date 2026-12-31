@@ -74,7 +74,7 @@ export function buildWorld(D, scene) {
     const outA = offset(p, .14), outB = offset(p, -.12);
     const band = (i, y0, y1, m = W, A = outA, Bz = outB) => { const j = (i + 1) % n; S.wall(m, A[i], A[j], y0, y1); S.wall(m, Bz[j], Bz[i], y0, y1); S.cap(m, [A[i], A[j], Bz[j], Bz[i]], y1); S.cap(m, [A[i], A[j], Bz[j], Bz[i]], y0, false); };
     // 樓板
-    for (let l = B + (B ? 0 : 1); l <= B + F; l++) { if (l <= B + V && l > B && V) { if (l < B + V) continue; } if (l === B && V) continue; const t = pt.deck ? .3 : .28; if (pt.deck && l === B + F && pt.roof === 'none') continue; S.prism(p, y(l) - t, y(l), W, l === B + F ? 'roof' : 'floor', 'slabUnder'); slabs.push(boxed(p, y(l))); if (l < B + F && (bd.id === 'mingdao' || pt.deck || pt.walk)) surface(p, y(l)); }
+    for (let l = B + (B ? 0 : 1); l <= B + F; l++) { if (l <= B + V && l > B && V) { if (l < B + V) continue; } if (l === B && V) continue; const t = pt.deck ? .3 : .28; if (pt.deck && l === B + F && pt.roof === 'none') continue; S.prism(p, y(l) - t, y(l), W, l === B + F ? 'roof' : 'floor', 'slabUnder'); slabs.push(boxed(p, y(l))); if (l < B + F && (bd.id === 'mingdao' || pt.deck || pt.walk)) surface(offset(p, .08), y(l)); }
     // 主體牆面
     const solidFrom = y(B + V);
     if (!pt.deck) {
@@ -317,6 +317,25 @@ export function buildWorld(D, scene) {
   const lamps = [[-14, 20], [-19, 45], [-14, 62], [40, 60], [80, 63], [-60, 100], [-20, 98], [48, 100], [-85, 130], [-70, 160], [-88, 180], [-50, 128], [0, 134], [40, 141], [85, 158], [98, 190], [96, 215], [-30, 250], [30, 262], [-5, -14], [14, -22]].map(p => [p[0] * U, p[1] * U]).filter(p => !colliders.some(c => inside(p[0], p[1], c.poly)));
   for (const [x, z] of lamps) { S.cyl('white', x, z, .08, 0, 4.6, 8); S.cyl('white', x, z, .42, 4.72, 4.82, 14); S.cyl('lamp', x, z, .3, 4.6, 4.72, 12); solid(rect(x, z, .3, .3), 0, 4); }
 
+  // ---------- 走廊端頭與接縫：外側沒有樓板、也沒有牆或欄杆的地方補一段矮牆，避免走偏掉下去 ----------
+  for (const bd of D.buildings) for (const pt of bd.model.parts) {
+    if (!pt.walk && !pt.deck) continue;
+    const p = orient(pt.footprint);
+    for (let i = 0; i < p.length; i++) {
+      const a = p[i], b = p[(i + 1) % p.length], L = Math.hypot(b[0] - a[0], b[1] - a[1]); if (L < .3) continue;
+      const u = [(b[0] - a[0]) / L, (b[1] - a[1]) / L], N = normal(a, b), n = Math.ceil(L / .3);
+      const W2 = walk.filter(w => w.x1 > Math.min(a[0], b[0]) - 1 && w.x0 < Math.max(a[0], b[0]) + 1 && w.z1 > Math.min(a[1], b[1]) - 1 && w.z0 < Math.max(a[1], b[1]) + 1), C2 = colliders.filter(w => w.x1 > Math.min(a[0], b[0]) - 1 && w.x0 < Math.max(a[0], b[0]) + 1 && w.z1 > Math.min(a[1], b[1]) - 1 && w.z0 < Math.max(a[1], b[1]) + 1);
+      for (let l = pt.baseLevel + Math.max(1, pt.voidLevels); l < pt.baseLevel + pt.floors; l++) {
+        const y = l * pt.floorHeightM; let from = -1;
+        for (let k = 0; k <= n; k++) {
+          const t = (k + .5) / n * L, P = o => [a[0] + u[0] * t + N[0] * o, a[1] + u[1] * t + N[1] * o];
+          const out = P(.3), open = k < n && !W2.some(w => { const h = w.y(...out); return Math.abs(h - y) < .7 && inside(...out, w.poly); }) && !C2.some(c => c.y0 < y + 1 && c.y1 > y + .6 && [-.15, 0, .15].some(o => inside(...P(o), c.poly)));
+          if (open && from < 0) from = k;
+          if (!open && from >= 0) { const m = (from + k) / 2 / n * L, w = (k - from) / n * L + .1, x = a[0] + u[0] * m - N[0] * .1, z = a[1] + u[1] * m - N[1] * .1; S.box('white', x, z, w, .2, y - .05, y + 1.1, ...u); solid(rect(x, z, w, .3, ...u), y - .4, y + 1.1); from = -1; }
+        }
+      }
+    }
+  }
   S.addTo(scene, M);
   // ---------- 樹 ----------
   const leafT = tex(cv(128, 128, g => { for (let i = 0; i < 90; i++) { const a = R() * 6.28, r = Math.sqrt(R()) * 50; g.save(); g.translate(64 + r * Math.cos(a), 64 + r * Math.sin(a)); g.rotate(R() * 6.3); g.fillStyle = `hsl(${88 + R() * 26} ${40 + R() * 20}% ${30 + R() * 26}%)`; g.beginPath(); g.ellipse(0, 0, 10, 4.4, 0, 0, 7); g.fill(); g.restore(); } }), false);
