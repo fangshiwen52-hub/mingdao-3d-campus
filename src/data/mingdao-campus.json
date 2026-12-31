@@ -106,8 +106,9 @@
       "voidLevels": 0,
       "roof": "canopy",
       "floorHeightM": 3.9,
-      "palette": "white",
-      "label": "西翼與北翼"
+      "palette": "aged",
+      "label": "西翼與北翼",
+      "walk": true
      },
      {
       "footprint": [[-8.79,-8.35],[8.9,-8.13],[8.9,8.24],[-8.79,8.24]],
@@ -117,9 +118,10 @@
       "voidLevels": 2,
       "roof": "canopy",
       "floorHeightM": 3.9,
-      "palette": "white",
+      "palette": "aged",
       "label": "第一校門門廳",
-      "gate": true
+      "gate": true,
+      "walk": true
      },
      {
       "footprint": [[8.9,-7.69],[19.56,-6.92],[19.56,9.56],[8.9,8.24]],
@@ -129,8 +131,10 @@
       "voidLevels": 0,
       "roof": "canopy",
       "floorHeightM": 3.9,
-      "palette": "white",
-      "label": "校門東側"
+      "palette": "aged",
+      "label": "校門東側",
+      "walk": true,
+      "gaps": [[16.37,9.12,1.25,[2,3,4]]]
      }
     ],
     "signs": [
@@ -181,7 +185,7 @@
       "voidLevels": 0,
       "roof": "canopy",
       "floorHeightM": 3.6,
-      "palette": "white"
+      "palette": "aged"
      },
      {
       "footprint": [[-48.56,49.99],[-44.83,49.99],[-44.83,53.95],[-48.56,53.95]],
@@ -230,43 +234,63 @@
    "dataStatus": "estimated",
    "names": {"official":"明仁樓","english":"Ming Ren Building","aliases":[],"former":[]},
    "category": "teaching",
-   "geometry": {
-    "center": {"x":24.0,"z":80.6},
-    "widthM": 83.8,
-    "depthM": 13.1,
-    "heightM": 20.6,
-    "headingDeg": 179,
-    "footprint": [[-21.42,75.81],[37.8,75.26],[62.41,75.7],[62.41,87.35],[-21.1,88.88]]
-   },
+   "geometry": {"center":{"x":4.1,"z":82.0},"widthM":50.9,"depthM":13.1,"heightM":20.6,"headingDeg":179,"footprint":[[-21.42,75.81],[29.45,75.38],[29.45,87.94],[-21.1,88.88]]},
    "floors": {"aboveGround":5,"basement":0,"floorHeightM":3.6},
    "appearance": {"confidence":"photo","confidenceLabel":"依照片建模","note":null,"photoIds":["p10","p11","p12","p27"]},
    "model": {
     "parts": [
      {
-      "footprint": [[-21.42,75.81],[37.8,75.26],[62.41,75.7],[62.41,87.35],[-21.1,88.88]],
+      "footprint": [[-21.42,75.81],[29.45,75.38],[29.45,87.94],[-21.1,88.88]],
+      "facadeStyles": ["w","p","c","p"],
+      "floors": 4,
+      "baseLevel": 1,
+      "voidLevels": 0,
+      "roof": "canopy",
+      "floorHeightM": 3.6,
+      "palette": "aged",
+      "label": "二樓以上（西段）",
+      "walk": true
+     },
+     {
+      "footprint": [[32.96,75.32],[37.8,75.26],[62.41,75.7],[62.41,87.35],[32.96,87.86]],
       "facadeStyles": ["w","w","p","c","p"],
       "floors": 4,
       "baseLevel": 1,
       "voidLevels": 0,
       "roof": "canopy",
       "floorHeightM": 3.6,
-      "palette": "white",
-      "label": "二樓以上",
+      "palette": "aged",
+      "label": "二樓以上（東段）",
+      "walk": true,
+      "gaps": [[62.41,86.47,1.6,[9]]],
       "pillars": [[29.45,76.58],[29.45,81.63],[29.45,86.91],[33.4,76.58],[33.4,81.63],[33.4,86.91]]
      },
      {
-      "footprint": [[-21.42,75.81],[-17.47,75.81],[-17.47,88.77],[-21.1,88.88]],
-      "facadeStyles": ["w","p","c","p"],
+      "footprint": [[29.45,75.38],[32.96,75.32],[32.96,87.86],[29.45,87.94]],
+      "facadeStyles": ["w","p","w","p"],
       "floors": 1,
-      "baseLevel": 0,
+      "baseLevel": 1,
       "voidLevels": 0,
       "roof": "none",
       "floorHeightM": 3.6,
       "palette": "white",
-      "label": "一樓西端"
+      "label": "穿堂下方二樓"
      },
      {
-      "footprint": [[-12.96,75.7],[26.48,75.37],[26.48,88.01],[-12.96,88.77]],
+      "footprint": [[29.45,75.38],[32.96,75.32],[32.96,87.86],[29.45,87.94]],
+      "facadeStyles": ["p","p","c","p"],
+      "floors": 3,
+      "baseLevel": 2,
+      "voidLevels": 0,
+      "roof": "canopy",
+      "floorHeightM": 3.6,
+      "palette": "aged",
+      "label": "三至五樓穿堂",
+      "deck": true,
+      "walk": true
+     },
+     {
+      "footprint": [[-14.28,75.73],[26.48,75.37],[26.48,88.01],[-14.28,88.77]],
       "facadeStyles": ["w","p","c","p"],
       "floors": 1,
       "baseLevel": 0,
@@ -321,7 +345,7 @@
       "label": "灰色垂直量體"
      },
      {
-      "footprint": [[-21.1,88.01],[-18.24,88.01],[-18.24,90.42],[-21.1,90.42]],
+      "footprint": [[-24.39,88.01],[-21.53,88.01],[-21.53,90.42],[-24.39,90.42]],
       "facadeStyles": ["p","p","p","p"],
       "floors": 1,
       "baseLevel": 0,
@@ -360,7 +384,7 @@
     "center": {"x":107.1,"z":79.5},
     "widthM": 91.1,
     "depthM": 12.4,
-    "heightM": 18.0,
+    "heightM": 19.6,
     "headingDeg": 181,
     "footprint": [[62.41,75.7],[104.16,74.16],[153.49,74.71],[152.94,87.13],[62.41,86.03]]
    },
@@ -376,7 +400,20 @@
       "voidLevels": 0,
       "roof": "canopy",
       "floorHeightM": 3.6,
-      "palette": "white"
+      "palette": "aged",
+      "walk": true,
+      "gaps": [[62.41,86.47,1.6,[9]]]
+     },
+     {
+      "footprint": [[109.87,85.81],[113.83,85.81],[113.83,88.45],[109.87,88.45]],
+      "facadeStyles": ["p","p","p","p"],
+      "floors": 1,
+      "baseLevel": 0,
+      "voidLevels": 0,
+      "roof": "none",
+      "floorHeightM": 19.6,
+      "palette": "white",
+      "label": "南側突出梯間（位置依空拍目視）"
      },
      {
       "footprint": [[104.16,71.53],[113.61,71.85],[113.5,74.82],[104.16,74.38]],
@@ -411,7 +448,7 @@
   {
    "id": "lihai",
    "isPlaceholder": false,
-   "dataStatus": "unverified",
+   "dataStatus": "estimated",
    "names": {"official":"蠡海大樓","english":"Li Hai Building","aliases":["蠡海樓"],"former":[]},
    "category": "teaching",
    "geometry": {
@@ -423,16 +460,21 @@
     "footprint": [[36.37,62.96],[36.92,49.66],[42.19,49.88],[42.41,43.84],[133.05,49.0],[133.38,41.97],[157.77,42.96],[155.91,68.67]]
    },
    "floors": {"aboveGround":5,"basement":1,"floorHeightM":3.6},
-   "appearance": {"confidence":"pending","confidenceLabel":"外觀待補照片","note":"缺清楚外觀照。量體來自地圖，立面為中性示意，不代表真實外觀。","photoIds":["p32"]},
+   "appearance": {
+    "confidence": "partial",
+    "confidenceLabel": "僅部分立面有照片",
+    "note": "南側水平帶狀走廊與白色屋頂依空拍遠景；一樓商店街依總務處「美食街特色」頁照片；紅字棟名與紫紅色波浪雨棚依 Gemini 對 2020 年影片的描述，未核實，棟名位置為推估；其餘立面為中性示意。",
+    "photoIds": ["p32"]
+   },
    "model": {
     "parts": [
      {
       "footprint": [[36.37,62.96],[36.92,49.66],[42.19,49.88],[42.41,43.84],[133.05,49.0],[133.38,41.97],[157.77,42.96],[155.91,68.67]],
-      "facadeStyles": ["n","n","n","n","n","n","n","n"],
+      "facadeStyles": ["n","n","n","n","n","n","n","c"],
       "floors": 5,
       "baseLevel": 0,
       "voidLevels": 0,
-      "roof": "flat",
+      "roof": "canopy",
       "floorHeightM": 3.6,
       "palette": "white"
      },
@@ -448,10 +490,10 @@
       "label": "東端連接明誠大樓"
      }
     ],
-    "signs": []
+    "signs": [{"text":"樓大海蠡","edgeFrom":[155.91,68.67],"edgeTo":[36.37,62.96],"t":0.5,"y":7.5,"charM":0.9,"color":"#b3201f","out":0.25,"vertical":false}]
    },
    "approach": {"position":[94.93,69.31],"status":"estimated","note":"主立面中點外側，實際出入口待現場確認"},
-   "viewpoint": {"position":[50.87,69.99],"lookAt":[85.48,64.49]},
+   "viewpoint": {"position":[88.77,74.16],"lookAt":[109.65,65.59]},
    "entrances": [],
    "guide": {"summary":"商店街、餐飲與商科教室所在的長條大樓。","floors":[]},
    "fieldStatus": {
@@ -463,7 +505,7 @@
     "geometry.depthM": {"status":"estimated","sourceIds":["map-2026"],"note":"由官方地圖向量圖換算"},
     "geometry.headingDeg": {"status":"estimated","sourceIds":["map-2026"],"note":"由官方地圖向量圖換算"},
     "geometry.heightM": {"status":"estimated","sourceIds":["rooms-115"],"note":"樓層數乘以假設層高，未實測"},
-    "appearance.confidence": {"status":"unverified","sourceIds":["photos-ref"],"note":"缺清楚外觀照。量體來自地圖，立面為中性示意，不代表真實外觀。"}
+    "appearance.confidence": {"status":"estimated","sourceIds":["photos-ref"],"note":"南側水平帶狀走廊與白色屋頂依空拍遠景；一樓商店街依總務處「美食街特色」頁照片；紅字棟名與紫紅色波浪雨棚依 Gemini 對 2020 年影片的描述，未核實，棟名位置為推估；其餘立面為中性示意。"}
    }
   },
   {
@@ -476,7 +518,7 @@
     "center": {"x":19.9,"z":25.1},
     "widthM": 68.1,
     "depthM": 16.0,
-    "heightM": 18.0,
+    "heightM": 21.6,
     "headingDeg": 270,
     "footprint": [
      [19.56,-2.75],[19.89,-9.01],[22.85,-12.64],[26.59,-14.94],[33.18,-15.93],[33.18,48.34],[32.52,52.19],[19.56,52.19],[17.46,48.34],[17.27,46.98],
@@ -491,12 +533,11 @@
     "parts": [
      {
       "footprint": [
-       [19.56,-2.75],[19.89,-9.01],[22.85,-12.64],[26.59,-14.94],[33.18,-15.93],[33.18,48.34],[32.52,52.19],[19.56,52.19],[17.46,48.34],[17.27,46.98],
-       [17.19,45.61],[17.22,44.25],[17.35,42.88],[17.57,41.52],[17.85,40.15],[18.18,38.78],[18.51,37.42],[18.83,36.05],[19.11,34.69],[19.32,33.32],
-       [19.46,31.96],[19.5,30.59],[19.45,29.23],[19.33,27.86],[19.13,26.49],[18.89,25.13],[18.62,23.76],[18.35,22.4],[18.1,21.03],[17.9,19.67],[17.75,18.3],
-       [17.66,16.94],[17.65,15.57],[17.7,14.2],[17.82,12.84],[17.98,11.47],[18.18,10.11],[19.56,9.56]
+       [19.56,-2.75],[19.89,-9.01],[22.85,-12.64],[26.59,-14.94],[33.18,-15.93],[33.18,40.43],[17.85,40.43],[18.18,38.78],[18.51,37.42],[18.83,36.05],
+       [19.11,34.69],[19.32,33.32],[19.46,31.96],[19.5,30.59],[19.45,29.23],[19.33,27.86],[19.13,26.49],[18.89,25.13],[18.62,23.76],[18.35,22.4],[18.1,21.03],
+       [17.9,19.67],[17.75,18.3],[17.66,16.94],[17.65,15.57],[17.7,14.2],[17.82,12.84],[17.98,11.47],[18.18,10.11],[19.56,9.56]
       ],
-      "facadeStyles": ["p","g","g","g","n","p","p","p","C","C","C","C","C","C","C","C","C","C","C","C","C","C","C","C","C","C","C","C","C","C","C","C","C","C","C","C","p","p"],
+      "facadeStyles": ["p","g","g","g","n","p","C","C","C","C","C","C","C","C","C","C","C","C","C","C","C","C","C","C","C","C","C","C","p","p"],
       "floors": 5,
       "baseLevel": 0,
       "voidLevels": 0,
@@ -504,7 +545,45 @@
       "floorHeightM": 3.6,
       "palette": "white",
       "label": "主量體與波浪走廊",
+      "gaps": [[17.69,17.69,1.15,[1,2,3]]]
+     },
+     {
+      "footprint": [
+       [17.85,40.43],[29.01,40.43],[29.01,46.69],[33.18,46.69],[33.18,48.34],[32.52,52.19],[19.56,52.19],[17.46,48.34],[17.27,46.98],[17.19,45.61],
+       [17.22,44.25],[17.35,42.88],[17.57,41.52]
+      ],
+      "facadeStyles": ["p","p","p","b","b","p","C","C","C","C","C","C","C"],
+      "floors": 5,
+      "baseLevel": 0,
+      "voidLevels": 0,
+      "roof": "flat",
+      "floorHeightM": 3.6,
+      "palette": "white",
+      "label": "南端梯廳",
+      "deck": true,
       "gaps": [[18.46,48.01,5.6]]
+     },
+     {
+      "footprint": [[20.88,40.54],[28.79,40.54],[28.79,49.99],[20.88,49.99]],
+      "facadeStyles": ["n","n","n","n"],
+      "floors": 1,
+      "baseLevel": 0,
+      "voidLevels": 0,
+      "roof": "none",
+      "floorHeightM": 3.6,
+      "palette": "white",
+      "label": "梯廳一樓"
+     },
+     {
+      "footprint": [[21.2,24.72],[32.19,24.72],[32.19,47.79],[21.2,47.79]],
+      "facadeStyles": ["w","p","w","w"],
+      "floors": 1,
+      "baseLevel": 5,
+      "voidLevels": 0,
+      "roof": "white",
+      "floorHeightM": 3.6,
+      "palette": "white",
+      "label": "六樓（星象館與露臺一側）"
      },
      {
       "footprint": [
@@ -539,18 +618,18 @@
       "palette": "white",
       "label": "二樓平台",
       "deck": true,
-      "gaps": [[15.93,43.95,2.6]]
+      "gaps": [[15.93,43.95,2.6],[19.58,44.59,1.7],[21.89,45.77,1.7],[23.85,47.47,1.7],[25.34,49.6,1.7],[26.27,52.03,1.7],[26.59,54.61,1.7],[26.27,57.18,1.7]]
      },
      {
-      "footprint": [[29.45,52.19],[32.96,52.19],[32.41,75.7],[30.21,75.7]],
-      "facadeStyles": ["p","b","p","b"],
+      "footprint": [[23.95,52.08],[32.96,52.08],[32.96,57.9],[29.45,57.9],[24.83,57.9]],
+      "facadeStyles": ["p","b","p","b","p"],
       "floors": 4,
       "baseLevel": 1,
       "voidLevels": 0,
       "roof": "none",
       "floorHeightM": 3.6,
       "palette": "white",
-      "label": "連接明仁樓的空橋",
+      "label": "接連通道的平台",
       "deck": true
      }
     ],
@@ -934,6 +1013,86 @@
    "path": [[10.99,29.77],[13.84,33.51],[15.49,38.78],[15.93,44.28]],
    "widthM": [5.2,3.2],
    "riseM": 3.6,
+   "sourceIds": ["map-2026"],
+   "photoIds": []
+  },
+  {
+   "id": "md-stairwell",
+   "name": "明道樓南端樓梯",
+   "type": "stairwell",
+   "map": null,
+   "rect": [29.01,40.76,33.18,46.69],
+   "levels": 5,
+   "riseM": 3.6,
+   "note": "位置依 115 學年度教室圖的樓梯欄位推估",
+   "sourceIds": ["map-2026"],
+   "photoIds": []
+  },
+  {
+   "id": "skybridge",
+   "name": "明道樓連通道",
+   "type": "skybridge",
+   "map": null,
+   "path": [[31.2,57.9],[31.2,75.48]],
+   "widthM": 3.5,
+   "levels": [1,2,3,4],
+   "riseM": 3.6,
+   "openLevels": [1,2,3],
+   "note": "明道樓 2、3、4 樓各接鄰棟 3、4、5 樓：方向由使用者確認，照片 25 可見四層上坡連通道；接點依校園地圖在明仁樓東段",
+   "sourceIds": ["map-2026"],
+   "photoIds": []
+  },
+  {
+   "id": "corner-stairs",
+   "name": "明道樓與輸智大樓轉角梯",
+   "type": "corner-stairs",
+   "map": null,
+   "path": [[16.37,16.81],[16.37,10.0]],
+   "widthM": 1.9,
+   "links": [[3.6,7.8],[7.2,11.7],[10.8,15.6]],
+   "landing": [[16.37,18.57],[16.37,8.24]],
+   "note": "依照片 25、28 目視：明道樓 2、3、4 樓各接輸智大樓 3、4、5 樓",
+   "sourceIds": ["map-2026"],
+   "photoIds": []
+  },
+  {
+   "id": "foodcourt",
+   "name": "商店街",
+   "type": "foodcourt",
+   "map": null,
+   "facade": [[155.91,68.67],[36.37,62.96]],
+   "shops": [
+    {"id":"baobao","name":"飽飽捲","fromM":17.2,"toM":27.8},
+    {"id":"rixin","name":"日新","fromM":27.8,"toM":33.6},
+    {"id":"fingas","name":"Finga's","fromM":33.6,"toM":42.4},
+    {"id":"zhenzhuan","name":"珍饌美食","fromM":47.5,"toM":54.1},
+    {"id":"seven","name":"7-ELEVEN","fromM":54.1,"toM":67.1},
+    {"id":"chubby","name":"喬比斯","fromM":67.1,"toM":73.8},
+    {"id":"fukui","name":"福井食堂","fromM":73.8,"toM":80.6}
+   ],
+   "note": "店名與左右順序依 115 學年度教室圖與總務處「美食街特色」頁；寬度與位置為推估",
+   "sourceIds": ["map-2026"],
+   "photoIds": []
+  },
+  {
+   "id": "solar",
+   "name": "太陽能板",
+   "type": "solar",
+   "map": null,
+   "rect": [88.77,76.58,147.01,84.05],
+   "y": 19.2,
+   "note": "總務處「節能校園」頁載明設在明誠樓；數量與位置為示意",
+   "sourceIds": ["map-2026"],
+   "photoIds": []
+  },
+  {
+   "id": "windturbine",
+   "name": "風力發電機",
+   "type": "windturbine",
+   "map": null,
+   "position": [125.03,195.02],
+   "y": 25.9,
+   "note": "總務處「節能校園」頁載明設在明謹樓；屋頂位置為示意",
    "sourceIds": ["map-2026"],
    "photoIds": []
   }
@@ -1443,6 +1602,7 @@
  },
  "fences": [
   {"kind":"wall","footprint":[[36.28,-39.27],[36.27,29.94],[43.01,30.01],[42.37,40.47],[133.06,45.68],[133.35,38.55],[157.72,39.57],[151.23,114.8]]},
+  {"kind":"wall","footprint":[[33.07,-15.49],[36.26,-15.49]]},
   {"kind":"grille","footprint":[[151.23,114.8],[146.48,161.52],[144.01,182.21],[141.6,199.02],[139.34,210.41],[107.35,267.83]]},
   {
    "kind": "grille",
