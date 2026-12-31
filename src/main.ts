@@ -12,6 +12,7 @@ const engine = new CampusEngine(canvasRoot, {
     hud?.update(snap);
   },
   onArrive: (dest) => {
+    if (hud.challenge.handleArrive(dest.id)) return;
     hud.showToast(`🎉 已抵達「${dest.name}」`);
     hud.showInfoCard(dest, true);
   },

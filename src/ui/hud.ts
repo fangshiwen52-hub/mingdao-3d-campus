@@ -11,6 +11,7 @@ import layout from '../data/mingdao-campus.json';
 import { FLOOR_CHOICES } from '../data/missions';
 import { WEATHER_LABEL, type Weather } from '../game/environment';
 import type { CampusEngine, EngineSnapshot, PlaytestState } from '../game/engine';
+import { WayfindingChallenge } from './challenge';
 
 const MINIMAP_COLORS: Record<string, string> = {
   cityblock: '#8a9099',
@@ -38,6 +39,7 @@ const QUICK_PLACES: Array<[string, string]> = [
 ];
 
 export class CampusHUD {
+  public readonly challenge: WayfindingChallenge;
   private root: HTMLElement;
   private engine: CampusEngine;
   private destinations: DestinationItem[];
@@ -64,8 +66,20 @@ export class CampusHUD {
     this.engine = engine;
     this.destinations = engine.getDestinations();
     this.buildDOM();
+    this.challenge = new WayfindingChallenge(root, engine, (msg) => this.showToast(msg));
+    this.root.querySelector('#btn-challenge')!.addEventListener('click', () => this.openChallenge());
     this.renderDestList('');
     if (!new URLSearchParams(window.location.search).has('test')) this.showWelcome();
+  }
+
+  private openChallenge() {
+    if (this.latestPlaytest?.active) {
+      this.showToast('🧪 試玩驗收結束後再玩挑戰');
+      return;
+    }
+    this.drawerEl.classList.add('hidden');
+    this.infoCardEl.classList.add('hidden');
+    this.challenge.openMenu();
   }
 
   /** 第一次打開的畫面：先問要找哪裡，一鍵開始帶路 */
@@ -82,7 +96,10 @@ export class CampusHUD {
         <div class="welcome-quick">
           ${quick.map((q) => `<button data-id="${q.id}"><strong>${q.label}</strong><span>${q.dest!.floorsLabel ?? ''}</span></button>`).join('')}
         </div>
-        <button class="welcome-free" id="welcome-free">先自己逛逛</button>
+        <div class="welcome-more">
+          <button class="welcome-free" id="welcome-game">🎮 玩找路挑戰</button>
+          <button class="welcome-free" id="welcome-free">先自己逛逛</button>
+        </div>
         <p class="welcome-help">${
           touch ? '左下圓盤移動，在畫面上滑動可以轉頭。' : 'W A S D 或方向鍵移動，按住 Shift 跑步，拖曳滑鼠轉頭。'
         }<br />位置依學校 2026 年 10 月地圖與 115 學年度教室圖推估，不是實測。</p>
@@ -90,6 +107,10 @@ export class CampusHUD {
     this.root.appendChild(el);
     const close = () => el.remove();
     el.querySelector('#welcome-free')!.addEventListener('click', close);
+    el.querySelector('#welcome-game')!.addEventListener('click', () => {
+      close();
+      this.openChallenge();
+    });
     el.querySelector('#welcome-search')!.addEventListener('click', () => {
       close();
       this.drawerEl.classList.remove('hidden');
@@ -122,6 +143,7 @@ export class CampusHUD {
       <div class="top-right">
         <div class="btn-row">
           <button class="hud-btn primary" id="btn-search">🔍 找處室 / 建築</button>
+          <button class="hud-btn" id="btn-challenge">🎮 找路挑戰</button>
           <button class="hud-btn" id="btn-playtest">🧪 試玩驗收</button>
           <button class="hud-btn" id="btn-hints">🙈 關閉提示</button>
           <button class="hud-btn" id="btn-weather" title="切換晴天、陰天、下雨">☀️ 晴天</button>
@@ -196,6 +218,7 @@ export class CampusHUD {
       }
     });
     this.minimapCanvas.addEventListener('click', () => {
+      if (this.challenge.active) return;
       if (this.latestPlaytest?.active) {
         this.showToast('🧪 試玩驗收中已停用建築清單');
         return;
@@ -701,6 +724,7 @@ export class CampusHUD {
   }
 
   public update(snap: EngineSnapshot) {
+    this.challenge.update(snap);
     const coord = this.root.querySelector('#coord-readout')!;
     coord.textContent = `${Math.round(snap.player.x)}, ${Math.round(snap.player.z)}`;
 
