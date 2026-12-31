@@ -1,3 +1,4 @@
+import campusLayout from '../data/mingdao-campus.json';
 import * as THREE from 'three';
 import {
   BUILDINGS,
@@ -120,6 +121,9 @@ declare global {
     };
   }
 }
+
+/** [x, z, 樹種, 高] */
+const TREES = campusLayout.trees.items as unknown as [number, number, string, number][];
 
 export class CampusEngine {
   private container: HTMLElement;
@@ -853,16 +857,35 @@ export class CampusEngine {
         const angle = look.angleTo(toSign);
         const away = toSign.length();
         let hidden = false;
-        for (let t = 0.1; t < 0.9 && !hidden; t += 0.08) {
-          const p = { x: cam.x + toSign.x * t, z: cam.z + toSign.z * t };
-          hidden = this.world.collide(p, cam.y + toSign.y * t - 0.9);
+        for (let t = 0.03; t < 0.9 && !hidden; t += 0.05) {
+          // 視線兩側各留一點寬度，柱子才不會剛好擋住半個畫面
+          for (const side of [-0.45, 0, 0.45]) {
+            const off = (side * (1 - t)) / Math.max(1, away);
+            const p = { x: cam.x + toSign.x * t - toSign.z * off, z: cam.z + toSign.z * t + toSign.x * off };
+            if (this.world.collide(p, cam.y + toSign.y * t - 0.9)) hidden = true;
+          }
         }
+        // 樹葉沒有碰撞，另外檢查鏡頭到人物、鏡頭到門牌的視線
+        const leafy = TREES.some(([tx, tz, , h]) => {
+          const near = Math.hypot(tx - this.playerPos.x, tz - this.playerPos.z) < 14;
+          if (!near) return false;
+          for (let t = 0; t <= 0.9; t += 0.15) {
+            const y = cam.y + toSign.y * t;
+            const side = Math.hypot(cam.x + toSign.x * t - tx, cam.z + toSign.z * t - tz) / (h * 0.5);
+            const up = (y - h * 0.55) / (h * 0.4);
+            if (side * side + up * up < 1) return true;
+          }
+          return false;
+        });
         const score =
-          Math.min(this.lastSafeDist, 4) * 0.5 -
+          Math.min(this.lastSafeDist, 3.2) * 0.6 -
           Math.max(0, angle - 0.22) * 8 -
-          Math.max(0, 2.6 - away) * 1.5 -
+          Math.max(0, 3 - away) * 2 -
+          (this.lastSafeDist < 1.3 ? 2 : 0) -
           Math.abs(k) * 0.05 -
-          (hidden ? 3 : 0);
+          Math.max(0, away - 4.2) * 0.5 -
+          (hidden ? 3 : 0) -
+          (leafy ? 2 : 0);
         if (score > bestScore) {
           bestScore = score;
           best = { yaw: this.camYaw, pitch };
@@ -1139,6 +1162,11 @@ export class CampusEngine {
           this.markVisited(this.activeTarget);
           this.recomputeRoute();
           const wall = this.activeTarget.kind === 'room' ? nearestWall(this.world, node.x, node.y, node.z) : null;
+          if (!wall && this.activeTarget.kind === 'room') {
+            const view = this.pickArriveView(node.x, node.y + 2.6, node.z, this.camYaw);
+            this.arriveYaw = view.yaw;
+            this.arrivePitch = view.pitch;
+          }
           if (wall) {
             const reachOut = wall.d - 0.5;
             const view = this.pickArriveView(node.x + wall.nx * reachOut, node.y + 2.6, node.z + wall.nz * reachOut, Math.atan2(-wall.nx, -wall.nz));

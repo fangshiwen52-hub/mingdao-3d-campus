@@ -99,8 +99,9 @@ function buildRoomSigns(world: CampusWorld): THREE.Mesh {
 
   rooms.forEach(({ r, spot }, n) => {
     const { x, y, z } = spot!;
-    const wall = nearestWall(world, x, y, z);
-    if (!wall) return;
+    // 附近沒有牆的大空間（地下室球場等），改從天花板垂掛在目的地正上方
+    const found = nearestWall(world, x, y, z);
+    const wall = found ?? { nx: 1, nz: 0, d: 0.595 };
 
     const u0 = (n % COLS) * W;
     const v0 = Math.floor(n / COLS) * H;
@@ -124,7 +125,7 @@ function buildRoomSigns(world: CampusWorld): THREE.Mesh {
     // 貼在牆上的一面，站在走廊正對教室或從中庭往上看都讀得到
     const flat = (t: number) => [near[0] - wall.nx * 0.24 + wall.nz * t, near[1] - wall.nz * 0.24 - wall.nx * t];
     // 垂直牌正反兩面各一個四邊形，字才不會左右相反
-    for (const [a, b] of [[near, far], [far, near], [flat(1.25), flat(0.09)]]) {
+    for (const [a, b] of [[near, far], [far, near], [flat(1.25), flat(0.09)]].slice(0, found ? 3 : 2)) {
       const k = pos.length / 3;
       pos.push(a[0], top - 0.29, a[1], b[0], top - 0.29, b[1], b[0], top, b[1], a[0], top, a[1]);
       const [l, t] = [u0 / canvas.width, 1 - v0 / canvas.height];
