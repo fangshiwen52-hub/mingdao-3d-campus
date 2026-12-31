@@ -18,6 +18,7 @@ import {
 import { buildCampus, type WaypointVisual } from './campusBuilder';
 import { buildEnvironment, type CampusEnvironment, type Weather } from './environment';
 import { createPlayerRig } from './character';
+import { buildStudents } from './students';
 import { ROOMS, getRoomSpot } from '../data/rooms';
 import { EMPTY_ROUTE, describeFloors, type CampusNav, type RouteResult } from './pathfinding';
 import type { CampusWorld } from './world/world.js';
@@ -126,6 +127,7 @@ export class CampusEngine {
   private nav!: CampusNav;
   private goals = new Map<string, { x: number; y: number; z: number }>();
   private environment!: CampusEnvironment;
+  private updateStudents!: (dt: number, camera: THREE.Camera, raining: boolean) => void;
   private waypoints: WaypointVisual[] = [];
   private updateWaypoints!: (elapsed: number, unlocked: Set<string>) => void;
   private playerRig = createPlayerRig();
@@ -267,6 +269,7 @@ export class CampusEngine {
 
     this.playerRig.root.position.copy(this.playerPos);
     this.scene.add(this.playerRig.root);
+    this.updateStudents = buildStudents(this.scene);
 
     this.scene.add(this.routeGroup);
     this.initBeacon();
@@ -1003,6 +1006,7 @@ export class CampusEngine {
     this.camera.lookAt(this.playerPos.x, this.smoothCamY + 1.8, this.playerPos.z);
 
     this.environment.update(this.playerPos.x, this.playerPos.z, this.camera, dt);
+    this.updateStudents(dt, this.camera, this.environment.getWeather() === 'rain');
 
     // Animate waypoints & beacon (fade beam when camera is close so it never splits the screen)
     this.updateWaypoints(elapsed, this.unlockedWaypointIds);

@@ -20,14 +20,14 @@ const SHOULDER = 1.31;
  * 學生角色，身高約 1.7 m。藍色運動上衣、袖口白線與淺藍短褲參考學校活動照片的運動服樣式，
  * 是簡化示意；臉部是通用造型，不對應任何真人。
  */
-export function createPlayerRig(): PlayerRig {
+export function createPlayerRig(look: { longHair?: boolean; backpack?: boolean; hair?: string; skin?: string } = {}): PlayerRig {
   const root = new THREE.Group();
   const body = new THREE.Group();
   root.add(body);
 
   const std = (color: string, roughness = 0.8) => new THREE.MeshStandardMaterial({ color, roughness });
-  const skin = std('#f0c3a0', 0.65);
-  const hair = std('#231f24', 0.55);
+  const skin = std(look.skin ?? '#f0c3a0', 0.65);
+  const hair = std(look.hair ?? '#231f24', 0.55);
   const shirt = std('#3f66b8');
   const white = std('#f3f5f7');
   const shorts = std('#cfdcec');
@@ -115,11 +115,11 @@ export function createPlayerRig(): PlayerRig {
   // 後背包
   const pack = new THREE.Group();
   pack.position.set(0, 0.29, 0.19);
-  torso.add(pack);
+  if (look.backpack !== false) torso.add(pack);
   add(pack, new THREE.CapsuleGeometry(0.13, 0.17, 6, 16).scale(1.02, 1, 0.62), bag);
   add(pack, new THREE.CapsuleGeometry(0.09, 0.06, 6, 14).scale(1.05, 0.9, 0.4), bag, 0, -0.07, 0.08);
   add(pack, new THREE.BoxGeometry(0.2, 0.012, 0.012), bagTrim, 0, 0.01, 0.098);
-  for (const s of [-1, 1]) {
+  for (const s of look.backpack === false ? [] : [-1, 1]) {
     add(torso, new THREE.TorusGeometry(0.155, 0.014, 6, 18, Math.PI).rotateZ(-Math.PI / 2).rotateY(Math.PI / 2).scale(1, 1.15, 0.86), bag, s * 0.1, 0.34, 0);
   }
 
@@ -136,6 +136,10 @@ export function createPlayerRig(): PlayerRig {
   for (let k = -2; k <= 2; k++) {
     const f = add(head, ball(0.036).scale(0.95, 0.85, 0.55), hair, k * 0.037, 0.082 - Math.abs(k) * 0.006, -0.088 + Math.abs(k) * 0.012);
     f.rotation.z = k * -0.22;
+  }
+  if (look.longHair) {
+    add(head, new THREE.CapsuleGeometry(0.036, 0.15, 4, 10), hair, 0, -0.04, 0.15).rotation.x = -0.22;
+    add(head, ball(0.03), hair, 0, 0.06, 0.13);
   }
   const dark = new THREE.MeshBasicMaterial({ color: '#241c1a' });
   for (const s of [-1, 1]) {
