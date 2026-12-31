@@ -20,6 +20,7 @@
 | 2026-12-31 | Browser Playtest Verifier | 兩輪 `http://localhost:5173/` 實測全數通過：`ConsoleErrors=0`、即時載入、搜尋不遮擋紅標籤、明倫堂招牌清晰可見、明遠樓傳送朝向校園中央（待微調傳送偏移免踩在錨點上） | 本次提交 |
 | 2026-12-31 | **Claude Code (`claude -p`)** | 實機唯讀審查核心源碼，抓出 5 大關鍵改善（尋路穿牆、圍牆碰撞、鏡頭穿牆/雙指幹擾、引導點 GPU 洩漏、明倫堂招牌埋入拱頂、弘道柱列、Debug API 只讀分離） | 本次提交 |
 | 2026-12-31 | Antigravity | 修復上述 Claude Code 與實測回報的關鍵 Bug（防穿牆起點選節點、南圍牆/中正台/雕塑碰撞、`pointerId` 觸控隔離、鏡頭防遮擋、`InstancedMesh` 復用、明倫堂招牌與弘道四面柱列、只讀 Debug API + `?test=1` 測試勾點、搜尋欄位置與陰影平滑） | 本次提交 |
+| 2026-12-31 | Claude（雲端） | 新增校園資料模板、欄位規格、建築資料檢查表與驗證程式。與 `src/data/campus.ts`、`data/campus.buildings.json` 格式不同，尚未合併；內含的示範條目是虛構占位。`node validate-campus.mjs` 通過 | `data/campus-schema/` |
 
 ## 下一步待辦（依優先順序）
 
