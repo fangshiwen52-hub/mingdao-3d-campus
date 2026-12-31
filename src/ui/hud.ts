@@ -1,5 +1,6 @@
 import { BUILDINGS, CAMPUS_META, LANDMARKS, QUEST_ORDER, type DestinationItem } from '../data/campus';
 import layout from '../data/mingdao-campus.json';
+import { FLOOR_CHOICES } from '../data/missions';
 import type { CampusEngine, EngineSnapshot, PlaytestState } from '../game/engine';
 
 const MINIMAP_COLORS: Record<string, string> = {
@@ -34,6 +35,10 @@ export class CampusHUD {
   private toastEl!: HTMLElement;
   private toastTimer = 0;
   private latestPlaytest: PlaytestState | null = null;
+  private renderedPlaytestKey = '';
+  private answerModalOpen = false;
+  private selectedBuildingId = '';
+  private selectedFloor = '';
 
   constructor(root: HTMLElement, engine: CampusEngine) {
     this.root = root;
@@ -195,6 +200,10 @@ export class CampusHUD {
     const q = query.toLowerCase();
     const matched = this.destinations
       .map((d) => {
+        // When search box is empty, keep the list clean by showing buildings & landmarks only
+        if (!q && d.kind === 'place') {
+          return { dest: d, matchedFloors: [] as Array<[string, string]>, hits: false };
+        }
         const floorEntries = d.floorDirectory ? Object.entries(d.floorDirectory) : [];
         const matchedFloors = q
           ? floorEntries.filter(
@@ -222,6 +231,10 @@ export class CampusHUD {
     this.destListEl.innerHTML = matched
       .map(({ dest: d, matchedFloors }) => {
         const locationLabel = d.floorsLabel ? `${d.name} · ${d.floorsLabel}` : d.name;
+        const badgeHtml =
+          d.kind === 'place'
+            ? `<span class="grade-pill grade-place">地點</span>`
+            : `<span class="grade-pill grade-${d.dataGrade}">資料 ${d.dataGrade}</span>`;
         const floorHtml =
           matchedFloors.length > 0
             ? `<div class="dest-floors">${matchedFloors
@@ -232,7 +245,7 @@ export class CampusHUD {
         <div class="dest-item" data-id="${d.id}">
           <div class="dest-head">
             <span>${locationLabel}</span>
-            <span class="grade-pill grade-${d.dataGrade}">資料 ${d.dataGrade}</span>
+            ${badgeHtml}
           </div>
           ${floorHtml}
           <div class="dest-sub">${d.summary}</div>
@@ -289,6 +302,81 @@ export class CampusHUD {
     });
   }
 
+  private formatTimer(sec: number): string {
+    const mm = String(Math.floor(sec / 60)).padStart(2, '0');
+    const ss = String(Math.floor(sec % 60)).padStart(2, '0');
+    return `${mm}:${ss}`;
+  }
+
+  private openAnswerModal() {
+    const detected = this.engine.detectNearestBuilding(18);
+    this.selectedBuildingId = detected?.id ?? '';
+    this.selectedFloor = '';
+    this.answerModalOpen = true;
+    this.renderAnswerModal(detected);
+  }
+
+  private renderAnswerModal(detected: { id: string; name: string; distanceM: number } | null) {
+    const cur = this.latestPlaytest?.stops[this.latestPlaytest.currentIndex];
+    if (!cur) return;
+    this.playtestResultEl.classList.remove('hidden');
+    this.playtestResultEl.innerHTML = `
+      <div class="info-header">
+        <h3>確認你到達的位置</h3>
+        <span class="grade-pill grade-place">${cur.missionId} · ${cur.name}</span>
+      </div>
+      <div class="info-meta">
+        ${
+          detected
+            ? `系統偵測你目前靠近：<strong>${detected.name}</strong>（距外牆 ${detected.distanceM} m，任何一側都算到達）`
+            : '目前離各棟建築較遠，請確認你站在哪一棟旁或先再走近一點。'
+        }
+      </div>
+      <label class="pt-field-label" for="pt-building-select">1. 你到了哪一棟？</label>
+      <select class="search-input" id="pt-building-select">
+        <option value="">— 請選擇棟別 —</option>
+        ${BUILDINGS.map(
+          (b) => `<option value="${b.id}" ${b.id === this.selectedBuildingId ? 'selected' : ''}>${b.name}</option>`,
+        ).join('')}
+      </select>
+      <div class="pt-field-label">2. 這個地點在幾樓？（每題選項相同）</div>
+      <div class="pt-floor-grid">
+        ${FLOOR_CHOICES.map(
+          (f) => `<button type="button" class="pt-floor-btn ${f === this.selectedFloor ? 'selected' : ''}" data-floor="${f}">${f}</button>`,
+        ).join('')}
+      </div>
+      <div class="info-actions">
+        <button class="hud-btn" id="pt-ans-back">繼續走</button>
+        <button class="hud-btn primary" id="pt-ans-submit">送出答案</button>
+      </div>
+    `;
+
+    const sel = this.playtestResultEl.querySelector('#pt-building-select') as HTMLSelectElement;
+    sel.addEventListener('change', () => {
+      this.selectedBuildingId = sel.value;
+    });
+    this.playtestResultEl.querySelectorAll('.pt-floor-btn').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        this.selectedFloor = btn.getAttribute('data-floor')!;
+        this.playtestResultEl.querySelectorAll('.pt-floor-btn').forEach((b) => {
+          b.classList.toggle('selected', b.getAttribute('data-floor') === this.selectedFloor);
+        });
+      });
+    });
+    this.playtestResultEl.querySelector('#pt-ans-back')!.addEventListener('click', () => {
+      this.answerModalOpen = false;
+      this.playtestResultEl.classList.add('hidden');
+    });
+    this.playtestResultEl.querySelector('#pt-ans-submit')!.addEventListener('click', () => {
+      if (!this.selectedBuildingId || !this.selectedFloor) {
+        this.showToast('請先選擇棟別與樓層');
+        return;
+      }
+      this.answerModalOpen = false;
+      this.engine.submitPlaytestAnswer(this.selectedBuildingId, this.selectedFloor);
+    });
+  }
+
   public updatePlaytest(state: PlaytestState) {
     this.latestPlaytest = state;
     const playBtn = this.root.querySelector('#btn-playtest') as HTMLButtonElement | null;
@@ -299,63 +387,135 @@ export class CampusHUD {
 
     if (state.active) {
       this.questEl.style.display = 'none';
-      this.playtestResultEl.classList.add('hidden');
       this.playtestEl.classList.remove('hidden');
       const cur = state.stops[state.currentIndex];
-      const mm = String(Math.floor((cur?.elapsedSec ?? 0) / 60)).padStart(2, '0');
-      const ss = String(Math.floor((cur?.elapsedSec ?? 0) % 60)).padStart(2, '0');
+      const key = `active:${state.currentIndex}:${cur?.hintRevealed ? 1 : 0}:${state.awaitingNext ? 1 : 0}:${cur?.status}`;
+
+      // Fast-path: only tick the timer without wiping buttons mid-click
+      const existingTimer = this.playtestEl.querySelector('#pt-timer');
+      if (key === this.renderedPlaytestKey && existingTimer) {
+        existingTimer.textContent = this.formatTimer(cur?.elapsedSec ?? 0);
+        return;
+      }
+      this.renderedPlaytestKey = key;
+
+      if (state.awaitingNext && cur) {
+        this.answerModalOpen = false;
+        const badgeClass =
+          cur.status === 'correct'
+            ? 'grade-A'
+            : cur.status === 'correct_with_hint'
+              ? 'grade-B'
+              : 'grade-C';
+        const statusText =
+          cur.status === 'correct'
+            ? '✓ 獨立完成'
+            : cur.status === 'correct_with_hint'
+              ? '使用提示完成'
+              : cur.status === 'wrong'
+                ? '✗ 答錯了'
+                : '− 已跳過';
+        const isLast = state.currentIndex + 1 >= state.total;
+        this.playtestResultEl.classList.remove('hidden');
+        this.playtestResultEl.innerHTML = `
+          <div class="info-header">
+            <h3>${cur.missionId} · ${cur.name}</h3>
+            <span class="grade-pill ${badgeClass}">${statusText}</span>
+          </div>
+          ${
+            cur.guessedBuildingName
+              ? `<div class="info-meta">你選的位置：${cur.guessedBuildingName} ${cur.guessedFloor ?? ''}（${cur.elapsedSec.toFixed(1)}s · ${cur.pathLengthM.toFixed(0)}m${cur.usedHint ? ' · 用過提示' : ''}）</div>`
+              : `<div class="info-meta">已跳過（${cur.elapsedSec.toFixed(1)}s · ${cur.pathLengthM.toFixed(0)}m）</div>`
+          }
+          <div class="info-floors">
+            <div><strong>正確位置</strong>：${cur.answerBuildingName ?? ''} ${cur.answerFloor ?? ''}</div>
+            <div>${cur.completionText ?? ''}</div>
+          </div>
+          <div class="info-actions">
+            <button class="hud-btn primary" id="pt-next">${isLast ? '查看最終結果' : '下一題（回第一校門）'}</button>
+          </div>
+        `;
+        this.playtestResultEl.querySelector('#pt-next')!.addEventListener('click', () => {
+          this.engine.nextPlaytestMission();
+        });
+      } else if (!this.answerModalOpen) {
+        this.playtestResultEl.classList.add('hidden');
+      }
+
       this.playtestEl.innerHTML = `
         <div class="quest-title">
-          <span>試玩驗收 · 第 ${state.currentIndex + 1}/${state.total} 題</span>
-          <span>${mm}:${ss}</span>
+          <span>任務 · 第 ${state.currentIndex + 1}/${state.total} 題</span>
+          <span id="pt-timer">${this.formatTimer(cur?.elapsedSec ?? 0)}</span>
         </div>
-        <div class="pt-target">請走去：<strong>${cur?.name ?? '--'}</strong></div>
-        <div class="pt-sub">已關閉提示，紀錄僅存在本機（不含姓名）</div>
-        <div class="pt-stops">
-          ${state.stops
-            .map((s, i) => {
-              const icon =
-                s.status === 'reached' ? '✓' : s.status === 'skipped' ? '−' : i === state.currentIndex ? '→' : '○';
-              return `<div class="pt-stop ${s.status}">${icon} ${i + 1}. ${s.name}</div>`;
-            })
-            .join('')}
+        <div class="pt-target">請找到：<strong>${cur?.name ?? '--'}</strong></div>
+        <div class="pt-scenario">${cur?.scenario ?? ''}</div>
+        ${
+          cur?.hintRevealed
+            ? `<div class="pt-hint">💡 提示（已紀錄使用提示）：${cur.hint}</div>`
+            : ''
+        }
+        <div class="pt-sub">每題從第一校門出發 · 僅存本機（不含姓名）</div>
+        <div class="pt-actions">
+          <button class="hud-btn primary pt-btn" id="pt-arrived" ${state.awaitingNext ? 'disabled' : ''}>📍 我到了</button>
+          <button class="hud-btn pt-btn" id="pt-hint" ${cur?.hintRevealed || state.awaitingNext ? 'disabled' : ''}>💡 提示</button>
         </div>
         <div class="pt-actions">
-          <button class="hud-btn pt-btn" id="pt-skip">跳過這題</button>
+          <button class="hud-btn pt-btn" id="pt-skip" ${state.awaitingNext ? 'disabled' : ''}>跳過</button>
           <button class="hud-btn pt-btn" id="pt-cancel">取消</button>
         </div>
       `;
+      this.playtestEl.querySelector('#pt-arrived')!.addEventListener('click', () => {
+        this.openAnswerModal();
+      });
+      this.playtestEl.querySelector('#pt-hint')!.addEventListener('click', () => {
+        this.engine.revealPlaytestHint();
+      });
       this.playtestEl.querySelector('#pt-skip')!.addEventListener('click', () => {
+        this.answerModalOpen = false;
         this.engine.skipPlaytestStop();
       });
       this.playtestEl.querySelector('#pt-cancel')!.addEventListener('click', () => {
+        this.answerModalOpen = false;
         this.engine.cancelPlaytest();
         this.showToast('已取消試玩驗收');
       });
     } else if (state.finished) {
+      const key = `finished:${state.startedAtIso}`;
+      if (key === this.renderedPlaytestKey) return;
+      this.renderedPlaytestKey = key;
+      this.answerModalOpen = false;
       this.questEl.style.display = '';
       this.playtestEl.classList.add('hidden');
-      const reached = state.stops.filter((s) => s.status === 'reached').length;
+      const indep = state.stops.filter((s) => s.independentComplete).length;
+      const withHint = state.stops.filter((s) => s.status === 'correct_with_hint').length;
       const totalSec = Math.round(state.stops.reduce((acc, s) => acc + s.elapsedSec, 0) * 10) / 10;
-      const passed = reached >= Math.min(4, state.total);
+      const passed = indep >= Math.min(4, state.total);
       this.playtestResultEl.classList.remove('hidden');
       this.playtestResultEl.innerHTML = `
         <div class="info-header">
-          <h3>試玩驗收結果：${reached}/${state.total}</h3>
+          <h3>試玩驗收：獨立完成 ${indep}/${state.total}</h3>
           <span class="grade-pill ${passed ? 'grade-A' : 'grade-B'}">${passed ? '達標（≥4/5）' : '再練習'}</span>
         </div>
-        <div class="info-meta">總耗時 ${totalSec} 秒 · 紀錄僅保存在你的裝置，未收集姓名或個資。</div>
+        <div class="info-meta">用提示完成 ${withHint} 題 · 總耗時 ${totalSec} 秒 · 紀錄僅存本機裝置，未收集姓名或個資。</div>
         <div class="pt-table">
           ${state.stops
-            .map(
-              (s, i) => `
-              <div class="pt-row">
-                <span>${i + 1}. ${s.name}</span>
-                <span>${s.status === 'reached' ? '✓ 抵達' : '− 跳過'}</span>
-                <span>${s.elapsedSec.toFixed(1)}s</span>
-                <span>${s.pathLengthM.toFixed(0)}m</span>
-              </div>`,
-            )
+            .map((s) => {
+              const label =
+                s.status === 'correct'
+                  ? '✓ 獨立'
+                  : s.status === 'correct_with_hint'
+                    ? '提示✓'
+                    : s.status === 'wrong'
+                      ? '✗ 答錯'
+                      : '− 跳過';
+              const guess = s.guessedBuildingName ? `${s.guessedBuildingName} ${s.guessedFloor ?? ''}` : '—';
+              return `
+              <div class="pt-row-mission">
+                <div><strong>${s.missionId} ${s.name}</strong> <span class="pt-row-meta">(${s.elapsedSec.toFixed(1)}s · ${s.pathLengthM.toFixed(0)}m)</span></div>
+                <span class="pt-row-status">${label}</span>
+                <div class="pt-row-sub">你選：${guess} ｜ 正解：${s.answerBuildingName ?? ''} ${s.answerFloor ?? ''}</div>
+              </div>`;
+            })
             .join('')}
         </div>
         <div class="info-actions">
@@ -374,6 +534,8 @@ export class CampusHUD {
         this.downloadPlaytestJson(state);
       });
     } else {
+      this.renderedPlaytestKey = '';
+      this.answerModalOpen = false;
       this.questEl.style.display = '';
       this.playtestEl.classList.add('hidden');
       this.playtestResultEl.classList.add('hidden');
@@ -382,18 +544,33 @@ export class CampusHUD {
 
   private downloadPlaytestJson(state: PlaytestState) {
     const payload = {
-      schemaVersion: 1,
+      schemaVersion: 2,
       anonymous: true,
       layoutVerified: CAMPUS_META.layoutVerified,
       recordedAt: new Date().toISOString(),
       startedAt: state.startedAtIso,
       summary: {
         total: state.total,
-        reached: state.stops.filter((s) => s.status === 'reached').length,
+        independentComplete: state.stops.filter((s) => s.independentComplete).length,
+        correctWithHint: state.stops.filter((s) => s.status === 'correct_with_hint').length,
+        wrong: state.stops.filter((s) => s.status === 'wrong').length,
         skipped: state.stops.filter((s) => s.status === 'skipped').length,
         totalElapsedSec: Math.round(state.stops.reduce((a, s) => a + s.elapsedSec, 0) * 10) / 10,
       },
-      stops: state.stops,
+      missions: state.stops.map((s) => ({
+        missionId: s.missionId,
+        name: s.name,
+        status: s.status,
+        usedHint: s.usedHint,
+        independentComplete: s.independentComplete,
+        guessedBuildingId: s.guessedBuildingId,
+        guessedFloor: s.guessedFloor,
+        answerBuildingId: s.answerBuildingId,
+        answerFloor: s.answerFloor,
+        elapsedSec: s.elapsedSec,
+        pathLengthM: s.pathLengthM,
+        pathPoints: s.pathPoints,
+      })),
     };
     const blob = new Blob([JSON.stringify(payload, null, 2)], { type: 'application/json' });
     const url = URL.createObjectURL(blob);
@@ -423,7 +600,13 @@ export class CampusHUD {
     hintsBtn.textContent = snap.hintsEnabled ? '🙈 關閉提示' : '👁 開啟提示';
     hintsBtn.classList.toggle('muted', !snap.hintsEnabled);
 
-    if (snap.target) {
+    if (this.latestPlaytest?.active) {
+      const cur = this.latestPlaytest.stops[this.latestPlaytest.currentIndex];
+      this.navBannerEl.style.display = 'flex';
+      this.navBannerEl.querySelector('strong')!.textContent = cur?.name ?? '任務中';
+      (this.navBannerEl.querySelector('#nav-dist')!).textContent = '找棟別與樓層（提示已關閉）';
+      (this.navBannerEl.querySelector('#nav-dot') as HTMLElement).style.visibility = 'hidden';
+    } else if (snap.target) {
       this.navBannerEl.style.display = 'flex';
       this.navBannerEl.querySelector('strong')!.textContent = snap.target.name;
       const distEl = this.navBannerEl.querySelector('#nav-dist')!;
