@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 
 export interface PlayerRig {
   root: THREE.Group;
@@ -184,6 +185,33 @@ export function createPlayerRig(): PlayerRig {
     torso.scale.z = 1 + Math.sin(idle * 1.5) * 0.008;
   };
 
+  mergeParts(body);
   updateAnimation(0.016, 0, true);
   return { root, head, updateAnimation };
+}
+
+/** 同一個關節上同材質的零件合成一個網格，減少繪製次數 */
+function mergeParts(root: THREE.Object3D) {
+  const joints: THREE.Object3D[] = [];
+  root.traverse((o) => {
+    if (o instanceof THREE.Group) joints.push(o);
+  });
+  for (const joint of joints) {
+    const byMat = new Map<THREE.Material, THREE.Mesh[]>();
+    for (const c of joint.children) {
+      if (c instanceof THREE.Mesh) byMat.set(c.material, [...(byMat.get(c.material) ?? []), c]);
+    }
+    for (const [mat, parts] of byMat) {
+      if (parts.length < 2) continue;
+      const geos = parts.map((m) => {
+        m.updateMatrix();
+        const g = m.geometry.index ? m.geometry.toNonIndexed() : m.geometry.clone();
+        return g.applyMatrix4(m.matrix);
+      });
+      const merged = new THREE.Mesh(mergeGeometries(geos), mat);
+      merged.castShadow = true;
+      joint.remove(...parts);
+      joint.add(merged);
+    }
+  }
 }
