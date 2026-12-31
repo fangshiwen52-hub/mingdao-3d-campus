@@ -1,0 +1,228 @@
+// 依 campus.json 建立整座校園，同時收集碰撞與可行走面。
+import * as THREE from 'three';
+import { rng, area, inside, nearest, normal, offset, Buckets, makeMaterials, groundMaterials, courtTexture, textTexture, cv, tex } from './kit.js';
+
+export function buildWorld(D, scene) {
+  const U = D.coordinateSystem.mapScale.metersPerPdfPoint / .1052; // 手放物件的座標是以舊比例 0.1052 量的
+  const { M, night } = makeMaterials(), GM = groundMaterials(), S = new Buckets(), GL = new Buckets(), R = rng(5);
+  const colliders = [], walk = [], signMeshes = [];
+  const solid = (poly, y0, y1) => { const xs = poly.map(p => p[0]), zs = poly.map(p => p[1]); colliders.push({ poly, y0, y1, x0: Math.min(...xs), x1: Math.max(...xs), z0: Math.min(...zs), z1: Math.max(...zs) }); };
+  const surface = (poly, y) => { const xs = poly.map(p => p[0]), zs = poly.map(p => p[1]); walk.push({ poly, y: typeof y === 'function' ? y : () => y, x0: Math.min(...xs), x1: Math.max(...xs), z0: Math.min(...zs), z1: Math.max(...zs) }); };
+  const orient = p => area(p) < 0 ? [...p].reverse() : p;
+  const rect = (x, z, w, d, ux = 1, uz = 0) => { const p = (s, t) => [x + ux * w / 2 * s - uz * d / 2 * t, z + uz * w / 2 * s + ux * d / 2 * t]; return [p(-1, -1), p(1, -1), p(1, 1), p(-1, 1)]; };
+  const block = (m, x, z, w, d, y0, y1, ux, uz, top) => { S.box(m, x, z, w, d, y0, y1, ux, uz, top); solid(rect(x, z, w, d, ux, uz), y0, y1); };
+
+  function sign({ text, x, z, y, nx, nz, h, color, vertical }) {
+    const { t, ratio } = textTexture(text, { color, vertical }), n = [...text].length, H = vertical ? h * n : h;
+    const o = new THREE.Mesh(new THREE.PlaneGeometry(H * ratio, H), new THREE.MeshStandardMaterial({ map: t, transparent: true, alphaTest: .25, roughness: .6 }));
+    o.position.set(x, y, z); o.rotation.y = Math.atan2(nx, nz); scene.add(o); signMeshes.push(o); return o;
+  }
+
+  // ---------- 地面 ----------
+  const base = new THREE.Mesh(new THREE.PlaneGeometry(2600, 2600).rotateX(-Math.PI / 2), new THREE.MeshStandardMaterial({ map: GM.street.map.clone(), roughness: .95 }));
+  base.material.map.repeat.set(520, 520); base.position.y = -.02; base.receiveShadow = true; base.renderOrder = -100; scene.add(base);
+  let order = -99; const layer = b => { for (const [k, x] of b.b) { const o = new THREE.Mesh(b.geometry(x), GM[k]); o.receiveShadow = true; o.renderOrder = order; o.frustumCulled = false; scene.add(o); } order += .5; };
+  const curbKinds = { grass: ['granite', .16], water: ['granite', .45] };
+  for (const g of D.ground.layers) {
+    const p = orient(g.footprint), b = new Buckets(); b.cap(g.kind, p, 0, true, 1); layer(b);
+    const c = curbKinds[g.kind]; if (c && g.id !== 'g46') S.strip(c[0], p, .22, 0, c[1], true);
+    if (g.kind === 'water') solid(p, -1, .8);
+    if (g.kind === 'parking') parking(p);
+  }
+  function parking(p) { // 停車格為示意
+    let k = 0, best = 0; p.forEach((a, i) => { const b = p[(i + 1) % p.length], L = Math.hypot(b[0] - a[0], b[1] - a[1]); if (L > best) best = L, k = i; });
+    const a = p[k], b = p[(k + 1) % p.length], n = normal(a, b), u = [(b[0] - a[0]) / best, (b[1] - a[1]) / best], q = new Buckets();
+    for (let s = 2; s < best - 2; s += 2.5) { const A = [a[0] + u[0] * s - n[0] * .6, a[1] + u[1] * s - n[1] * .6], B = [A[0] - n[0] * 5, A[1] - n[1] * 5]; if (inside(...A, p) && inside(...B, p)) q.flat('line', [A, B], .1); } layer(q);
+  }
+  { const q = new Buckets(); for (const l of D.ground.trackLines) q.flat('line', l, .09, true); for (const l of D.ground.straightLines) q.flat('line', l, .07); layer(q); }
+  { // 足球場線與球門
+    const p = D.ground.pitch, q = new Buckets(), c = [0, 1].map(k => p.reduce((s, v) => s + v[k], 0) / p.length), inn = offset(orient(p), -1.2); q.flat('line', inn, .1, true);
+    const mids = inn.map((a, i) => { const b = inn[(i + 1) % inn.length]; return { m: [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2], L: Math.hypot(b[0] - a[0], b[1] - a[1]), u: [b[0] - a[0], b[1] - a[1]] }; }).sort((a, b) => a.L - b.L);
+    q.flat('line', [mids[mids.length - 1].m, mids[mids.length - 2].m], .1); const ring = []; for (let i = 0; i < 40; i++) ring.push([c[0] + 7 * Math.cos(i * .157), c[1] + 7 * Math.sin(i * .157)]); q.flat('line', ring, .1, true); layer(q);
+    for (const e of mids.slice(0, 2)) { const u = [e.u[0] / e.L, e.u[1] / e.L]; for (const s of [-2.5, 2.5]) S.cyl('white', e.m[0] + u[0] * s, e.m[1] + u[1] * s, .06, 0, 2.1, 6); S.box('white', e.m[0], e.m[1], 5.1, .12, 2.05, 2.17, ...u); }
+  }
+  for (const c of D.ground.courts) {
+    const o = new THREE.Mesh(new THREE.PlaneGeometry(c.lengthM, c.widthM).rotateX(-Math.PI / 2), new THREE.MeshStandardMaterial({ map: courtTexture(c.type), roughness: .9, depthTest: false, depthWrite: false }));
+    o.position.set(c.center[0], 0, c.center[1]); o.rotation.y = -c.angle; o.receiveShadow = true; o.renderOrder = order; scene.add(o);
+    const u = [Math.cos(c.angle), Math.sin(c.angle)], at = (s, t = 0) => [c.center[0] + u[0] * s - u[1] * t, c.center[1] + u[1] * s + u[0] * t];
+    if (c.type.startsWith('bas')) for (const s of [-1, 1]) { const [x, z] = at(s * (c.lengthM / 2 + .9)), [bx, bz] = at(s * (c.lengthM / 2 - 1.2)), [mx, mz] = at(s * (c.lengthM / 2 - .15)), [rx, rz] = at(s * (c.lengthM / 2 - 1.6)); block('blue', x, z, .3, .3, 0, 3.3, ...u); S.box('blue', mx, mz, 2.2, .16, 3.15, 3.35, ...u); S.box('white', bx, bz, .06, 1.8, 2.9, 3.95, ...u); S.cyl('red', rx, rz, .23, 3.02, 3.06, 10); }
+    else { for (const s of [-1, 1]) { const [x, z] = at(0, s * (c.widthM / 2 + .5)); block('metal', x, z, .1, .1, 0, c.type === 'volleyball' ? 2.4 : 1.55, ...u); } }
+  }
+  { // 道路標線：中山路沿校地北界推估，為示意
+    const q = new Buckets(), d = [.9373, -.3485], n = [-.3485, -.9373], a = [(-64.2 + n[0] * 14) * U, (-.7 + n[1] * 14) * U];
+    for (const o of [-.15, .15]) q.flat('yellow', [[a[0] - d[0] * 150 + n[0] * o, a[1] - d[1] * 150 + n[1] * o], [a[0] + d[0] * 260 + n[0] * o, a[1] + d[1] * 260 + n[1] * o]], .1);
+    for (let s = -150; s < 260; s += 8) for (const o of [-4, 4]) q.flat('line', [[a[0] + d[0] * s + n[0] * o, a[1] + d[1] * s + n[1] * o], [a[0] + d[0] * (s + 3.5) + n[0] * o, a[1] + d[1] * (s + 3.5) + n[1] * o]], .11); layer(q);
+  }
+
+  // ---------- 建築 ----------
+  const wallMat = { white: 'white', neutral: 'neutral', concrete: 'concrete', tan: 'tan', gray: 'gray', darkglass: 'darkglass' };
+  const RECESS = { c: -2.5, C: -2.7, k: -2.8, D: -.7, w: -.35, s: -.15, n: -.12, H: -.3, h: -.7, L: -.1, G: -.05, g: -.1, B: 0, e: -.9, p: 0, b: 0, t: 0, a: -.3, m: 0 };
+  const TEX = { C: 'c', k: 'c', b: null, t: 's' };
+  function buildPart(bd, pt) {
+    let p = pt.footprint, st = pt.facadeStyles, gaps = pt.gaps ?? []; const n = p.length, fh = pt.floorHeightM, W = pt.palette === 'white' && st.every(s => s === 'n') ? 'neutral' : wallMat[pt.palette];
+    if (area(p) < 0) { p = [...p].reverse(); st = [...st.slice(0, n - 1)].reverse().concat(st[n - 1]); }
+    const core = offset(p, st.map(s => RECESS[s])), y = l => l * fh, B = pt.baseLevel, V = pt.voidLevels, F = pt.floors, top = y(B + F);
+    const gapped = (a, b) => gaps.some(g => Math.hypot((a[0] + b[0]) / 2 - g[0], (a[1] + b[1]) / 2 - g[1]) < g[2]);
+    const at = (i, t, o = 0) => { const a = p[i], b = p[(i + 1) % n], N = normal(a, b); return [a[0] + (b[0] - a[0]) * t + N[0] * o, a[1] + (b[1] - a[1]) * t + N[1] * o]; };
+    const len = i => { const a = p[i], b = p[(i + 1) % n]; return Math.hypot(b[0] - a[0], b[1] - a[1]); }, dir = i => { const a = p[i], b = p[(i + 1) % n], L = len(i) || 1; return [(b[0] - a[0]) / L, (b[1] - a[1]) / L]; };
+    const outA = offset(p, .14), outB = offset(p, -.12);
+    const band = (i, y0, y1, m = W, A = outA, Bz = outB) => { const j = (i + 1) % n; S.wall(m, A[i], A[j], y0, y1); S.wall(m, Bz[j], Bz[i], y0, y1); S.cap(m, [A[i], A[j], Bz[j], Bz[i]], y1); S.cap(m, [A[i], A[j], Bz[j], Bz[i]], y0, false); };
+    // 樓板
+    for (let l = B + (B ? 0 : 1); l <= B + F; l++) { if (l <= B + V && l > B && V) { if (l < B + V) continue; } if (l === B && V) continue; const t = pt.deck ? .3 : .28; if (pt.deck && l === B + F) continue; S.prism(p, y(l) - t, y(l), W, l === B + F ? 'roof' : 'floor', 'slabUnder'); if (bd.id === 'mingdao' || pt.deck) surface(p, y(l)); }
+    // 主體牆面
+    const solidFrom = y(B + V);
+    if (!pt.deck) {
+      for (let i = 0; i < n; i++) {
+        const s = st[i], a = core[i], b = core[(i + 1) % n], L = Math.hypot(b[0] - a[0], b[1] - a[1]); if (L < .05) continue;
+        const N = normal(a, b), key = s in TEX ? TEX[s] : s;
+        if (s === 'a') { luntang(a, b, N, L); continue; }
+        if (key === 'p' || pt.palette === 'gray') { S.wall(W, a, b, solidFrom, top); continue; }
+        const bay = s === 'm' ? 7.4 : s === 'h' ? 5.7 : s === 'G' ? 5 : s === 'g' || s === 'D' ? 3.6 : 4.2, nb = Math.max(1, Math.round(L / bay)), full = s === 'm';
+        for (let l = B + V; l < (full ? B + V + 1 : B + F); l++) for (let k = 0; k < nb; k++) {
+          const q = t => [a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t], f = Math.min(1, L / bay / nb * 1.0), dark = pt.dark && l < B + pt.dark, kk = dark ? 'd' : key === 'g' && pt.palette === 'darkglass' ? 'k' : key;
+          S.wall(kk + (R() < .5 ? '*' : ''), q(k / nb), q((k + 1) / nb), y(l), y(l + 1), [0, 0, f, 0, f, 1, 0, 1]);
+        }
+      }
+      if (V) S.cap('slabUnder', core, solidFrom, false);
+      solid(core, solidFrom, top);
+    }
+    // 立面層次
+    let run = 0;
+    for (let i = 0; i < n; i++) {
+      const s = st[i], L = len(i), u = dir(i), N = normal(p[i], p[(i + 1) % n]);
+      if ('cCkb'.includes(s)) {
+        for (let l = Math.max(1, B + (V || 0) + (pt.deck ? 0 : 0)); l < B + F; l++) {
+          if (l === 1 && gaps.length) { const parts = Math.max(1, Math.ceil(L / .8)); for (let k = 0; k < parts; k++) { const a = at(i, k / parts), b = at(i, (k + 1) / parts); if (gapped(a, b)) continue; if (parts === 1) band(i, y(l) - .5, y(l) + .72); else { const c = [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2]; S.box(W, c[0], c[1], L / parts + .05, .26, y(l) - .5, y(l) + .72, ...u); } const c = at(i, (k + .5) / parts); S.box('glassrail', c[0], c[1], L / parts, .05, y(l) + .72, y(l) + 1.12, ...u); solid(rect(c[0], c[1], L / parts + .1, .3, ...u), y(l) - .4, y(l) + 1.1); } continue; }
+          if (s === 'k') { band(i, y(l) - .55, y(l) + .35); for (const h of [.55, .8, 1.05]) { const c = at(i, .5); S.box('metal', c[0], c[1], L, .05, y(l) + h, y(l) + h + .05, ...u); } }
+          else if (s === 'C' || s === 'b') { band(i, y(l) - .5, y(l) + .72); const c = at(i, .5); S.box('glassrail', c[0], c[1], L, .05, y(l) + .72, y(l) + 1.12, ...u); if (bd.id === 'mingdao') solid(rect(c[0], c[1], L + .1, .3, ...u), y(l) - .4, y(l) + 1.1); }
+          else { band(i, y(l) - .45, y(l) + .95); const c = at(i, .5, .05); S.box(W, c[0], c[1], L, .42, y(l) + .95, y(l) + 1.1, ...u); }
+        }
+        if (s !== 'b') { band(i, top - .55, top + .12); const step = s === 'C' ? 6.2 : 4.2; if (L > 3) { const k = Math.max(1, Math.round(L / step)); for (let j = 0; j <= k; j++) { const c = at(i, Math.min(1 - .25 / L, Math.max(.25 / L, j / k)), -.42); block(W, c[0], c[1], .42, .5, solidFrom, top, ...u); } } else { run += L; if (run > step) { run = 0; const c = at(i, .5, -.7); S.cyl(W, c[0], c[1], .32, 0, top, 12); solid(rect(c[0], c[1], .6, .6), 0, 3); } } }
+      }
+      if ((s === 'w' || s === 'H' || s === 'h') && L > 3 && pt.palette !== 'gray') { const k = Math.max(1, Math.round(L / (s === 'h' ? 5.7 : 4.2))); for (let j = 0; j <= k; j++) { const c = at(i, Math.min(1 - .25 / L, Math.max(.25 / L, j / k)), s === 'h' ? .12 : -.12); S.box(W, c[0], c[1], s === 'h' ? .5 : .42, s === 'h' ? .9 : .5, solidFrom, top, ...u); } }
+      if (s === 'h') { const k = Math.max(1, Math.round(L / 5.7)); for (let l = B; l < B + F; l++) for (let j = 0; j < k; j++) { const c = at(i, (j + .5) / k, .05); S.box('white', c[0], c[1], L / k - .95, .55, y(l) + .05, y(l) + 1.55, ...u); S.box('white', c[0], c[1], L / k - .6, .18, y(l) + 2.98, y(l) + 3.3, ...u); } }
+      if (s === 'D') for (let l = B; l <= B + F; l++) band(i, y(l) - .45, y(l) + .3);
+      if (s === 'e') for (let l = B + (pt.dark || 0); l <= B + F; l++) { const c = at(i, .5, .35); S.box(W, c[0], c[1], L + .7, 1.7, y(l) - .22, y(l), ...u); }
+      if (s === 's') for (let l = B + V; l < B + F; l++) { const c = at(i, .5, .3); S.box('white', c[0], c[1], L, .8, y(l) + 3.05, y(l) + 3.25, ...u); S.box('white', c[0], c[1], L, .5, y(l) - .1, y(l) + .95, ...u); }
+      if (s === 'n' && L > 2) for (let l = B + 1; l <= B + F; l++) { const c = at(i, .5, .05); S.box(W, c[0], c[1], L, .3, y(l) - .22, y(l), ...u); }
+    }
+    // 架空層柱
+    if (pt.gate) { for (const i of [0, 2]) { for (const t of i === 0 ? [.035, .4, .965] : [.035, .6, .965]) { const c = at(i, t, -.75); block('white', c[0], c[1], 1.15, 1.3, 0, solidFrom, ...dir(i)); } const c = at(i, .5, -.2); S.box('white', c[0], c[1], len(i), .7, solidFrom - 1.55, solidFrom, ...dir(i)); }
+      const c0 = at(0, .5), c2 = at(2, .5), u = dir(0); for (let k = 1; k < 8; k++) { const x = c0[0] + (c2[0] - c0[0]) * k / 8, z = c0[1] + (c2[1] - c0[1]) * k / 8; S.box('white', x, z, len(0) - .6, .22, solidFrom - .6, solidFrom, ...u); } for (let k = 1; k < 9; k++) { const x = c0[0] + (c2[0] - c0[0]) / 2 + u[0] * (k / 9 - .5) * len(0), z = c0[1] + (c2[1] - c0[1]) / 2 + u[1] * (k / 9 - .5) * len(0); S.box('white', x, z, .22, 15.2, solidFrom - .6, solidFrom, ...u); } }
+    else if (V) for (let i = 0; i < n; i++) if (len(i) > 4) { const k = Math.round(len(i) / 6) || 1; for (let j = 0; j < k; j++) { const c = at(i, (j + .15) / k, -.8); block(W, c[0], c[1], .8, .8, 0, solidFrom, ...dir(i)); } }
+    for (const c of pt.pillars ?? []) { S.cyl('white', c[0], c[1], .5, 0, y(B), 18); solid(rect(c[0], c[1], .9, .9), 0, y(B)); }
+    // 屋頂
+    const parapet = (h, m = W) => { for (let i = 0; i < n; i++) band(i, top - .05, top + h, m); }, rf = pt.roof;
+    if (rf === 'flat') parapet(1);
+    if (rf === 'canopy') { S.prism(offset(p, -1.2), top, top + .75, 'roofdark'); S.prism(offset(p, .75), top + .75, top + .93, 'roofdark', 'rooflight', 'roofdark'); }
+    if (rf === 'disc') { const c = [0, 1].map(k => p.reduce((s, v) => s + v[k], 0) / n), r = Math.hypot(p[0][0] - c[0], p[0][1] - c[1]), Rg = q => Array.from({ length: 56 }, (_, i) => [c[0] + q * Math.cos(i / 56 * 6.28319), c[1] + q * Math.sin(i / 56 * 6.28319)]); S.prism(Rg(r - .4), top, top + .5, 'white', 'roof'); S.strip('white', Rg(r + 2), .5, top + .75, top + 1.05, true); S.strip('white', Rg(r + .5), .2, top + .8, top + .95, true); for (let i = 0; i < 56; i++) { const a = i / 56 * 6.28319, q = r + .4; S.box('white', c[0] + q * Math.cos(a), c[1] + q * Math.sin(a), 3.4, .12, top + .8, top + .95, Math.cos(a), Math.sin(a)); } }
+    if (rf === 'garden') { S.prism(offset(p, 2.3), top, top + 1.25, 'white', 'roof', 'slabUnder'); const o1 = offset(p, 1.7), o0 = offset(p, .3); for (let i = 0; i < n; i++) if (st[i] === 'h') { const L = len(i), u = dir(i); for (let s = .5; s < L; s += 1.1) { const c = at(i, s / L, .2 + R() * 1.4), h = .5 + R() * 1.3; S.box('hedge', c[0], c[1], 1.3 + R(), 1.1 + R(), top + 1.2, top + 1.25 + h, ...u); } } }
+    if (rf === 'slate') { const a = offset(p, .7), b = offset(p, -3.4); for (let i = 0; i < n; i++) { const j = (i + 1) % n, L = Math.hypot(a[j][0] - a[i][0], a[j][1] - a[i][1]) / 3; S.quad('slate', [a[j][0], top, a[j][1]], [a[i][0], top, a[i][1]], [b[i][0], top + 1.7, b[i][1]], [b[j][0], top + 1.7, b[j][1]], [0, 0, L, 0, L, 1, 0, 1]); } S.cap('roof', b, top + 1.7); S.cap('concrete', a, top - .01, false); }
+    if (rf === 'white') { S.prism(offset(p, 1.1), top, top + .95, 'white', 'rooflight', 'slabUnder'); }
+    if (rf === 'tower') { S.prism(offset(p, 1.3), top, top + .3, W, W, 'slabUnder'); S.prism(offset(p, -.9), top + .3, top + 3.4, W, 'roof'); }
+    if (rf === 'hip') { const c = [0, 1].map(k => p.reduce((s, v) => s + v[k], 0) / n), e = offset(p, 1.5), q = e.map(v => [c[0] + (v[0] - c[0]) * .3, c[1] + (v[1] - c[1]) * .55]); for (let i = 0; i < n; i++) { const j = (i + 1) % n; S.quad('tile', [e[j][0], top - .1, e[j][1]], [e[i][0], top - .1, e[i][1]], [q[i][0], top + 2.6, q[i][1]], [q[j][0], top + 2.6, q[j][1]]); } S.cap('tile', q, top + 2.6); }
+    if (pt.gate) { for (let l = B + V; l < B + F; l++); }
+    function luntang(a, b, N, L) { // 明倫堂正面 7 開間
+      const q = t => [a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t], u = [(b[0] - a[0]) / L, (b[1] - a[1]) / L];
+      for (let k = 0; k < 7; k++) { const A = q(k / 7), E = q((k + 1) / 7); S.wall((k === 0 || k === 6 ? 'ac' : k > 1 && k < 5 ? 'ad' : 'a') + '*', A, E, 0, top, [0, 0, 1, 0, 1, 1, 0, 1]); }
+      for (let k = 0; k <= 7; k++) { const c = q(Math.min(.993, Math.max(.007, k / 7))); block('white', c[0] + N[0] * .2, c[1] + N[1] * .2, .5, .75, 0, top, ...u); }
+      const c = q(.5), f = (o, w, d, y0, y1, m, t) => S.box(m, c[0] + N[0] * o, c[1] + N[1] * o, w, d, y0, y1, ...u, t);
+      f(2.2, L * 3 / 7 + 2.4, 4.4, 4.35, 4.7, 'white'); for (const k of [2, 3, 4, 5]) { const s = q(k / 7); block('white', s[0] + N[0] * 3.6, s[1] + N[1] * 3.6, .35, .35, 0, 4.4, ...u); }
+      for (let k = 0; k < 3; k++) { const w = L * .62 + (2 - k) * 1.2, d = 5 + (2 - k) * .5; f(d / 2, w, d, 0, .16 * (k + 1), 'granite', k === 2 ? 'brick' : 'granite'); surface(rect(c[0] + N[0] * d / 2, c[1] + N[1] * d / 2, w, d, ...u), .16 * (k + 1)); }
+      sign({ text: '明倫堂', x: c[0] + N[0] * .12, z: c[1] + N[1] * .12, y: 8.5, nx: N[0], nz: N[1], h: 1.35, color: '#e2b32c', vertical: true });
+    }
+  }
+  const partAll = D.buildings.flatMap(b => b.model.parts.map(p => p.footprint));
+  for (const b of D.buildings) {
+    for (const p of b.model.parts) buildPart(b, p);
+    for (const s of b.model.signs) { const [a, c] = [s.edgeFrom, s.edgeTo]; let N = normal(a, c); const x = a[0] + (c[0] - a[0]) * s.t, z = a[1] + (c[1] - a[1]) * s.t; if (b.model.parts.some(p => inside(x + N[0] * .8, z + N[1] * .8, p.footprint))) N = [-N[0], -N[1]]; sign({ text: s.text, x: x + N[0] * s.out, z: z + N[1] * s.out, y: s.y, nx: N[0], nz: N[1], h: s.charM, color: s.color, vertical: s.vertical }); }
+  }
+  const byId = Object.fromEntries(D.buildings.map(b => [b.id, b])), LM = Object.fromEntries(D.landmarks.map(l => [l.id, l]));
+  { // 弘道大樓入口：雨庇、平台、台階、跨水池
+    const p = byId.hongdao.model.parts[0].footprint, a = p[0], b = p[1], L = Math.hypot(b[0] - a[0], b[1] - a[1]), u = [(b[0] - a[0]) / L, (b[1] - a[1]) / L], N = [1, 0], c = [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2];
+    S.box('white', c[0] + 2.5, c[1], 17.5, 5, 3.4, 5.4, ...u, 'roof'); for (const s of [-8, -2.8, 2.8, 8]) block('white', c[0] + 4.4 + u[0] * s, c[1] + u[1] * s, .45, .6, 0, 3.4, ...u);
+    for (let k = 0; k < 4; k++) { const d = 8.2 + (3 - k) * .4, w = 19 + (3 - k) * .6; S.box('granite', c[0] + d / 2, c[1], w, d, 0, .15 * (k + 1), ...u, k === 3 ? 'floor' : 'granite'); surface(rect(c[0] + d / 2, c[1], w, d, ...u), .15 * (k + 1)); }
+    walk.water = rect(c[0] + 4.5, c[1], 20.5, 9.8, ...u);
+    S.box('d', c[0] + .25, c[1], 14, .3, .6, 3.4, ...u);
+  }
+  { // 明衡大樓：東北面樓頂圓塔
+    const p = byId.mingheng.model.parts[0].footprint, a = p[0], b = p[1], L = Math.hypot(b[0] - a[0], b[1] - a[1]), u = [(b[0] - a[0]) / L, (b[1] - a[1]) / L], N = normal(a, b), t = .27, x = a[0] + (b[0] - a[0]) * t - N[0] * 5.2, z = a[1] + (b[1] - a[1]) * t - N[1] * 5.2, y = 18;
+    const ring = r => Array.from({ length: 32 }, (_, i) => [x + r * Math.cos(i / 32 * 6.2832), z + r * Math.sin(i / 32 * 6.2832)]);
+    S.prism(ring(5), y, y + 4.4, 'concrete', 'roof'); S.strip('concrete', ring(5), .5, y + 6, y + 6.6, true); for (let i = 0; i < 10; i++) S.cyl('concrete', x + 4.9 * Math.cos(i * .628), z + 4.9 * Math.sin(i * .628), .2, y + 4.4, y + 6, 6);
+    const A = Math.atan2(N[1], N[0]); [...'明衡大樓'].forEach((ch, i) => { const g = A + (i - 1.5) * .42; sign({ text: ch, x: x + 5.08 * Math.cos(g), z: z + 5.08 * Math.sin(g), y: y + 3, nx: Math.cos(g), nz: Math.sin(g), h: 1.2, color: '#f2f2ee' }); });
+    for (let i = 0; i < 14; i++) { const g = A + (i - 6) * .42; S.box('e', x + 5 * Math.cos(g), z + 5 * Math.sin(g), .12, .9, y + 2.4, y + 3.5, Math.cos(g), Math.sin(g)); }
+  }
+  { // 明道樓：大樓梯與頂樓圓頂（圓頂位置為示意）
+    const l = LM.grandstair, P = l.path, cum = [0]; for (let i = 1; i < P.length; i++) cum.push(cum[i - 1] + Math.hypot(P[i][0] - P[i - 1][0], P[i][1] - P[i - 1][1]));
+    const T = cum[cum.length - 1], curve = new THREE.CatmullRomCurve3(P.map(p => new THREE.Vector3(p[0], 0, p[1]))), n = 24, wd = t => l.widthM[0] + (l.widthM[1] - l.widthM[0]) * Math.min(1, t * 1.6);
+    const side = t => { const c = curve.getPointAt(t), d = curve.getTangentAt(t), w = wd(t) / 2; return [[c.x - d.z * w, c.z + d.x * w], [c.x + d.z * w, c.z - d.x * w]]; };
+    for (let k = 0; k < n; k++) { const [a, b] = side(k / n), [c, d] = side((k + 1) / n), h = l.riseM * (k + 1) / n, q = orient([a, b, d, c]); S.prism(q, Math.max(0, h - .55), h, 'granite', 'granite', 'slabUnder'); surface(q, h); for (const [e, f] of [[a, c], [b, d]]) { const L = Math.hypot(f[0] - e[0], f[1] - e[1]), u = [(f[0] - e[0]) / L, (f[1] - e[1]) / L], m = [(e[0] + f[0]) / 2, (e[1] + f[1]) / 2]; S.box('white', m[0], m[1], L + .08, .22, Math.max(0, h - .7), h + .5, ...u); S.box('glassrail', m[0], m[1], L, .05, h + .5, h + 1, ...u); solid(rect(m[0], m[1], L + .1, .25, ...u), 0, h + 1); } }
+    const dome = new THREE.Mesh(new THREE.SphereGeometry(3, 24, 12, 0, 6.2832, 0, 1.5708), M.metal); dome.position.set(29.5 * U, 18.4, 42 * U); dome.castShadow = true; scene.add(dome); S.cyl('white', 29.5 * U, 42 * U, 3.1, 18, 18.5, 24);
+  }
+  // ---------- 第一校門柵門（開啟）與警衛亭 ----------
+  for (const [x, w] of [[-7.4, 2.2], [7.6, 2.2]]) { S.box('white', x, -7.2, w, .1, .3, 1.3); for (let k = -1; k <= 1; k += .25) S.box('red', x + k * w / 2, -7.2, .06, .06, 0, 1.7); solid(rect(x, -7.2, w, .3), 0, 1.7); }
+
+  // ---------- 小型建物 ----------
+  for (const s of D.structures) {
+    const p = orient(s.footprint), h = s.heightM;
+    if (s.kind === 'neutral') { p.forEach((a, i) => { const b = p[(i + 1) % p.length], L = Math.hypot(b[0] - a[0], b[1] - a[1]), k = Math.max(1, Math.round(L / 4)); for (let j = 0; j < k; j++) { const q = t => [a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t]; S.wall('n', q(j / k), q((j + 1) / k), 0, h, [0, 0, Math.min(1, L / k / 4), 0, Math.min(1, L / k / 4), 1, 0, 1]); } }); S.prism(offset(p, .4), h, h + .25, 'neutral', 'rooflight', 'slabUnder'); solid(p, 0, h); }
+    if (s.kind === 'shelter' || s.kind === 'pavilion') { const pv = s.kind === 'pavilion', m = pv ? 'wood' : 'metal'; for (const c of offset(p, -.4)) { S.cyl(m, c[0], c[1], .12, 0, h, 8); solid(rect(c[0], c[1], .3, .3), 0, h); } if (pv) { const c = [0, 1].map(k => p.reduce((q, v) => q + v[k], 0) / p.length), e = offset(p, .9); e.forEach((a, i) => { const b = e[(i + 1) % e.length]; S.quad('red', [b[0], h, b[1]], [a[0], h, a[1]], [c[0], h + 2, c[1]], [c[0], h + 2, c[1]]); }); } else S.prism(offset(p, .3), h, h + .15, 'blue', 'blue', 'metal'); }
+    if (s.kind === 'grandstand') { // 中正台：面向跑道的綠色階梯看台與懸挑屋頂
+      const [a, b] = s.front, L = Math.hypot(b[0] - a[0], b[1] - a[1]), u = [(b[0] - a[0]) / L, (b[1] - a[1]) / L]; let N = normal(a, b); if (inside((a[0] + b[0]) / 2 + N[0], (a[1] + b[1]) / 2 + N[1], p)) N = [-N[0], -N[1]];
+      const c = o => [(a[0] + b[0]) / 2 - N[0] * o, (a[1] + b[1]) / 2 - N[1] * o]; for (let k = 0; k < 9; k++) { const q = c(1.5 + k * .95); S.box('green', q[0], q[1], L + 3, .95, 0, .5 + k * .45, ...u); if (k < 8) surface(rect(q[0], q[1], L + 3, .95, ...u), .5 + k * .45); }
+      const q = c(14); S.box('white', q[0], q[1], L + 8, 7, 0, 4.4, ...u, 'floor'); solid(rect(q[0], q[1], L + 8, 7, ...u), 0, 4); surface(rect(q[0], q[1], L + 8, 7, ...u), 4.4); const e = c(17); S.box('neutral', e[0], e[1], L + 8, .4, 4.4, h, ...u); const r = c(11); S.box('white', r[0], r[1], L + 9, 14, h, h + .4, ...u, 'rooflight'); for (const t of [-.5, -.17, .17, .5]) { const f = c(11.5); S.cyl('white', f[0] + u[0] * t * (L + 6), f[1] + u[1] * t * (L + 6), .2, 4.4, h, 8); }
+      sign({ text: '中正台', x: c(4)[0], z: c(4)[1], y: h + .95, nx: N[0], nz: N[1], h: 1, color: '#b3201f' }); }
+  }
+  // ---------- 圍牆 ----------
+  for (const f of D.fences) for (let i = 0; i < f.footprint.length - 1; i++) {
+    const a = f.footprint[i], b = f.footprint[i + 1], L = Math.hypot(b[0] - a[0], b[1] - a[1]); if (L < .3) continue; const u = [(b[0] - a[0]) / L, (b[1] - a[1]) / L], c = [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2], wall = f.kind === 'wall';
+    S.box(wall ? 'neutral' : 'granite', c[0], c[1], L, .25, 0, wall ? 2.3 : .55, ...u); solid(rect(c[0], c[1], L + .2, .35, ...u), 0, 2.4);
+    if (!wall) { S.quad('rail', [a[0], .55, a[1]], [b[0], .55, b[1]], [b[0], 1.95, b[1]], [a[0], 1.95, a[1]], [0, 0, L / 1.2, 0, L / 1.2, 1, 0, 1]); for (let s = 0; s <= L; s += 4.5) S.box('granite', a[0] + u[0] * s, a[1] + u[1] * s, .45, .45, 0, 2.15, ...u); }
+  }
+  // ---------- 地標 ----------
+  const mesh = (g, m, x, y, z, sx = 1, sy = 1, sz = 1, rx = 0, ry = 0, rz = 0) => { const o = new THREE.Mesh(g, typeof m === 'string' ? M[m] : m); o.position.set(x, y, z); o.scale.set(sx, sy, sz); o.rotation.set(rx, ry, rz); o.castShadow = o.receiveShadow = true; scene.add(o); return o; };
+  for (const l of D.landmarks) {
+    const [x, z] = l.position ?? [0, 0];
+    if (l.type === 'flag-terrace') { const p = orient(l.footprint); [[1.2, .16], [.7, .32], [0, .48]].forEach(([o, h]) => { const q = offset(p, o); S.prism(q, 0, h, 'granite', 'floor'); surface(q, h); }); const w = 6.9, cx = 7.85 * U, zf = 86.95 * U; S.box('black', cx - 5.05, zf - .8, .35, .3, .5, 20); S.box('black', cx + 5.05, zf - .8, .35, .3, .5, 20); S.box('white', cx, zf - 1.4, 11.8, 3.3, 20.6, 21.3); sign({ text: '校歌', x: cx + 4, z: zf - .1, y: 16.6, nx: 0, nz: 1, h: 1, color: '#b3201f', vertical: true });
+      const g = new THREE.Mesh(new THREE.PlaneGeometry(5.6, 11), new THREE.MeshStandardMaterial({ transparent: true, map: tex(cv(280, 550, q => { q.fillStyle = 'rgba(179,32,31,.5)'; for (let c = 0; c < 4; c++) for (let r = 0; r < 12; r++) q.fillRect(26 + c * 66, 8 + r * 45, 26, 28); }), false) })); g.position.set(cx - .6, 11, zf - .1); scene.add(g); // 歌詞以色塊示意，不重現文字
+      [['#2456a8', -3.2], ['#c8202f', 0], ['#2b4f8f', 3.2]].forEach(([c, dx], i) => { S.cyl('metal', cx + dx, zf - 1.6, .06, 21.3, 26, 6); mesh(new THREE.PlaneGeometry(1.8, 1.2), new THREE.MeshStandardMaterial({ color: c, side: THREE.DoubleSide }), cx + dx + .95, 25.2, zf - 1.6).userData.flag = i + 1; }); }
+    if (l.type === 'sculpture-white') { const m = new THREE.MeshStandardMaterial({ color: 0xf3f3ef, roughness: .8 }), c = new THREE.ConeGeometry(1, 1, 9), s = new THREE.IcosahedronGeometry(1, 2); mesh(s, m, x - .7, .9, z, 1, 1.1, .9); mesh(s, m, x + .7, .8, z, .9, 1, .8); mesh(c, m, x - .5, 2.2, z, .45, 3, .45, 0, 0, -.12); mesh(c, m, x + .5, 2.2, z, .45, 3, .45, 0, 0, .15); mesh(s, m, x, 3.7, z, .85, 1.1, .55); mesh(s, m, x, 4.8, z, .7, .6, .45); mesh(c, m, x - .35, 7, z, .32, 4.6, .32, 0, 0, .03); mesh(c, m, x + .8, 6, z, .24, 3, .24, 0, 0, -.5); mesh(c, m, x - 1.5, 4.2, z, .22, 2.8, .22, 0, 0, 1.05); mesh(c, m, x + 1.3, 4.1, z, .2, 1.8, .2, 0, 0, -1); mesh(new THREE.TorusGeometry(.5, .13, 8, 20), m, x, 5.5, z); solid(rect(x, z, 3.4, 2), 0, 3); }
+    if (l.type === 'sculpture-color') { S.cyl('white', x, z, 2.4, 0, .35, 28); solid(rect(x, z, 3.6, 3.6), 0, 2); const m = new THREE.MeshStandardMaterial({ roughness: .5, map: tex(cv(128, 128, g => { for (let i = 0; i < 150; i++) { g.fillStyle = `hsl(${R() * 360} 65% 55%)`; g.beginPath(); g.arc(R() * 128, R() * 128, 5 + R() * 12, 0, 7); g.fill(); } })) }), s = new THREE.SphereGeometry(1, 20, 14); mesh(s, m, x, 1.35, z, 1.35, 1, .85); mesh(s, m, x + .95, 2.2, z, .45, .75, .4); mesh(s, m, x + 1.25, 2.75, z, .55, .33, .32); mesh(s, m, x - .1, 2.6, z, .42, .5, .4); mesh(s, m, x - .1, 3.2, z, .28, .28, .28); }
+    if (l.type === 'round-stage') { S.cyl('granite', x, z, l.radiusM, 0, .45, 36, 'floor'); surface(Array.from({ length: 24 }, (_, i) => [x + l.radiusM * Math.cos(i / 24 * 6.2832), z + l.radiusM * Math.sin(i / 24 * 6.2832)]), .45); }
+    if (l.type === 'letters') { const a = l.headingDeg * Math.PI / 180, N = [Math.sin(a), -Math.cos(a)]; for (let k = 0; k < 4; k++) { const o = sign({ text: l.text, x: x - N[0] * k * .07, z: z - N[1] * k * .07, y: .95, nx: N[0], nz: N[1], h: 1.75, color: k ? '#c9c9c4' : '#ffffff' }); o.castShadow = true; } solid(rect(x, z, .5, 12), 0, 1.2); }
+    if (l.type === 'pylon') { const a = l.headingDeg * Math.PI / 180, N = [Math.sin(a), -Math.cos(a)]; block('concrete', x, z, .8, 1.7, 0, 8.6, ...N); sign({ text: l.text, x: x + N[0] * .45, z: z + N[1] * .45, y: 5.6, nx: N[0], nz: N[1], h: .95, color: '#b3201f', vertical: true }); }
+    if (l.type === 'trail-wall') { const c = new THREE.CatmullRomCurve3(l.path.map(p => new THREE.Vector3(p[0], 0, p[1]))).getPoints(24).map(v => [v.x, v.z]); S.strip('granite', c, .4, 0, .85); for (let i = 0; i < 24; i++) solid(orient([c[i], c[i + 1], [c[i + 1][0] + .3, c[i + 1][1] + .1], [c[i][0] + .3, c[i][1] + .1]]), 0, .85); }
+    if (l.type === 'gate') { const [a, b] = l.path; for (const p of [a, b]) { block('granite', p[0], p[1], 1, 1, 0, 3.2, .77, .64); } const u = [.768, .64]; S.box('metal', b[0] - u[0] * 3, b[1] - u[1] * 3, 5, .15, .1, 1.5, ...u); solid(rect(b[0] - u[0] * 3, b[1] - u[1] * 3, 5, .3, ...u), 0, 1.5); }
+    if (l.type === 'footbridge') { const P = l.path, H = 5, [i0, i1] = l.deck, seg = (a, b, h0, h1) => { const L = Math.hypot(b[0] - a[0], b[1] - a[1]), u = [(b[0] - a[0]) / L, (b[1] - a[1]) / L], n = Math.max(1, Math.abs(Math.round((h1 - h0) / .19))), e = h0 === h1 ? .8 : 0; for (let k = 0; k < n; k++) { const t = (k + .5) / n, h = h0 + (h1 - h0) * (h1 > h0 ? k + 1 : k) / n, x = a[0] + (b[0] - a[0]) * t, z = a[1] + (b[1] - a[1]) * t; S.box('gray', x, z, L / n + e * 2, 2.6, h - .35, h, ...u, 'floor'); surface(rect(x, z, L / n + e * 2 + .1, 2.6, ...u), h); for (const s of [-1.25, 1.25]) S.box('bluelt', x - u[1] * s, z + u[0] * s, L / n + .05, .07, h, h + 1.05, ...u); } if (h0 !== h1) for (const s of [-1.3, 1.3]) for (let k = 0; k < 8; k++) { const t = (k + .5) / 8, h = h0 + (h1 - h0) * t; solid(rect(a[0] + (b[0] - a[0]) * t - u[1] * s, a[1] + (b[1] - a[1]) * t + u[0] * s, L / 8 + .1, .12, ...u), Math.max(0, h - .6), h + 1); } };
+      for (let i = 0; i < P.length - 1; i++) seg(P[i], P[i + 1], i < i0 ? 0 : i < i1 ? H : H, i < i0 ? H : i < i1 ? H : 0); for (const p of [P[i0], P[i1]]) block('gray', p[0], p[1], .8, .8, 0, H - .3); }
+  }
+  { // 紀念校車（照片 17），停在明倫堂前，位置為示意
+    const x = 72 * U, z = 87 * U, u = [.99, .13]; S.box('bus', x, z, 9.6, 2.45, .55, 1.75, ...u); S.box('black', x, z, 9.4, 2.4, 1.75, 2.5, ...u); S.box('bustop', x, z, 9.6, 2.45, 2.5, 2.95, ...u); S.box('red', x, z, 9.7, 2.5, .4, .62, ...u); for (let k = -4; k <= 4; k += 1.33) S.box('bus', x + u[0] * k, z + u[1] * k, .12, 2.47, 1.75, 2.5, ...u); solid(rect(x, z, 9.7, 2.5, ...u), 0, 3); for (const s of [-3, 3]) for (const t of [-1.1, 1.1]) { const o = mesh(new THREE.CylinderGeometry(.48, .48, .3, 18), 'black', x + u[0] * s - u[1] * t, .48, z + u[1] * s + u[0] * t); o.rotation.set(Math.PI / 2, 0, -.13, 'YXZ'); } }
+
+  // ---------- 路燈 ----------
+  const lamps = [[-14, 20], [-19, 45], [-14, 62], [40, 60], [80, 63], [-60, 100], [-20, 98], [48, 100], [-85, 130], [-70, 160], [-88, 180], [-50, 128], [0, 134], [40, 141], [85, 158], [98, 190], [96, 215], [-30, 250], [30, 262], [-5, -14], [14, -22]].map(p => [p[0] * U, p[1] * U]).filter(p => !colliders.some(c => inside(p[0], p[1], c.poly)));
+  for (const [x, z] of lamps) { S.cyl('white', x, z, .08, 0, 4.6, 8); S.cyl('white', x, z, .42, 4.72, 4.82, 14); S.cyl('lamp', x, z, .3, 4.6, 4.72, 12); solid(rect(x, z, .3, .3), 0, 4); }
+
+  S.addTo(scene, M);
+  // ---------- 樹 ----------
+  const leafT = tex(cv(128, 128, g => { for (let i = 0; i < 90; i++) { const a = R() * 6.28, r = Math.sqrt(R()) * 50; g.save(); g.translate(64 + r * Math.cos(a), 64 + r * Math.sin(a)); g.rotate(R() * 6.3); g.fillStyle = `hsl(${88 + R() * 26} ${40 + R() * 20}% ${30 + R() * 26}%)`; g.beginPath(); g.ellipse(0, 0, 10, 4.4, 0, 0, 7); g.fill(); g.restore(); } }), false);
+  const frondT = tex(cv(256, 64, g => { g.strokeStyle = '#6c8a3c'; g.lineWidth = 3; g.beginPath(); g.moveTo(0, 32); g.lineTo(250, 32); g.stroke(); for (let x = 8; x < 250; x += 5) { const l = 28 * Math.sin(Math.PI * Math.min(1, x / 256 * .9 + .12)); g.strokeStyle = `hsl(${92 + R() * 14} 42% ${26 + R() * 15}%)`; g.lineWidth = 3; g.beginPath(); g.moveTo(x, 32); g.lineTo(x + 13, 32 - l); g.moveTo(x, 32); g.lineTo(x + 13, 32 + l); g.stroke(); } }), false);
+  const leafM = (map, c = 0xffffff) => new THREE.MeshStandardMaterial({ map, color: c, alphaTest: .45, side: THREE.DoubleSide, roughness: .9 }), bark = new THREE.MeshStandardMaterial({ color: 0x6b5a49, roughness: 1 }), palmBark = new THREE.MeshStandardMaterial({ color: 0xa8a196, roughness: 1 });
+  function crown(n, sx, sy, cy, size) { const b = new Buckets(), g = b.get('x'); for (let i = 0; i < n; i++) { const u = R() * 2 - 1, a = R() * 6.283, r = .55 + .45 * Math.cbrt(R()), s = Math.sqrt(1 - u * u), c = new THREE.Vector3(s * Math.cos(a) * sx * r, cy + u * sy * r, s * Math.sin(a) * sx * r), e = new THREE.Euler(R() * 3, R() * 6, R() * 3), X = new THREE.Vector3(size * (.7 + R() * .6), 0, 0).applyEuler(e), Y = new THREE.Vector3(0, size * (.7 + R() * .6), 0).applyEuler(e), k = g.p.length / 3; for (const [p, q] of [[-1, -1], [1, -1], [1, 1], [-1, 1]]) { const v = c.clone().addScaledVector(X, p).addScaledVector(Y, q); g.p.push(v.x, v.y, v.z); const N = v.clone().sub(new THREE.Vector3(0, cy - sy * .5, 0)).normalize(); g.n.push(N.x, N.y, N.z); g.u.push((p + 1) / 2, (q + 1) / 2); } g.i.push(k, k + 1, k + 2, k, k + 2, k + 3); } return b.geometry(g); }
+  function fronds() { const b = new Buckets(), g = b.get('x'); for (let i = 0; i < 15; i++) { const a = i / 15 * 6.283 + R() * .3, el = .75 - (i % 3) * .5; let r = 0, y = 1; const w = .055; let pr; for (let s = 0; s <= 5; s++) { const an = el - s * .32, L = s ? .062 : 0; r += Math.cos(an) * L; y += Math.sin(an) * L; const q = [Math.cos(a) * r, y, Math.sin(a) * r], o = [-Math.sin(a) * w, 0, Math.cos(a) * w]; if (pr) { const k = g.p.length / 3; for (const [p, z, u, v] of [[pr, -1, (s - 1) / 5, 0], [q, -1, s / 5, 0], [q, 1, s / 5, 1], [pr, 1, (s - 1) / 5, 1]]) { g.p.push(p[0] + o[0] * z, p[1], p[2] + o[2] * z); g.n.push(0, 1, 0); g.u.push(u, v); } g.i.push(k, k + 1, k + 2, k, k + 2, k + 3); } pr = q; } } return b.geometry(g); }
+  const kinds = { broad: [new THREE.CylinderGeometry(.014, .026, .55, 7).translate(0, .25, 0), bark, crown(230, .36, .3, .68, .066), leafM(leafT, 0xe6f0d8)], slim: [new THREE.CylinderGeometry(.008, .02, .95, 6).translate(0, .47, 0), bark, crown(150, .14, .4, .6, .042), leafM(leafT, 0xdfe8a0)], palm: [new THREE.CylinderGeometry(.018, .028, 1, 9).translate(0, .5, 0), palmBark, fronds(), leafM(frondT)], red: [new THREE.CylinderGeometry(.012, .022, .55, 7).translate(0, .25, 0), bark, crown(170, .3, .28, .66, .062), leafM(leafT, 0xffc890)], pink: [new THREE.CylinderGeometry(.012, .022, .55, 7).translate(0, .25, 0), bark, crown(170, .32, .26, .66, .062), leafM(leafT, 0xffb7d8)] };
+  for (const [k, [tg, tm, lg, lm]] of Object.entries(kinds)) { const L = D.trees.items.filter(t => t[2] === k); if (!L.length) continue; const A = new THREE.InstancedMesh(tg, tm, L.length), B = new THREE.InstancedMesh(lg, lm, L.length), m = new THREE.Matrix4(), q = new THREE.Quaternion(), c = new THREE.Color(); L.forEach(([x, z, , h], i) => { q.setFromAxisAngle(new THREE.Vector3(0, 1, 0), R() * 6.28); const w = h * (.9 + R() * .25); m.compose(new THREE.Vector3(x, 0, z), q, new THREE.Vector3(w, h, w)); A.setMatrixAt(i, m); B.setMatrixAt(i, m); const v = .85 + R() * .3; B.setColorAt(i, c.setRGB(v, v, v * .95)); solid(rect(x, z, .5, .5), 0, 3); }); for (const o of [A, B]) { o.castShadow = o.receiveShadow = true; o.frustumCulled = false; scene.add(o); } }
+  // ---------- 周邊街屋（示意） ----------
+  { const T = tex(cv(256, 256, g => { g.fillStyle = '#ffffff'; g.fillRect(0, 0, 256, 256); for (let y = 0; y < 4; y++) { g.fillStyle = 'rgba(0,0,0,.07)'; g.fillRect(0, y * 64 + 56, 256, 5); for (let x = 0; x < 3; x++) { g.fillStyle = `hsl(205 12% ${42 + R() * 18}%)`; g.fillRect(x * 85 + 18, y * 64 + 18, 50, 28); } } })), P = [0xd9d2c5, 0xcfcac0, 0xe2ddd4, 0xc8b8a4, 0xd8c9b4, 0xbfc3c2], L = D.surroundings.items;
+    const near = L.filter(b => Math.hypot(b[0] + 20, b[1] - 130) < 430), far = L.filter(b => !near.includes(b)), geos = {}; const mk = (list, cast) => { for (const fl of [2, 3, 4, 5, 10]) { const Z = list.filter(b => { const f = Math.round(b[4] / 3.2); return fl === 10 ? f > 6 : fl === 2 ? f <= 2 : fl === Math.min(5, f) && f <= 6; }); if (!Z.length) continue; const g = new THREE.BoxGeometry(1, 1, 1).translate(0, .5, 0), uv = g.attributes.uv; for (let i = 0; i < uv.count; i++) { const top = i >= 8 && i < 16; uv.setXY(i, top ? .01 : uv.getX(i), top ? .01 : uv.getY(i) * fl / 4); } const o = new THREE.InstancedMesh(g, new THREE.MeshStandardMaterial({ map: T, roughness: .95 }), Z.length), m = new THREE.Matrix4(), q = new THREE.Quaternion(), c = new THREE.Color(); Z.forEach((b, i) => { q.setFromAxisAngle(new THREE.Vector3(0, 1, 0), b[5]); m.compose(new THREE.Vector3(b[0], 0, b[1]), q, new THREE.Vector3(b[2], b[4], b[3])); o.setMatrixAt(i, m); o.setColorAt(i, c.setHex(P[b[6]])); }); o.receiveShadow = cast; o.castShadow = cast; o.frustumCulled = false; scene.add(o); } }; mk(near, true); mk(far, false);
+    for (const b of near) solid(rect(b[0], b[1], b[2], b[3], Math.cos(b[5]), -Math.sin(b[5])), 0, b[4]); }
+
+  // ---------- 碰撞查詢 ----------
+  const CELL = 8, hash = new Map(), key = (i, j) => i * 10007 + j; for (const [list, tag] of [[colliders, 0], [walk, 1]]) for (const c of list) for (let i = Math.floor((c.x0 - .6) / CELL); i <= Math.floor((c.x1 + .6) / CELL); i++) for (let j = Math.floor((c.z0 - .6) / CELL); j <= Math.floor((c.z1 + .6) / CELL); j++) { const k = key(i, j); let h = hash.get(k); if (!h) hash.set(k, h = [[], []]); h[tag].push(c); }
+  const at = (x, z, t) => hash.get(key(Math.floor(x / CELL), Math.floor(z / CELL)))?.[t] ?? [], STEP = .55, RAD = .38, HEAD = 1.7;
+  const ground = (x, z, feet) => { let y = 0; for (const w of at(x, z, 1)) if (x >= w.x0 && x <= w.x1 && z >= w.z0 && z <= w.z1) { const h = w.y(x, z); if (h > y && h <= feet + STEP && inside(x, z, w.poly)) y = h; } return y; };
+  const active = (c, feet) => c.y0 < feet + HEAD && c.y1 > feet + STEP;
+  function collide(p, feet) { let hit = false; for (let it = 0; it < 4; it++) { let moved = false; for (const c of at(p.x, p.z, 0)) { if (!active(c, feet) || p.x < c.x0 - RAD || p.x > c.x1 + RAD || p.z < c.z0 - RAD || p.z > c.z1 + RAD) continue; if (c.y1 === .8 && inside(p.x, p.z, walk.water)) continue; const inn = inside(p.x, p.z, c.poly); let bd = 1e9, b = null; for (let i = 0; i < c.poly.length; i++) { const q = nearest(p.x, p.z, c.poly[i], c.poly[(i + 1) % c.poly.length]), d = Math.hypot(p.x - q[0], p.z - q[1]); if (d < bd) bd = d, b = q; } if (!inn && bd >= RAD - 1e-4) continue; const L = bd || 1e-4, s = inn ? -(bd + RAD) / L : (RAD - bd) / L; p.x += (p.x - b[0]) * s; p.z += (p.z - b[1]) * s; moved = hit = true; } if (!moved) break; } return hit; }
+  const blocked = (x, z, feet) => { const p = { x, z }; collide(p, feet); return Math.hypot(p.x - x, p.z - z) > .02; };
+  return { M, night, colliders, walk, ground, collide, blocked, lamps, signMeshes };
+}

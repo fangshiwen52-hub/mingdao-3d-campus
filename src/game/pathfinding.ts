@@ -1,96 +1,11 @@
-import { NAV_EDGES, NAV_NODES, type NavNode } from '../data/campus';
+import { CAMPUS_META, NAV_NODES, type NavNode } from '../data/campus';
+import { inside, nearest } from './world/kit.js';
+import type { WorldCollider } from './world/world.js';
 
-const nodeMap = new Map<string, NavNode>();
-const adjacency = new Map<string, Array<{ to: string; dist: number }>>();
-
-for (const node of NAV_NODES) {
-  nodeMap.set(node.id, node);
-  adjacency.set(node.id, []);
-}
-
-for (const edge of NAV_EDGES) {
-  const a = nodeMap.get(edge.from);
-  const b = nodeMap.get(edge.to);
-  if (!a || !b) continue;
-  const dist = Math.hypot(a.x - b.x, a.z - b.z);
-  adjacency.get(a.id)!.push({ to: b.id, dist });
-  adjacency.get(b.id)!.push({ to: a.id, dist });
-}
+const nodeMap = new Map<string, NavNode>(NAV_NODES.map((n) => [n.id, n]));
 
 export function getNavNode(id: string): NavNode | undefined {
   return nodeMap.get(id);
-}
-
-export interface Box2D {
-  minX: number;
-  maxX: number;
-  minZ: number;
-  maxZ: number;
-}
-
-function segmentIntersectsBox(
-  ax: number,
-  az: number,
-  bx: number,
-  bz: number,
-  box: Box2D,
-  pad = 0.72,
-): boolean {
-  const minX = box.minX - pad;
-  const maxX = box.maxX + pad;
-  const minZ = box.minZ - pad;
-  const maxZ = box.maxZ + pad;
-  const dx = bx - ax;
-  const dz = bz - az;
-  let t0 = 0;
-  let t1 = 1;
-
-  const clip = (p: number, q: number): boolean => {
-    if (Math.abs(p) < 1e-8) return q >= 0;
-    const r = q / p;
-    if (p < 0) {
-      if (r > t1) return false;
-      if (r > t0) t0 = r;
-    } else {
-      if (r < t0) return false;
-      if (r < t1) t1 = r;
-    }
-    return true;
-  };
-
-  return (
-    clip(-dx, ax - minX) &&
-    clip(dx, maxX - ax) &&
-    clip(-dz, az - minZ) &&
-    clip(dz, maxZ - az)
-  );
-}
-
-function isLineClear(ax: number, az: number, bx: number, bz: number, colliders: Box2D[]): boolean {
-  for (const box of colliders) {
-    if (segmentIntersectsBox(ax, az, bx, bz, box, 0.72)) return false;
-  }
-  return true;
-}
-
-export function findNearestNode(x: number, z: number, colliders: Box2D[] = []): NavNode {
-  let bestClear: NavNode | null = null;
-  let bestClearDist = Infinity;
-  let bestAny = NAV_NODES[0];
-  let bestAnyDist = Infinity;
-
-  for (const n of NAV_NODES) {
-    const d = Math.hypot(n.x - x, n.z - z);
-    if (d < bestAnyDist) {
-      bestAnyDist = d;
-      bestAny = n;
-    }
-    if (colliders.length > 0 && d < bestClearDist && isLineClear(x, z, n.x, n.z, colliders)) {
-      bestClearDist = d;
-      bestClear = n;
-    }
-  }
-  return bestClear ?? bestAny;
 }
 
 export interface RouteResult {
@@ -99,84 +14,179 @@ export interface RouteResult {
   distance: number;
 }
 
-export function findRoute(
-  startX: number,
-  startZ: number,
-  goalNodeId: string,
-  colliders: Box2D[] = [],
-): RouteResult {
-  const goal = nodeMap.get(goalNodeId);
-  if (!goal) return { points: [], nodeIds: [], distance: 0 };
+export const EMPTY_ROUTE: RouteResult = { points: [], nodeIds: [], distance: 0 };
 
-  const startNode = findNearestNode(startX, startZ, colliders);
-  if (startNode.id === goal.id) {
-    const direct = Math.hypot(goal.x - startX, goal.z - startZ);
-    return {
-      points: [
-        { x: startX, z: startZ },
-        { x: goal.x, z: goal.z },
-      ],
-      nodeIds: [goal.id],
-      distance: direct,
-    };
-  }
+const CELL = 0.6;
+const CLEARANCE = 0.6;
+const B = CAMPUS_META.bounds;
+const NX = Math.ceil((B.maxX - B.minX) / CELL);
+const NZ = Math.ceil((B.maxZ - B.minZ) / CELL);
 
-  const open = new Set<string>([startNode.id]);
-  const cameFrom = new Map<string, string>();
-  const gScore = new Map<string, number>([[startNode.id, 0]]);
-  const fScore = new Map<string, number>([
-    [startNode.id, Math.hypot(goal.x - startNode.x, goal.z - startNode.z)],
-  ]);
+/**
+ * 由碰撞資料產生地面層網格。每個目的地只做一次 Dijkstra，
+ * 之後玩家移動時沿著結果往回走即可，不必每次重新搜尋。
+ */
+export class CampusNav {
+  private blocked = new Uint8Array(NX * NZ);
+  private fields = new Map<string, { next: Int32Array; goal: number }>();
 
-  while (open.size > 0) {
-    let current = '';
-    let lowestF = Infinity;
-    for (const id of open) {
-      const f = fScore.get(id) ?? Infinity;
-      if (f < lowestF) {
-        lowestF = f;
-        current = id;
-      }
-    }
-
-    if (current === goal.id) {
-      const nodeIds: string[] = [current];
-      while (cameFrom.has(current)) {
-        current = cameFrom.get(current)!;
-        nodeIds.unshift(current);
-      }
-      const points: Array<{ x: number; z: number }> = [{ x: startX, z: startZ }];
-      for (const id of nodeIds) {
-        const n = nodeMap.get(id)!;
-        points.push({ x: n.x, z: n.z });
-      }
-      let distance = 0;
-      for (let i = 1; i < points.length; i++) {
-        distance += Math.hypot(points[i].x - points[i - 1].x, points[i].z - points[i - 1].z);
-      }
-      return { points, nodeIds, distance };
-    }
-
-    open.delete(current);
-    const neighbors = adjacency.get(current) ?? [];
-    for (const { to, dist } of neighbors) {
-      const tentativeG = (gScore.get(current) ?? Infinity) + dist;
-      if (tentativeG < (gScore.get(to) ?? Infinity)) {
-        cameFrom.set(to, current);
-        gScore.set(to, tentativeG);
-        const target = nodeMap.get(to)!;
-        fScore.set(to, tentativeG + Math.hypot(goal.x - target.x, goal.z - target.z));
-        open.add(to);
+  constructor(colliders: WorldCollider[]) {
+    for (const c of colliders) {
+      if (c.y0 >= 1.7 || c.y1 <= 0.55) continue;
+      const [i0, j0] = this.cell(c.x0 - CLEARANCE, c.z0 - CLEARANCE);
+      const [i1, j1] = this.cell(c.x1 + CLEARANCE, c.z1 + CLEARANCE);
+      for (let j = Math.max(0, j0); j <= Math.min(NZ - 1, j1); j++) {
+        for (let i = Math.max(0, i0); i <= Math.min(NX - 1, i1); i++) {
+          const [x, z] = this.centre(j * NX + i);
+          if (this.blocked[j * NX + i]) continue;
+          if (inside(x, z, c.poly) || this.nearEdge(x, z, c.poly)) this.blocked[j * NX + i] = 1;
+        }
       }
     }
   }
 
-  return {
-    points: [
-      { x: startX, z: startZ },
-      { x: goal.x, z: goal.z },
-    ],
-    nodeIds: [goal.id],
-    distance: Math.hypot(goal.x - startX, goal.z - startZ),
-  };
+  private nearEdge(x: number, z: number, poly: number[][]): boolean {
+    return poly.some((a, k) => {
+      const q = nearest(x, z, a, poly[(k + 1) % poly.length]);
+      return Math.hypot(q[0] - x, q[1] - z) < CLEARANCE;
+    });
+  }
+
+  private cell(x: number, z: number): [number, number] {
+    return [Math.floor((x - B.minX) / CELL), Math.floor((z - B.minZ) / CELL)];
+  }
+
+  private centre(u: number): [number, number] {
+    return [B.minX + ((u % NX) + 0.5) * CELL, B.minZ + (Math.floor(u / NX) + 0.5) * CELL];
+  }
+
+  /** 找離 (x, z) 最近、且符合條件的可走格 */
+  private freeCell(x: number, z: number, ok: (u: number) => boolean = () => true): number {
+    const [i, j] = this.cell(x, z);
+    for (let r = 0; r < 14; r++) {
+      for (let a = -r; a <= r; a++) {
+        for (let b = -r; b <= r; b++) {
+          if (Math.max(Math.abs(a), Math.abs(b)) !== r) continue;
+          const x1 = i + a;
+          const z1 = j + b;
+          if (x1 < 0 || z1 < 0 || x1 >= NX || z1 >= NZ) continue;
+          const u = z1 * NX + x1;
+          if (!this.blocked[u] && ok(u)) return u;
+        }
+      }
+    }
+    return -1;
+  }
+
+  /** 目的地實際可站立的位置 */
+  public goalPoint(nodeId: string): { x: number; z: number } | null {
+    const n = nodeMap.get(nodeId);
+    const u = n ? this.freeCell(n.x, n.z) : -1;
+    if (u < 0) return null;
+    const [x, z] = this.centre(u);
+    return { x, z };
+  }
+
+  private field(nodeId: string) {
+    const hit = this.fields.get(nodeId);
+    if (hit) return hit;
+    const n = nodeMap.get(nodeId);
+    const goal = n ? this.freeCell(n.x, n.z) : -1;
+    if (goal < 0) return null;
+
+    const dist = new Float32Array(NX * NZ).fill(Infinity);
+    const next = new Int32Array(NX * NZ).fill(-1);
+    const heap: Array<[number, number]> = [[0, goal]];
+    dist[goal] = 0;
+    next[goal] = goal;
+    while (heap.length) {
+      const [d, u] = heapPop(heap);
+      if (d > dist[u]) continue;
+      const i = u % NX;
+      const j = Math.floor(u / NX);
+      for (let a = -1; a <= 1; a++) {
+        for (let b = -1; b <= 1; b++) {
+          if (!a && !b) continue;
+          const x = i + a;
+          const z = j + b;
+          if (x < 0 || z < 0 || x >= NX || z >= NZ) continue;
+          const v = z * NX + x;
+          if (this.blocked[v]) continue;
+          if (a && b && (this.blocked[j * NX + x] || this.blocked[z * NX + i])) continue;
+          const nd = Math.fround(d + Math.hypot(a, b));
+          if (nd < dist[v]) {
+            dist[v] = nd;
+            next[v] = u;
+            heapPush(heap, [nd, v]);
+          }
+        }
+      }
+    }
+    const f = { next, goal };
+    this.fields.set(nodeId, f);
+    return f;
+  }
+
+  private clear(a: [number, number], b: [number, number]): boolean {
+    const n = Math.ceil(Math.hypot(b[0] - a[0], b[1] - a[1]) / 0.25);
+    for (let k = 0; k <= n; k++) {
+      const [i, j] = this.cell(a[0] + ((b[0] - a[0]) * k) / n, a[1] + ((b[1] - a[1]) * k) / n);
+      if (this.blocked[j * NX + i]) return false;
+    }
+    return true;
+  }
+
+  public findRoute(startX: number, startZ: number, goalNodeId: string): RouteResult {
+    const f = this.field(goalNodeId);
+    if (!f) return EMPTY_ROUTE;
+    let u = this.freeCell(startX, startZ, (c) => f.next[c] >= 0);
+    if (u < 0) return EMPTY_ROUTE;
+
+    const cells: Array<[number, number]> = [this.centre(u)];
+    while (u !== f.goal) {
+      u = f.next[u];
+      cells.push(this.centre(u));
+    }
+    const points = [{ x: startX, z: startZ }];
+    let i = 0;
+    while (i < cells.length - 1) {
+      let j = Math.min(cells.length - 1, i + 80);
+      while (j > i + 1 && !this.clear(cells[i], cells[j])) j--;
+      points.push({ x: cells[j][0], z: cells[j][1] });
+      i = j;
+    }
+    let distance = 0;
+    for (let k = 1; k < points.length; k++) {
+      distance += Math.hypot(points[k].x - points[k - 1].x, points[k].z - points[k - 1].z);
+    }
+    return { points, nodeIds: [goalNodeId], distance };
+  }
+}
+
+function heapPush(h: Array<[number, number]>, e: [number, number]) {
+  let i = h.push(e) - 1;
+  while (i) {
+    const p = (i - 1) >> 1;
+    if (h[p][0] <= h[i][0]) break;
+    [h[p], h[i]] = [h[i], h[p]];
+    i = p;
+  }
+}
+
+function heapPop(h: Array<[number, number]>): [number, number] {
+  const top = h[0];
+  const last = h.pop()!;
+  if (h.length) {
+    h[0] = last;
+    let i = 0;
+    for (;;) {
+      let c = 2 * i + 1;
+      if (c >= h.length) break;
+      if (c + 1 < h.length && h[c + 1][0] < h[c][0]) c++;
+      if (h[i][0] <= h[c][0]) break;
+      [h[c], h[i]] = [h[i], h[c]];
+      i = c;
+    }
+  }
+  return top;
 }

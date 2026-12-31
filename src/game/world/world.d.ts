@@ -1,0 +1,21 @@
+import type * as THREE from 'three';
+
+export interface WorldCollider {
+  poly: number[][];
+  y0: number;
+  y1: number;
+  x0: number;
+  x1: number;
+  z0: number;
+  z1: number;
+}
+
+export interface CampusWorld {
+  colliders: WorldCollider[];
+  /** 腳底高度為 feet 時，(x, z) 可站立的最高面 */
+  ground(x: number, z: number, feet: number): number;
+  /** 就地把 p 推出牆外，回傳是否碰到東西 */
+  collide(p: { x: number; z: number }, feet: number): boolean;
+}
+
+export function buildWorld(layout: unknown, scene: THREE.Scene): CampusWorld;

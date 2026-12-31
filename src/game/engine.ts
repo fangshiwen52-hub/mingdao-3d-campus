@@ -6,9 +6,10 @@ import {
   getAllDestinations,
   type DestinationItem,
 } from '../data/campus';
-import { buildCampus, type ColliderBox, type WaypointVisual } from './campusBuilder';
+import { buildCampus, buildEnvironment, type WaypointVisual } from './campusBuilder';
 import { createPlayerRig } from './character';
-import { findRoute, getNavNode, type RouteResult } from './pathfinding';
+import { EMPTY_ROUTE, type CampusNav, type RouteResult } from './pathfinding';
+import type { CampusWorld } from './world/world.js';
 
 export interface EngineSnapshot {
   player: { x: number; y: number; z: number; yawDeg: number; speed: number };
@@ -42,6 +43,8 @@ declare global {
     __MINGDAO_TEST__?: {
       setTarget: (id: string | null) => boolean;
       teleportTo: (id: string) => boolean;
+      /** 以固定時間步沿導航路線走到目標，回傳是否抵達 */
+      walkRoute: (id: string, maxSeconds?: number) => { arrived: boolean; seconds: number; distance: number };
     };
   }
 }
@@ -51,7 +54,10 @@ export class CampusEngine {
   private scene: THREE.Scene;
   private camera: THREE.PerspectiveCamera;
   private renderer: THREE.WebGLRenderer;
-  private colliders: ColliderBox[] = [];
+  private world!: CampusWorld;
+  private nav!: CampusNav;
+  private goals = new Map<string, { x: number; z: number }>();
+  private updateEnvironment!: (x: number, z: number, camera: THREE.Camera) => void;
   private waypoints: WaypointVisual[] = [];
   private updateWaypoints!: (elapsed: number, unlocked: Set<string>) => void;
   private playerRig = createPlayerRig();
@@ -64,9 +70,9 @@ export class CampusEngine {
   private lastSpeed = 0;
 
   // Camera orbit state
-  private camYaw = CAMPUS_META.spawn.facingRad;
-  private camPitch = 0.34;
-  private camDist = 15.5;
+  private camYaw = CAMPUS_META.spawn.facingRad; // 站在玩家身後
+  private camPitch = 0.16;
+  private camDist = 7.5;
   private dragPointerId: number | null = null;
   private lastPointerX = 0;
   private lastPointerY = 0;
@@ -81,7 +87,7 @@ export class CampusEngine {
   // Guidance & progress
   private activeTarget: DestinationItem | null = null;
   private hintsEnabled = true;
-  private currentRoute: RouteResult = { points: [], nodeIds: [], distance: 0 };
+  private currentRoute: RouteResult = EMPTY_ROUTE;
   private routeGroup = new THREE.Group();
   private beaconGroup = new THREE.Group();
   private beaconBeam!: THREE.Mesh;
@@ -106,7 +112,7 @@ export class CampusEngine {
   private routeMesh: THREE.InstancedMesh;
   private routeDotPositions: Array<{ x: number; z: number }> = [];
   private routeDummy = new THREE.Object3D();
-  private maxRouteDots = 160;
+  private maxRouteDots = 260;
   private lastRouteSignature = '';
   private origConsoleError: typeof console.error;
 
@@ -126,7 +132,7 @@ export class CampusEngine {
       this.origConsoleError(...args);
     };
 
-    const dotGeo = new THREE.SphereGeometry(0.42, 10, 10);
+    const dotGeo = new THREE.SphereGeometry(0.2, 10, 10);
     const dotMat = new THREE.MeshBasicMaterial({
       color: '#ffe066',
       transparent: true,
@@ -138,11 +144,10 @@ export class CampusEngine {
     this.routeGroup.add(this.routeMesh);
 
     this.scene = new THREE.Scene();
-    this.scene.fog = new THREE.Fog('#d8eeff', 135, 420);
 
     const w = container.clientWidth || window.innerWidth;
     const h = container.clientHeight || window.innerHeight;
-    this.camera = new THREE.PerspectiveCamera(54, w / h, 0.3, 700);
+    this.camera = new THREE.PerspectiveCamera(60, w / h, 0.15, 2200);
 
     this.renderer = new THREE.WebGLRenderer({ antialias: true, powerPreference: 'high-performance' });
     this.renderer.setSize(w, h);
@@ -150,12 +155,10 @@ export class CampusEngine {
     this.renderer.shadowMap.enabled = true;
     this.renderer.shadowMap.type = THREE.PCFSoftShadowMap;
     this.renderer.toneMapping = THREE.ACESFilmicToneMapping;
-    this.renderer.toneMappingExposure = 1.08;
+    this.renderer.toneMappingExposure = 0.9;
     container.appendChild(this.renderer.domElement);
 
-    // Sunlit Genshin-like lighting
-    const hemi = new THREE.HemisphereLight('#c4e4ff', '#6a8f5e', 0.95);
-    this.scene.add(hemi);
+    this.updateEnvironment = buildEnvironment(this.scene, this.renderer);
 
     if (this.spawnId) {
       this.visitedIds.add(this.spawnId);
@@ -165,30 +168,13 @@ export class CampusEngine {
       }
     }
 
-    const { minX, maxX, minZ, maxZ } = CAMPUS_META.bounds;
-    const centerX = (minX + maxX) / 2;
-    const centerZ = (minZ + maxZ) / 2;
-    const halfSpan = Math.max(maxX - minX, maxZ - minZ) * 0.55;
-
-    const sun = new THREE.DirectionalLight('#fff4dc', 1.65);
-    sun.position.set(centerX + halfSpan * 0.65, Math.max(120, halfSpan * 0.9), centerZ + halfSpan * 0.55);
-    sun.target.position.set(centerX, 0, centerZ);
-    sun.castShadow = true;
-    sun.shadow.mapSize.set(2048, 2048);
-    sun.shadow.camera.near = 20;
-    sun.shadow.camera.far = halfSpan * 3.2;
-    sun.shadow.camera.left = -halfSpan;
-    sun.shadow.camera.right = halfSpan;
-    sun.shadow.camera.top = halfSpan;
-    sun.shadow.camera.bottom = -halfSpan;
-    sun.shadow.bias = -0.00015;
-    sun.shadow.normalBias = 0.18;
-    sun.shadow.radius = 2.5;
-    this.scene.add(sun);
-    this.scene.add(sun.target);
-
     const campus = buildCampus(this.scene);
-    this.colliders = campus.colliders;
+    this.world = campus.world;
+    this.nav = campus.nav;
+    for (const d of this.destinations) {
+      const p = this.nav.goalPoint(d.targetNodeId);
+      if (p) this.goals.set(d.id, p);
+    }
     this.waypoints = campus.waypoints;
     this.updateWaypoints = campus.updateWaypoints;
 
@@ -200,7 +186,7 @@ export class CampusEngine {
 
     // Snap camera immediately to starting view (avoid initial lerp flash)
     this.camera.position.copy(this.computeSafeCameraPos());
-    this.camera.lookAt(this.playerPos.x, this.playerPos.y + 2.2, this.playerPos.z);
+    this.camera.lookAt(this.playerPos.x, this.playerPos.y + 1.8, this.playerPos.z);
 
     this.bindEvents();
     this.exposeDebugApi();
@@ -263,7 +249,7 @@ export class CampusEngine {
       this.lastPointerX = e.clientX;
       this.lastPointerY = e.clientY;
       this.camYaw -= dx * 0.0055;
-      this.camPitch = THREE.MathUtils.clamp(this.camPitch + dy * 0.004, 0.14, 1.05);
+      this.camPitch = THREE.MathUtils.clamp(this.camPitch + dy * 0.004, -0.45, 1.3);
     });
     const endDrag = (e: PointerEvent) => {
       if (this.dragPointerId === e.pointerId) {
@@ -275,7 +261,7 @@ export class CampusEngine {
     dom.addEventListener(
       'wheel',
       (e) => {
-        this.camDist = THREE.MathUtils.clamp(this.camDist + e.deltaY * 0.015, 7, 46);
+        this.camDist = THREE.MathUtils.clamp(this.camDist + e.deltaY * 0.012, 2.5, 40);
       },
       { passive: true },
     );
@@ -294,7 +280,7 @@ export class CampusEngine {
     const k = e.key.toLowerCase();
     this.keys.add(k);
     if (k === ' ' && this.isGrounded) {
-      this.playerVelY = 8.4;
+      this.playerVelY = 7.2;
       this.isGrounded = false;
     }
   };
@@ -327,7 +313,7 @@ export class CampusEngine {
   public setTarget(destId: string | null): boolean {
     if (!destId) {
       this.activeTarget = null;
-      this.currentRoute = { points: [], nodeIds: [], distance: 0 };
+      this.currentRoute = EMPTY_ROUTE;
       this.lastArrivedTargetId = null;
       this.syncGuidanceVisibility();
       this.rebuildRouteVisual();
@@ -339,7 +325,7 @@ export class CampusEngine {
 
     this.activeTarget = found;
     this.lastArrivedTargetId = null;
-    const node = getNavNode(found.targetNodeId);
+    const node = this.goals.get(found.id);
     if (node) {
       this.beaconGroup.position.set(node.x, 0, node.z);
     }
@@ -352,27 +338,18 @@ export class CampusEngine {
   public teleportTo(destId: string): boolean {
     const found = this.destinations.find((d) => d.id === destId);
     if (!found) return false;
-    const node = getNavNode(found.targetNodeId);
+    const node = this.goals.get(found.id);
     if (!node) return false;
 
     this.playerPos.set(node.x, 0, node.z);
     this.playerVelY = 0;
     this.isGrounded = true;
-    // Orient player & camera toward campus bounds center so the arrival view never faces a wall
-    const centerX = (CAMPUS_META.bounds.minX + CAMPUS_META.bounds.maxX) / 2;
-    const centerZ = (CAMPUS_META.bounds.minZ + CAMPUS_META.bounds.maxZ) / 2;
-    const toCenterX = centerX - node.x;
-    const toCenterZ = centerZ - node.z;
-    if (Math.hypot(toCenterX, toCenterZ) > 2) {
-      const lookYaw = Math.atan2(-toCenterX, -toCenterZ);
-      this.playerYaw = lookYaw;
-      this.camYaw = lookYaw;
-    } else {
-      this.playerYaw = CAMPUS_META.spawn.facingRad;
-      this.camYaw = CAMPUS_META.spawn.facingRad;
-    }
+    // 抵達後面向建築；第一校門則面向校園內
+    const lookYaw = Math.atan2(-(found.x - node.x), -(found.z - node.z));
+    this.playerYaw = lookYaw;
+    this.camYaw = lookYaw;
     this.camera.position.copy(this.computeSafeCameraPos());
-    this.camera.lookAt(this.playerPos.x, this.playerPos.y + 2.2, this.playerPos.z);
+    this.camera.lookAt(this.playerPos.x, this.playerPos.y + 1.8, this.playerPos.z);
     this.playerRig.root.position.copy(this.playerPos);
     this.markVisited(found);
     this.recomputeRoute();
@@ -389,45 +366,40 @@ export class CampusEngine {
   }
 
   private computeSafeCameraPos(): THREE.Vector3 {
-    const headX = this.playerPos.x;
-    const headY = this.playerPos.y + 2.4;
-    const headZ = this.playerPos.z;
-    const dirX = Math.sin(this.camYaw) * Math.cos(this.camPitch);
-    const dirY = Math.sin(this.camPitch);
-    const dirZ = Math.cos(this.camYaw) * Math.cos(this.camPitch);
-
+    const head = new THREE.Vector3(this.playerPos.x, this.playerPos.y + 1.9, this.playerPos.z);
+    const dir = new THREE.Vector3(
+      Math.sin(this.camYaw) * Math.cos(this.camPitch),
+      Math.sin(this.camPitch),
+      Math.cos(this.camYaw) * Math.cos(this.camPitch),
+    );
     let safeDist = this.camDist;
-    let blocked = false;
-    const steps = 16;
-    for (let i = 1; i <= steps; i++) {
-      const dist = (this.camDist * i) / steps;
-      const px = headX + dirX * dist;
-      const pz = headZ + dirZ * dist;
-      for (const c of this.colliders) {
-        if (px >= c.minX - 0.8 && px <= c.maxX + 0.8 && pz >= c.minZ - 0.8 && pz <= c.maxZ + 0.8) {
-          safeDist = Math.max(4.5, dist - 1.2);
-          blocked = true;
-          break;
-        }
+    this.cameraBlocked = false;
+    const step = 0.3;
+    for (let d = step; d <= this.camDist; d += step) {
+      const p = head.clone().addScaledVector(dir, d);
+      // collide() 以腳底高度判斷，鏡頭高度減去半身高即可沿用同一份碰撞資料
+      if (this.world.collide({ x: p.x, z: p.z }, p.y - 0.9)) {
+        safeDist = Math.max(0.9, d - step);
+        this.cameraBlocked = true;
+        break;
       }
-      if (blocked) break;
     }
-    this.cameraBlocked = blocked;
-    return new THREE.Vector3(headX + dirX * safeDist, headY + dirY * safeDist, headZ + dirZ * safeDist);
+    const out = head.addScaledVector(dir, safeDist);
+    out.y = Math.max(0.4, out.y);
+    return out;
   }
 
   private recomputeRoute() {
     if (!this.activeTarget) {
-      this.currentRoute = { points: [], nodeIds: [], distance: 0 };
+      this.currentRoute = EMPTY_ROUTE;
       this.lastRouteSignature = '';
       this.rebuildRouteVisual();
       return;
     }
-    this.currentRoute = findRoute(
+    this.currentRoute = this.nav.findRoute(
       this.playerPos.x,
       this.playerPos.z,
       this.activeTarget.targetNodeId,
-      this.colliders,
     );
     const sig = `${this.currentRoute.nodeIds.join('|')}:${Math.round(this.playerPos.x / 2)}:${Math.round(this.playerPos.z / 2)}`;
     if (sig !== this.lastRouteSignature) {
@@ -447,7 +419,7 @@ export class CampusEngine {
       const a = this.currentRoute.points[i - 1];
       const b = this.currentRoute.points[i];
       const segLen = Math.hypot(b.x - a.x, b.z - a.z);
-      const count = Math.max(1, Math.floor(segLen / 4.2));
+      const count = Math.max(1, Math.floor(segLen / 2.2));
       for (let s = 0; s < count; s++) {
         if (this.routeDotPositions.length >= this.maxRouteDots) break;
         const t = s / count;
@@ -459,7 +431,7 @@ export class CampusEngine {
     }
     this.routeMesh.count = this.routeDotPositions.length;
     for (let i = 0; i < this.routeDotPositions.length; i++) {
-      this.routeDummy.position.set(this.routeDotPositions[i].x, 0.38, this.routeDotPositions[i].z);
+      this.routeDummy.position.set(this.routeDotPositions[i].x, 0.45, this.routeDotPositions[i].z);
       this.routeDummy.updateMatrix();
       this.routeMesh.setMatrixAt(i, this.routeDummy.matrix);
     }
@@ -477,39 +449,29 @@ export class CampusEngine {
     }
   }
 
-  private resolveCollisions(nx: number, nz: number): { x: number; z: number } {
-    const r = 0.72;
-    let x = THREE.MathUtils.clamp(nx, CAMPUS_META.bounds.minX + r, CAMPUS_META.bounds.maxX - r);
-    let z = THREE.MathUtils.clamp(nz, CAMPUS_META.bounds.minZ + r, CAMPUS_META.bounds.maxZ - r);
-
+  /** 分段移動，避免高速時穿過薄牆 */
+  private movePlayer(dx: number, dz: number) {
+    const { minX, maxX, minZ, maxZ } = CAMPUS_META.bounds;
+    const n = Math.max(1, Math.ceil(Math.hypot(dx, dz) / 0.2));
     this.lastCollisionId = null;
-    for (const c of this.colliders) {
-      const closestX = THREE.MathUtils.clamp(x, c.minX, c.maxX);
-      const closestZ = THREE.MathUtils.clamp(z, c.minZ, c.maxZ);
-      const dx = x - closestX;
-      const dz = z - closestZ;
-      const distSq = dx * dx + dz * dz;
-      if (distSq < r * r) {
-        this.lastCollisionId = c.id ?? 'obstacle';
-        if (distSq > 0.0001) {
-          const dist = Math.sqrt(distSq);
-          x = closestX + (dx / dist) * r;
-          z = closestZ + (dz / dist) * r;
-        } else {
-          // Push out along shallowest axis
-          const dl = Math.abs(x - c.minX);
-          const dr = Math.abs(c.maxX - x);
-          const dt = Math.abs(z - c.minZ);
-          const db = Math.abs(c.maxZ - z);
-          const m = Math.min(dl, dr, dt, db);
-          if (m === dl) x = c.minX - r;
-          else if (m === dr) x = c.maxX + r;
-          else if (m === dt) z = c.minZ - r;
-          else z = c.maxZ + r;
-        }
-      }
+    for (let i = 0; i < n; i++) {
+      const p = {
+        x: THREE.MathUtils.clamp(this.playerPos.x + dx / n, minX, maxX),
+        z: THREE.MathUtils.clamp(this.playerPos.z + dz / n, minZ, maxZ),
+      };
+      if (this.world.collide(p, this.playerPos.y)) this.lastCollisionId = 'obstacle';
+      this.playerPos.x = p.x;
+      this.playerPos.z = p.z;
+      this.followGround();
     }
-    return { x, z };
+  }
+
+  /** 站在台階、平台或天橋上時貼合地面，踏空則開始下落 */
+  private followGround() {
+    if (!this.isGrounded) return;
+    const g = this.world.ground(this.playerPos.x, this.playerPos.z, this.playerPos.y);
+    if (g < this.playerPos.y - 0.6) this.isGrounded = false;
+    else this.playerPos.y = g;
   }
 
   private animate = () => {
@@ -533,7 +495,7 @@ export class CampusEngine {
 
     const inputLen = Math.hypot(inputForward, inputRight);
     const sprint = this.keys.has('shift');
-    const moveSpeed = sprint ? 16.5 : 10.2;
+    const moveSpeed = sprint ? 10 : 5;
 
     if (inputLen > 0.05) {
       const nf = inputForward / Math.max(1, inputLen);
@@ -553,13 +515,8 @@ export class CampusEngine {
 
       const prevX = this.playerPos.x;
       const prevZ = this.playerPos.z;
-      const next = this.resolveCollisions(
-        this.playerPos.x + moveX * moveSpeed * dt,
-        this.playerPos.z + moveZ * moveSpeed * dt,
-      );
-      this.playerPos.x = next.x;
-      this.playerPos.z = next.z;
-      const actualDist = Math.hypot(next.x - prevX, next.z - prevZ);
+      this.movePlayer(moveX * moveSpeed * dt, moveZ * moveSpeed * dt);
+      const actualDist = Math.hypot(this.playerPos.x - prevX, this.playerPos.z - prevZ);
       this.lastSpeed = dt > 0 ? actualDist / dt : 0;
 
       // Stuck check for AI acceptance
@@ -585,8 +542,9 @@ export class CampusEngine {
     if (!this.isGrounded || this.playerVelY > 0) {
       this.playerPos.y += this.playerVelY * dt;
       this.playerVelY -= 24 * dt;
-      if (this.playerPos.y <= 0) {
-        this.playerPos.y = 0;
+      const floor = this.world.ground(this.playerPos.x, this.playerPos.z, this.playerPos.y);
+      if (this.playerVelY <= 0 && this.playerPos.y <= floor) {
+        this.playerPos.y = floor;
         this.playerVelY = 0;
         this.isGrounded = true;
       }
@@ -599,7 +557,9 @@ export class CampusEngine {
     // Smooth orbit camera behind player with obstacle pull-in
     const safeCam = this.computeSafeCameraPos();
     this.camera.position.lerp(safeCam, Math.min(1, dt * 8.5));
-    this.camera.lookAt(this.playerPos.x, this.playerPos.y + 2.2, this.playerPos.z);
+    this.camera.lookAt(this.playerPos.x, this.playerPos.y + 1.8, this.playerPos.z);
+
+    this.updateEnvironment(this.playerPos.x, this.playerPos.z, this.camera);
 
     // Animate waypoints & beacon
     this.updateWaypoints(elapsed, this.unlockedWaypointIds);
@@ -612,7 +572,7 @@ export class CampusEngine {
       for (let i = 0; i < this.routeDotPositions.length; i++) {
         this.routeDummy.position.set(
           this.routeDotPositions[i].x,
-          0.38 + Math.sin(elapsed * 4.5 - i * 0.45) * 0.16,
+          0.45 + Math.sin(elapsed * 4.5 - i * 0.45) * 0.16,
           this.routeDotPositions[i].z,
         );
         this.routeDummy.updateMatrix();
@@ -625,10 +585,10 @@ export class CampusEngine {
     let closest: DestinationItem | null = null;
     let closestDist = 11;
     for (const dest of this.destinations) {
-      const node = getNavNode(dest.targetNodeId);
+      const node = this.goals.get(dest.id);
       if (!node) continue;
       const d = Math.hypot(this.playerPos.x - node.x, this.playerPos.z - node.z);
-      if (d < 7.5) {
+      if (d < 5) {
         this.markVisited(dest);
       }
       if (d < closestDist) {
@@ -643,10 +603,10 @@ export class CampusEngine {
     }
 
     if (this.activeTarget) {
-      const node = getNavNode(this.activeTarget.targetNodeId);
+      const node = this.goals.get(this.activeTarget.id);
       if (node) {
         const dist = Math.hypot(this.playerPos.x - node.x, this.playerPos.z - node.z);
-        if (dist < 6.8 && this.lastArrivedTargetId !== this.activeTarget.id) {
+        if (dist < 4.5 && this.lastArrivedTargetId !== this.activeTarget.id) {
           this.lastArrivedTargetId = this.activeTarget.id;
           this.markVisited(this.activeTarget);
           this.callbacks.onArrive(this.activeTarget);
@@ -666,10 +626,29 @@ export class CampusEngine {
     this.renderer.render(this.scene, this.camera);
   };
 
+  private walkRoute(id: string, maxSeconds = 300) {
+    const goal = this.goals.get(id);
+    if (!goal || !this.setTarget(id)) return { arrived: false, seconds: 0, distance: 0 };
+    const { points, distance } = this.currentRoute;
+    const dt = 1 / 30;
+    let k = 1;
+    let t = 0;
+    for (; t < maxSeconds && k < points.length; t += dt) {
+      const dx = points[k].x - this.playerPos.x;
+      const dz = points[k].z - this.playerPos.z;
+      const d = Math.hypot(dx, dz);
+      if (d < 0.35) k++;
+      else this.movePlayer((dx / d) * 5 * dt, (dz / d) * 5 * dt);
+    }
+    const left = Math.hypot(goal.x - this.playerPos.x, goal.z - this.playerPos.z);
+    this.recomputeRoute();
+    return { arrived: left < 1, seconds: Math.round(t), distance: Math.round(distance) };
+  }
+
   private getSnapshot(): EngineSnapshot {
     let targetInfo: EngineSnapshot['target'] = null;
     if (this.activeTarget) {
-      const node = getNavNode(this.activeTarget.targetNodeId);
+      const node = this.goals.get(this.activeTarget.id);
       const dist = node
         ? Math.hypot(this.playerPos.x - node.x, this.playerPos.z - node.z)
         : 0;
@@ -726,6 +705,7 @@ export class CampusEngine {
       window.__MINGDAO_TEST__ = {
         setTarget: (id) => this.setTarget(id),
         teleportTo: (id) => this.teleportTo(id),
+        walkRoute: (id, maxSeconds) => this.walkRoute(id, maxSeconds),
       };
     }
   }
