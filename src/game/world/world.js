@@ -395,18 +395,54 @@ export function buildWorld(D, scene, roomKind = () => 0) { // roomKind(x, z, y)�
       }
     }
     if (rf === 'slate') { const b3 = pt === D.buildings.find(q => q.id === 'mingheng').model.parts[0], a = offset(p, .7), b = offset(p, -3.4); for (let i = 0; i < n; i++) { const j = (i + 1) % n, L = Math.hypot(a[j][0] - a[i][0], a[j][1] - a[i][1]) / 3; S.quad(b3 ? 'metalroof' : 'slate', [a[j][0], top, a[j][1]], [a[i][0], top, a[i][1]], [b[i][0], top + 1.7, b[i][1]], [b[j][0], top + 1.7, b[j][1]], [0, 0, L, 0, L, 1, 0, 1]); } S.cap(b3 ? 'metalroof' : 'roof', b, top + 1.7); S.cap('concrete', a, top - .01, false); }
-    if (rf === 'white') { S.prism(offset(p, 1.1), top, top + .95, 'white', 'rooflight', 'slabUnder'); }
+    if (rf === 'white') {
+      // 明倫堂屋簷（第 13 批，照片 08）：白色平屋簷加厚、再往外伸，簷下自然投陰影
+      const mOut = bd.id === 'minglun' ? 1.55 : 1.1;
+      const mH = bd.id === 'minglun' ? 1.25 : .95;
+      S.prism(offset(p, mOut), top, top + mH, 'white', 'rooflight', 'slabUnder');
+    }
     if (rf === 'tower') { S.prism(offset(p, 1.3), top, top + .3, W, W, 'slabUnder'); if (!LOW) for (let i = 0; i < n; i++) { const L = len(i), k = Math.round(L / 1.9); for (let j = 0; j < k; j++) { const c = at(i, (j + .5) / k, .6); S.box('concrete', c[0], c[1], .18, 1.3, top - .32, top, ...dir(i)); } } S.prism(offset(p, -.9), top + .3, top + 3.4, W, 'roof'); }
     if (rf === 'hip') { const c = [0, 1].map(k => p.reduce((s, v) => s + v[k], 0) / n), e = offset(p, 1.5), q = e.map(v => [c[0] + (v[0] - c[0]) * .3, c[1] + (v[1] - c[1]) * .55]); for (let i = 0; i < n; i++) { const j = (i + 1) % n; S.quad('tile', [e[j][0], top - .1, e[j][1]], [e[i][0], top - .1, e[i][1]], [q[i][0], top + 2.6, q[i][1]], [q[j][0], top + 2.6, q[j][1]]); } S.cap('tile', q, top + 2.6); }
     if (pt.gate) { for (let l = B + V; l < B + F; l++); }
-    function luntang(a, b, N, L) { // 明倫堂正面 7 開間
+    function luntang(a, b, N, L) { // 明倫堂正面 7 開間（第 13 批，照片 08）：立體凸柱＋拱圈厚邊＋深退門廊薄白雨棚＋1.5 倍金字
       const q = t => [a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t], u = [(b[0] - a[0]) / L, (b[1] - a[1]) / L];
-      for (let k = 0; k < 7; k++) { const A = q(k / 7), E = q((k + 1) / 7); S.wall((k === 0 || k === 6 ? 'ac' : k > 1 && k < 5 ? 'ad' : 'a') + '*', A, E, 0, top, [0, 0, 1, 0, 1, 1, 0, 1]); }
-      for (let k = 0; k <= 7; k++) { const c = q(Math.min(.993, Math.max(.007, k / 7))); block('white', c[0] + N[0] * .2, c[1] + N[1] * .2, .5, .75, 0, top, ...u); }
+      const bw = L / 7;
+      for (let k = 0; k < 7; k++) {
+        const A = q(k / 7), E = q((k + 1) / 7);
+        S.wall((k === 0 || k === 6 ? 'ac' : k > 1 && k < 5 ? 'ad' : 'a') + '*', A, E, 0, top, [0, 0, 1, 0, 1, 1, 0, 1]);
+        // 拱圈內側平滑 16 段立體弧邊（使用 S.quad 依右手法則產生正確朝外法線，完全無階梯鋸齒）
+        if (!LOW) {
+          const mid = q((k + .5) / 7), rx = bw * (108 / 256), ry = top * (108 / 576), archY = top * (1 - 128 / 576);
+          const pad = .26, dIn = -.02, dOut = .42, segs = 16;
+          const pt3 = (t, ex, ey, d) => [mid[0] + u[0] * Math.cos(t) * ex + N[0] * d, archY + Math.sin(t) * ey, mid[1] + u[1] * Math.cos(t) * ex + N[1] * d];
+          for (let s = 0; s < segs; s++) {
+            const t0 = Math.PI * s / segs, t1 = Math.PI * (s + 1) / segs;
+            const i0 = pt3(t0, rx, ry, dOut), i1 = pt3(t1, rx, ry, dOut);
+            const o0 = pt3(t0, rx + pad, ry + pad * (ry / rx), dOut), o1 = pt3(t1, rx + pad, ry + pad * (ry / rx), dOut);
+            const ib0 = pt3(t0, rx, ry, dIn), ib1 = pt3(t1, rx, ry, dIn);
+            const ob0 = pt3(t0, rx + pad, ry + pad * (ry / rx), dIn), ob1 = pt3(t1, rx + pad, ry + pad * (ry / rx), dIn);
+            S.quad('white', i0, i1, o1, o0);
+            S.quad('neutral', i0, ib0, ib1, i1);
+            S.quad('white', ob0, o0, o1, ob1);
+          }
+        }
+      }
+      // 白柱明顯往外凸（厚 0.62、深 1.15），與內退磚面拉出深度
+      for (let k = 0; k <= 7; k++) { const c = q(Math.min(.993, Math.max(.007, k / 7))); block('white', c[0] + N[0] * .36, c[1] + N[1] * .36, .62, 1.12, 0, top, ...u); }
       const c = q(.5), f = (o, w, d, y0, y1, m, t) => S.box(m, c[0] + N[0] * o, c[1] + N[1] * o, w, d, y0, y1, ...u, t);
-      f(2.2, L * 3 / 7 + 2.4, 4.4, 4.35, 4.7, 'white'); for (const k of [2, 3, 4, 5]) { const s = q(k / 7); block('white', s[0] + N[0] * 3.6, s[1] + N[1] * 3.6, .35, .35, 0, 4.4, ...u); }
+      // 薄白板雨棚（厚 0.22m，邊緣乾淨）＋方柱支撐，門廊兩側加厚牆與天花板深度（不動樓梯／花台／台階／碰撞）
+      f(2.4, L * 3 / 7 + 2.5, 4.7, 4.5, 4.72, 'white');
+      if (!LOW) {
+        f(2.35, L * 3 / 7 + 2.2, 4.5, 4.44, 4.5, 'neutral');
+        for (const s of [-1, 1]) {
+          const wPos = q(3.5 / 7 + s * 1.5 / 7);
+          S.box('white', wPos[0] + N[0] * .75, wPos[1] + N[1] * .75, .28, 1.6, 0, 4.5, ...u);
+        }
+      }
+      for (const k of [2, 3, 4, 5]) { const s = q(k / 7); block('white', s[0] + N[0] * 3.85, s[1] + N[1] * 3.85, .36, .36, 0, 4.5, ...u); }
       for (let k = 0; k < 3; k++) { const w = L * .62 + (2 - k) * 1.2, d = 5 + (2 - k) * .5; f(d / 2, w, d, 0, .16 * (k + 1), 'granite', k === 2 ? 'brick' : 'granite'); surface(rect(c[0] + N[0] * d / 2, c[1] + N[1] * d / 2, w, d, ...u), .16 * (k + 1)); }
-      sign({ text: '明倫堂', x: c[0] + N[0] * .12, z: c[1] + N[1] * .12, y: 8.5, nx: N[0], nz: N[1], h: 1.35, color: '#ffd03a', vertical: true });
+      // 「明倫堂」三金字放大至約 1.5 倍（2.02m），完整置於薄白雨棚上方中間拱面，絕不被遮住
+      sign({ text: '明倫堂', x: c[0] + N[0] * .2, z: c[1] + N[1] * .2, y: 8.85, nx: N[0], nz: N[1], h: 2.02, color: '#ffd03a', vertical: true });
     }
   }
   const partAll = D.buildings.flatMap(b => b.model.parts.map(p => p.footprint));
