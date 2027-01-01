@@ -88,12 +88,12 @@ float wave(vec2 p){
   return sin(p.x + sin(p.y * 0.87 + 1.3)) * cos(p.y - sin(p.x * 0.79 - 0.7));
 }
 float fb(vec2 p){
-  float s = 0.5, a = 0.28;
+  float s = 0.5, a = 0.25;
   mat2 rot = mat2(0.80, -0.60, 0.60, 0.80);
-  for (int i = 0; i < 4; i++) {
+  for (int i = 0; i < 6; i++) {
     s += a * wave(p);
-    p = rot * p * 1.92 + vec2(3.1, 1.7);
-    a *= 0.48;
+    p = rot * p * 2.03 + vec2(3.1, 1.7);
+    a *= 0.56;
   }
   return clamp(s, 0.0, 1.0);
 }

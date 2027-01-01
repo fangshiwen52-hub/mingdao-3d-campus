@@ -424,7 +424,16 @@ void main(){
     vec2 diff = (vUv - uSunScreen) * vec2(uAspect, 1.0);
     float d = length(diff);
     // 柔和指數衰減米氏散射光暈：完全沒有平面邊緣
-    float mie = (exp(-d * 1.9) * 0.14 + exp(-d * 5.0) * 0.18) * uDuskGlow;
+    // 太陽被大樓或樹擋住時收掉光暈，才不會像光穿過牆
+    float seen = 0.0;
+    for (int i = 0; i < 5; i++) {
+      vec2 o = i == 0 ? vec2(0.0) : vec2(i < 3 ? (i == 1 ? 0.012 : -0.012) : 0.0, i < 3 ? 0.0 : (i == 3 ? 0.016 : -0.016));
+      vec2 q = uSunScreen + o;
+      float off = step(q.x, 0.0) + step(1.0, q.x) + step(q.y, 0.0) + step(1.0, q.y);
+      float l = dot(max(texture2D(tDiffuse, clamp(q, 0.002, 0.998)).rgb, vec3(0.0)), vec3(0.2126, 0.7152, 0.0722));
+      seen += (off > 0.5 ? 0.4 : smoothstep(0.9, 1.8, l)) * 0.2;
+    }
+    float mie = mix(0.1, 1.0, seen) * (exp(-d * 1.9) * 0.14 + exp(-d * 5.0) * 0.18) * uDuskGlow;
     // 沿太陽方向 10 階徑向取樣，只採集亮天空／地平線光，讓建築與樹木自然遮出黃昏霧光
     vec2 rayStep = (uSunScreen - vUv) * (0.62 / 10.0);
     vec2 p = vUv;

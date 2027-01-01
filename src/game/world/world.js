@@ -123,15 +123,13 @@ export function buildWorld(D, scene, roomKind = () => 0) { // roomKind(x, z, y)�
     // 立面層次
     const doorAt = (c, l, m = .3) => I?.openings.some(o => o.levels.includes(l) && Math.hypot(o.a[0] - o.b[0], o.a[1] - o.b[1]) / 2 + m > Math.hypot((o.a[0] + o.b[0]) / 2 - c[0], (o.a[1] + o.b[1]) / 2 - c[1])), upright = (c, m, draw, lo = solidFrom, hi = top) => { let from = lo; for (let l = B; l < B + F; l++) if (doorAt(c, l, m)) { if (y(l) > from + .05) draw(from, y(l)); from = Math.max(from, y(l) + 2.7); } if (hi > from + .05) draw(from, hi); }; // 直立構件遇到門口就斷開
     const holes0 = i => I?.openings.some(o => o.levels.includes(0) && [o.a, o.b].every(q => { const e = nearest(q[0], q[1], p[i], p[(i + 1) % n]); return Math.hypot(e[0] - q[0], e[1] - q[1]) < 1.2; }));
-    // 明道樓陽台（照片 02、03、27、34）：厚實波浪白色橫帶＋兩階下緣線腳＋深色走廊天花對比＋加厚不鏽鋼扶手與立柱；尺寸為目視推估
+    // 明道樓陽台（照片 02、03、27、34）：厚實波浪白色橫帶＋兩階下緣線腳＋加厚不鏽鋼扶手與立柱；尺寸為目視推估
     const lipA = offset(p, bd.id === 'mingdao' ? .48 : .34), lipMid = offset(p, .28), lipD = offset(p, .56), lipB = offset(p, .13), sill = (i, d, h0, h1, l, m = W) => { const c = at(i, .5, d); S.box(m, c[0], c[1], len(i) + .03, .05, y(l) + h0, y(l) + h1, ...dir(i)); };
-    const balcony = (i, l, isCorr = true) => {
+    const balcony = (i, l) => {
       if (bd.id !== 'mingdao') return;
       band(i, y(l) - .62, y(l) - .38, W, lipA, lipB);
       if (!LOW) {
         band(i, y(l) - .38, y(l) - .18, W, lipMid, lipB);
-        // 走廊深色背陰天花內襯（只加在主量體波浪走廊 C，不覆蓋架空圓盤底面 b），拉出照片中一深一淺的橫條節奏
-        if (isCorr) band(i, y(l) - .64, y(l) - .56, 'mdCorridor', offset(p, -.02), offset(p, -2.55));
         sill(i, .16, .72, .78, l, W);
         sill(i, -.12, .94, .99, l, 'metal');
         const L = len(i), k = Math.max(1, Math.round(L / 1.4));
@@ -147,7 +145,7 @@ export function buildWorld(D, scene, roomKind = () => 0) { // roomKind(x, z, y)�
           const holed = gaps.some(g => (g[3] ?? [1]).includes(l)) && (bd.id !== 'mingdao' || Array.from({ length: Math.max(1, Math.ceil(L / .8)) }, (_, k, q = Math.max(1, Math.ceil(L / .8))) => gapped(at(i, k / q), at(i, (k + 1) / q), l)).some(Boolean));
           if (holed) { const parts = Math.max(1, Math.ceil(L / .8)); for (let k = 0; k < parts; k++) { const a = at(i, k / parts), b = at(i, (k + 1) / parts); if (gapped(a, b, l)) continue; if (parts === 1) band(i, y(l) - .5, y(l) + .72); else { const c = [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2]; S.box(W, c[0], c[1], L / parts + .05, .26, y(l) - .5, y(l) + .72, ...u); } const c = at(i, (k + .5) / parts); S.box('glassrail', c[0], c[1], L / parts, .05, y(l) + .72, y(l) + 1.12, ...u); solid(rect(c[0], c[1], L / parts + .1, .3, ...u), y(l) - .4, y(l) + 1.1); } continue; }
           if (s === 'k') { band(i, y(l) - .55, y(l) + .35); for (const h of [.55, .8, 1.05]) { const c = at(i, .5); S.box('metal', c[0], c[1], L, .05, y(l) + h, y(l) + h + .05, ...u); } }
-          else if (s === 'C' || s === 'b') { band(i, y(l) - (bd.id === 'mingdao' ? .62 : .5), y(l) + (bd.id === 'mingdao' ? .76 : .72)); balcony(i, l, s === 'C'); const c = at(i, .5); S.box('glassrail', c[0], c[1], L, bd.id === 'mingdao' ? .07 : .05, y(l) + .72, y(l) + 1.12, ...u); if (bd.id === 'mingdao') solid(rect(c[0], c[1], L + .1, .3, ...u), y(l) - .4, y(l) + 1.1); }
+          else if (s === 'C' || s === 'b') { band(i, y(l) - (bd.id === 'mingdao' ? .62 : .5), y(l) + (bd.id === 'mingdao' ? .76 : .72)); balcony(i, l); const c = at(i, .5); S.box('glassrail', c[0], c[1], L, bd.id === 'mingdao' ? .07 : .05, y(l) + .72, y(l) + 1.12, ...u); if (bd.id === 'mingdao') solid(rect(c[0], c[1], L + .1, .3, ...u), y(l) - .4, y(l) + 1.1); }
           else { band(i, y(l) - .45, y(l) + .84); const c = at(i, .5, .07); S.box('roofdark', ...at(i, .5), L, .1, y(l) + .84, y(l) + .97, ...u); S.box(W, c[0], c[1], L, .46, y(l) + .97, y(l) + 1.1, ...u); S.box(W, ...at(i, .5, .2), L, .2, y(l) - .45, y(l) - .3, ...u); if (pt.walk) solid(rect(c[0], c[1], L + .1, .3, ...u), y(l) - .4, y(l) + 1.1); }
         }
         if (s !== 'b') { band(i, top - .55, top + .12); const step = s === 'C' ? 6.2 : 4.2; if (L > 3) { const k = Math.max(1, Math.round(L / step)); for (let j = 0; j <= k; j++) { const c = at(i, Math.min(1 - .25 / L, Math.max(.25 / L, j / k)), -.42); if (gaps.some(g => g[3] && Math.hypot(c[0] - g[0], c[1] - g[1]) < g[2] + .3)) continue; block(W, c[0], c[1], .42, .5, solidFrom, top, ...u); } } else { run += L; if (run > step) { run = 0; const c = at(i, .5, -.7); S.cyl(W, c[0], c[1], .32, 0, top, 12); solid(rect(c[0], c[1], .6, .6), 0, top); } } }
