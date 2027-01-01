@@ -38,7 +38,31 @@ export function buildWorld(D, scene, roomKind = () => 0) { // roomKind(x, z, y)�
     const c = g.flush ? null : curbKinds[g.kind], onTrack = (a, b) => D.ground.layers.some(t => t.kind === 'track' && [.02, .25, .5, .75, .98].some(k => inside(a[0] + (b[0] - a[0]) * k, a[1] + (b[1] - a[1]) * k, t.footprint)));
     if (c && g.id !== 'g46') p.forEach((a, i) => { const b = p[(i + 1) % p.length], m = Math.max(1, Math.ceil(Math.hypot(b[0] - a[0], b[1] - a[1]) / 2)), f = k => [a[0] + (b[0] - a[0]) * k / m, a[1] + (b[1] - a[1]) * k / m]; let s0 = -1; for (let k = 0; k <= m; k++) { const ok = k < m && !onTrack(f(k), f(k + 1)); if (ok && s0 < 0) s0 = k; if (!ok && s0 >= 0) { S.strip(c[0], [f(s0), f(k)], .22, 0, c[1]); s0 = -1; } } }); // 路緣石不畫在跑道上
     if (g.kind === 'water') solid(p, -1, .8);
+    if (g.id === 'g66') lotus(p); if (g.id === 'pavilion-pond') cascade(g.footprint);
     if (g.kind === 'parking') parking(p);
+  }
+  function lotus(p) { // 明謹大樓旁的蓮池（使用者口述有蓮花）：浮葉、挺水葉與蓮花，數量和位置為示意
+    let q = 7; const rnd = () => (q = q * 16807 % 2147483647) / 2147483647, xs = p.map(v => v[0]), zs = p.map(v => v[1]), x0 = Math.min(...xs), x1 = Math.max(...xs), z0 = Math.min(...zs), z1 = Math.max(...zs);
+    const spots = (n, gap) => { const o = []; for (let t = 0; t < 4000 && o.length < n; t++) { const c = [x0 + rnd() * (x1 - x0), z0 + rnd() * (z1 - z0)]; if ([[gap, 0], [-gap, 0], [0, gap], [0, -gap]].every(d => inside(c[0] + d[0], c[1] + d[1], p)) && o.every(e => Math.hypot(e[0] - c[0], e[1] - c[1]) > gap * 1.25)) o.push(c); } return o; };
+    const merge = gs => { const pos = [], col = []; for (const [g, c] of gs) { const n = g.index ? g.toNonIndexed() : g, a = n.attributes.position, k = new THREE.Color(c); for (let i = 0; i < a.count; i++) { pos.push(a.getX(i), a.getY(i), a.getZ(i)); col.push(k.r, k.g, k.b); } } const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setAttribute('color', new THREE.Float32BufferAttribute(col, 3)); g.computeVertexNormals(); return g; };
+    const mat = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: .7, side: THREE.DoubleSide }), D3 = new THREE.Object3D();
+    const put = (g, list, s0, s1, y, tint) => { const o = new THREE.InstancedMesh(g, mat, list.length), c = new THREE.Color(); list.forEach((v, i) => { D3.position.set(v[0], y + rnd() * .03, v[1]); D3.rotation.set(0, rnd() * 6.28, 0); D3.scale.setScalar(s0 + rnd() * (s1 - s0)); D3.updateMatrix(); o.setMatrixAt(i, D3.matrix); const k = 1 - rnd() * tint; o.setColorAt(i, c.setRGB(k, k, k * .9)); }); o.receiveShadow = true; o.frustumCulled = false; scene.add(o); };
+    const petal = (len, w, lean, y, a) => new THREE.BufferGeometry().setAttribute('position', new THREE.Float32BufferAttribute([0, y, 0, len * .55, y + lean * .5, -w, len * .55, y + lean * .5, w, len * .55, y + lean * .5, w, len * .55, y + lean * .5, -w, len, y + lean, 0], 3)).rotateY(a);
+    const stem = h => [new THREE.CylinderGeometry(.018, .022, h, 5, 1, true).translate(0, h / 2, 0), '#5f8a3c'], pads = spots(LOW ? 60 : 95, .42), tall = spots(LOW ? 16 : 26, .6), bloom = spots(LOW ? 10 : 16, .7);
+    put(merge([[new THREE.CircleGeometry(.5, 16, .2, 5.9).rotateX(-Math.PI / 2), '#4f8f45']]), pads, .6, 1.1, .05, .35);
+    put(merge([stem(.75), [new THREE.ConeGeometry(.48, .14, 14, 1, true).rotateX(Math.PI).translate(0, .8, 0), '#5d9c4b']]), tall, .7, 1.15, 0, .3);
+    put(merge([stem(.9), ...Array.from({ length: 8 }, (_, i) => [petal(.25, .075, .1, .9, i * .785), '#ef9fbe']), ...Array.from({ length: 6 }, (_, i) => [petal(.17, .06, .2, .9, i * 1.047 + .4), '#f8c9da']), [new THREE.CylinderGeometry(.055, .03, .07, 8).translate(0, .96, 0), '#e2c64a']]), bloom, .8, 1.15, 0, .12);
+  }
+  function cascade(f) { // 兆棠亭旁池塘（使用者口述有高低流動）：兩層石砌高池往下流，層數與高度為示意
+    const at = (s, t, y) => [f[0][0] + (f[1][0] - f[0][0]) * s + (f[3][0] - f[0][0]) * t, y, f[0][1] + (f[1][1] - f[0][1]) * s + (f[3][1] - f[0][1]) * t], R4 = (a, b, c, d) => orient([at(a, c), at(b, c), at(b, d), at(a, d)].map(v => [v[0], v[2]]));
+    const map = new THREE.CanvasTexture(cv(128, 128, g => { g.fillStyle = '#5fa9bd'; g.fillRect(0, 0, 128, 128); for (let i = 0; i < 90; i++) { g.fillStyle = `rgba(255,255,255,${.08 + (i * 37 % 20) / 90})`; const y = i * 53 % 128, h = 14 + i * 29 % 40; for (const k of [0, -128]) g.fillRect(i * 71 % 128, y + k, 1 + i % 3, h); } })); map.wrapS = map.wrapT = THREE.RepeatWrapping; map.colorSpace = THREE.SRGBColorSpace;
+    const P = [], U = [], quad = (a, b, c, d, v0, v1) => { P.push(...a, ...d, ...b, ...b, ...d, ...c); U.push(0, v0, 0, v1, 3, v0, 3, v0, 0, v1, 3, v1); };
+    const tiers = [[.04, .96, .02, .3, .95], [.02, .98, .3, .6, .55]]; let v = 0;
+    tiers.forEach(([s0, s1, t0, t1, y], i) => { const low = i ? .02 : tiers[1][4]; S.prism(R4(s0, s1, t0, t1), 0, y - .06, 'granite', 'granite'); solid(R4(s0, s1, t0, t1), -1, 1.9);
+      for (const q of [[s0, s0 + .05, t0, t1], [s1 - .05, s1, t0, t1], ...(i ? [] : [[s0, s1, t0, t0 + .06]])]) S.prism(R4(...q), y - .06, y + .12, 'granite', 'granite');
+      const a = s0 + .05, b = s1 - .05; quad(at(a, t0, y), at(b, t0, y), at(b, t1 + .006, y), at(a, t1 + .006, y), v, v - .8); v -= .8; quad(at(a, t1 + .006, y), at(b, t1 + .006, y), at(b, t1 + .03, low), at(a, t1 + .03, low), v, v - .35); v -= .35; });
+    const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(P, 3)); g.setAttribute('uv', new THREE.Float32BufferAttribute(U, 2)); g.computeVertexNormals();
+    const o = new THREE.Mesh(g, new THREE.MeshStandardMaterial({ map, roughness: .18, metalness: .05, side: THREE.DoubleSide })); o.receiveShadow = true; if (!matchMedia('(prefers-reduced-motion: reduce)').matches) o.onBeforeRender = () => { map.offset.y = performance.now() / 2600 % 1; }; scene.add(o);
   }
   function parking(p) { // 停車格為示意
     let k = 0, best = 0; p.forEach((a, i) => { const b = p[(i + 1) % p.length], L = Math.hypot(b[0] - a[0], b[1] - a[1]); if (L > best) best = L, k = i; });
@@ -103,18 +127,18 @@ export function buildWorld(D, scene, roomKind = () => 0) { // roomKind(x, z, y)�
             box(W, (t0 + t1) / 2, w, 0, 1.05); box(W, (t0 + t1) / 2, w, 2.5, fh); for (const t of [t0 - .15 + e / 2, t1 + .15 - e / 2]) box(W, t, e, 1.05, 2.5); for (const v of [1.05, 2.44]) box('metal', (t0 + t1) / 2, w - e * 2, v, v + .06, .1); for (const t of [t0 + e - .12, (t0 + t1) / 2, t1 - e + .12]) box('metal', t, .06, 1.05, 2.5, .1);
           } }
         if (key === 'p' || pt.palette === 'gray') { if (holes.length) { for (let l = B + V; l < B + F; l++) if (!cut(0, eL, l)) S.wall(W, a, b, y(l), y(l + 1)); } else if (gaps.some(g => g[3] && Math.hypot((a[0] + b[0]) / 2 - g[0], (a[1] + b[1]) / 2 - g[1]) < g[2])) { for (let l = B + V; l < B + F; l++) if (!gapped(a, b, l)) S.wall(W, a, b, y(l), y(l + 1)); } else S.wall(W, a, b, solidFrom, top); continue; }
-        const bay = s === 'm' ? 7.4 : s === 'h' ? 5.7 : s === 'G' ? 5 : s === 'g' || s === 'D' ? 3.6 : 4.2, nb = Math.max(1, Math.round(L / bay)), full = s === 'm';
+        const bay = s === 'm' ? 7.4 : s === 'h' ? 5.7 : s === 'G' ? 5 : s === 'g' || s === 'D' ? 3.6 : 4.2, nb = bd.id === 'mingjin' && s === 'L' ? 4 : Math.max(1, Math.round(L / bay)), full = s === 'm';
         for (let l = B + V; l < (full ? B + V + 1 : B + F); l++) for (let k = 0; k < nb; k++) {
           const q = t => [a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t], f = Math.min(1, L / bay / nb * 1.0), dark = pt.dark && l < B + pt.dark;
-          // 明遠大樓（對照圖 07）：正面實牆＋小藍窗（靠校名 e7 較寬），10F 退縮為深色玻璃帶
+          // 明謹大樓（對照圖 06）＋明遠大樓（對照圖 07）：合併保留 elevglass、mjglass、mjtopwin 與明遠實牆寬窗／10F 內退玻璃
           const isMyTop10 = bd.id === 'mingyuan' && s === 'G' && l === B + F - 1;
-          const kk = dark ? 'd' : key === 'g' && pt.palette === 'darkglass' ? 'k' : isMyTop10 ? 'k' : bd.id === 'mingyuan' && s === 'G' && i === 7 ? 'mywide' : key;
+          const kk = dark ? 'd' : key === 'g' && pt.palette === 'darkglass' ? (bd.id === 'mingzhi' ? 'elevglass' : 'k') : bd.id === 'mingjin' && key === 'g' ? 'mjglass' : bd.id === 'mingjin' && s === 'L' && l === B + F - 1 ? 'mjtopwin' : isMyTop10 ? 'k' : bd.id === 'mingyuan' && s === 'G' && i === 7 ? 'mywide' : key;
           if (holes.length && cut(k / nb * L, (k + 1) / nb * L, l)) continue;
           if (isMyTop10) {
             const cA = [q(k / nb)[0] - N[0] * .45, q(k / nb)[1] - N[1] * .45], cB = [q((k + 1) / nb)[0] - N[0] * .45, q((k + 1) / nb)[1] - N[1] * .45];
             S.wall('k*', cA, cB, y(l), y(l + 1), cell(f, 0));
           } else {
-            S.wall(kk + (R() < .5 ? '*' : ''), q(k / nb), q((k + 1) / nb), y(l), y(l + 1), cell(f, kk === 'c' ? roomKind(...q((k + .5) / nb), y(l)) : 0));
+            S.wall(kk === 'elevglass' ? kk : kk + (R() < .5 ? '*' : ''), q(k / nb), q((k + 1) / nb), y(l), y(l + 1), kk === 'elevglass' ? [0, 0, 1, 0, 1, 1, 0, 1] : cell(f, kk === 'c' ? roomKind(...q((k + .5) / nb), y(l)) : 0));
           }
         }
       }
@@ -131,6 +155,10 @@ export function buildWorld(D, scene, roomKind = () => 0) { // roomKind(x, z, y)�
     // 立面層次
     const doorAt = (c, l, m = .3) => I?.openings.some(o => o.levels.includes(l) && Math.hypot(o.a[0] - o.b[0], o.a[1] - o.b[1]) / 2 + m > Math.hypot((o.a[0] + o.b[0]) / 2 - c[0], (o.a[1] + o.b[1]) / 2 - c[1])), upright = (c, m, draw, lo = solidFrom, hi = top) => { let from = lo; for (let l = B; l < B + F; l++) if (doorAt(c, l, m)) { if (y(l) > from + .05) draw(from, y(l)); from = Math.max(from, y(l) + 2.7); } if (hi > from + .05) draw(from, hi); }; // 直立構件遇到門口就斷開
     const holes0 = i => I?.openings.some(o => o.levels.includes(0) && [o.a, o.b].every(q => { const e = nearest(q[0], q[1], p[i], p[(i + 1) % n]); return Math.hypot(e[0] - q[0], e[1] - q[1]) < 1.2; }));
+    // 輸智大樓與明智樓（第 12 批，照片 03、04）：排除第一校門門廳 pt.gate；不動碰撞、招牌或天花板亮度
+    const sz = (bd.id === 'shuzhi' || bd.id === 'mingzhi') && !pt.gate;
+    const szElev = bd.id === 'mingzhi' && pt.palette === 'darkglass';
+    const szA = offset(p, .18), szLip = offset(p, .24);
     // 明道樓陽台（照片 02、03、27、34）：厚實波浪白色橫帶＋兩階下緣線腳＋加厚不鏽鋼扶手與立柱；尺寸為目視推估
     const lipA = offset(p, bd.id === 'mingdao' ? .48 : .34), lipMid = offset(p, .28), lipD = offset(p, .56), lipB = offset(p, .13), sill = (i, d, h0, h1, l, m = W) => { const c = at(i, .5, d); S.box(m, c[0], c[1], len(i) + .03, .05, y(l) + h0, y(l) + h1, ...dir(i)); };
     const balcony = (i, l) => {
@@ -153,25 +181,75 @@ export function buildWorld(D, scene, roomKind = () => 0) { // roomKind(x, z, y)�
           const holed = gaps.some(g => (g[3] ?? [1]).includes(l)) && (bd.id !== 'mingdao' || Array.from({ length: Math.max(1, Math.ceil(L / .8)) }, (_, k, q = Math.max(1, Math.ceil(L / .8))) => gapped(at(i, k / q), at(i, (k + 1) / q), l)).some(Boolean));
           if (holed) { const parts = Math.max(1, Math.ceil(L / .8)); for (let k = 0; k < parts; k++) { const a = at(i, k / parts), b = at(i, (k + 1) / parts); if (gapped(a, b, l)) continue; if (parts === 1) band(i, y(l) - .5, y(l) + .72); else { const c = [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2]; S.box(W, c[0], c[1], L / parts + .05, .26, y(l) - .5, y(l) + .72, ...u); } const c = at(i, (k + .5) / parts); S.box('glassrail', c[0], c[1], L / parts, .05, y(l) + .72, y(l) + 1.12, ...u); solid(rect(c[0], c[1], L / parts + .1, .3, ...u), y(l) - .4, y(l) + 1.1); } continue; }
           if (s === 'k') {
-            band(i, y(l) - .55, y(l) + .35);
-            if (!LOW && bd.id === 'mingjin') {
+            // 明謹北側陽台（對照圖 06）：中灰色欄板加橫向金屬管，最頂層改淺色磚配深灰線腳
+            const mj = bd.id === 'mingjin', mjTop = mj && l === B + F - 1;
+            band(i, y(l) - .55, y(l) + .35, mjTop ? 'creamtile' : mj ? 'mjgray' : W);
+            if (mjTop) {
+              band(i, y(l) - .62, y(l) - .46, 'roofdark', offset(p, .22), outB);
+              band(i, y(l) + .32, y(l) + .46, 'roofdark', offset(p, .2), outB);
+            }
+            if (!LOW && mj) {
               const nb = Math.max(2, Math.round(L / .9));
               for (let j = 1; j < nb; j++) { const bc = at(i, j / nb, 0); S.box('metal', bc[0], bc[1], .035, .04, y(l) + .35, y(l) + 1.08, ...u); }
             }
-            for (const h of [.55, .8, 1.05]) { const c = at(i, .5); S.box('metal', c[0], c[1], L, .05, y(l) + h, y(l) + h + .05, ...u); }
+            for (const h of [.55, .8, 1.05]) { const c = at(i, .5); S.box('metal', c[0], c[1], L, .055, y(l) + h, y(l) + h + .055, ...u); }
           }
           else if (s === 'C' || s === 'b') { band(i, y(l) - (bd.id === 'mingdao' ? .62 : .5), y(l) + (bd.id === 'mingdao' ? .76 : .72)); balcony(i, l); const c = at(i, .5); S.box('glassrail', c[0], c[1], L, bd.id === 'mingdao' ? .07 : .05, y(l) + .72, y(l) + 1.12, ...u); if (bd.id === 'mingdao') solid(rect(c[0], c[1], L + .1, .3, ...u), y(l) - .4, y(l) + 1.1); }
           else {
             const mr = bd.id === 'mingren';
-            band(i, y(l) - .45, y(l) + (mr ? .88 : .84));
-            const c = at(i, .5, .07);
-            S.box('roofdark', ...at(i, .5), L, .1, y(l) + (mr ? .88 : .84), y(l) + (mr ? 1.01 : .97), ...u);
-            S.box(W, c[0], c[1], L, mr ? .52 : .46, y(l) + (mr ? 1.01 : .97), y(l) + (mr ? 1.14 : 1.1), ...u);
-            S.box(W, ...at(i, .5, mr ? .26 : .2), L, mr ? .28 : .2, y(l) - .45, y(l) - .28, ...u);
-            if (pt.walk) solid(rect(c[0], c[1], L + .1, .3, ...u), y(l) - .4, y(l) + 1.1);
+            if (sz) {
+              // 輸智／明智（照片 03、04）：加寬加厚連續白色橫帶（外側限 0.18m 以免遮住 out=0.25m 紅字招牌），上方留縫加細長扶手
+              band(i, y(l) - .54, y(l) + .9, W, szA, outB);
+              band(i, y(l) - .54, y(l) - .34, W, szLip, outB);
+              const rc = at(i, .5, .04);
+              S.box('metal', rc[0], rc[1], L + .04, .06, y(l) + 1.09, y(l) + 1.15, ...u);
+              if (!LOW) {
+                const np = Math.max(2, Math.round(L / 2.2));
+                for (let j = 0; j <= np; j++) {
+                  const pc = at(i, Math.min(1 - .1 / L, Math.max(.1 / L, j / np)), .04);
+                  S.box('metal', pc[0], pc[1], .05, .05, y(l) + .9, y(l) + 1.09, ...u);
+                }
+              }
+            } else {
+              band(i, y(l) - .45, y(l) + (mr ? .88 : .84));
+              const c = at(i, .5, .07);
+              S.box('roofdark', ...at(i, .5), L, .1, y(l) + (mr ? .88 : .84), y(l) + (mr ? 1.01 : .97), ...u);
+              S.box(W, c[0], c[1], L, mr ? .52 : .46, y(l) + (mr ? 1.01 : .97), y(l) + (mr ? 1.14 : 1.1), ...u);
+              S.box(W, ...at(i, .5, mr ? .26 : .2), L, mr ? .28 : .2, y(l) - .45, y(l) - .28, ...u);
+            }
+            if (pt.walk) solid(rect(at(i, .5, .07)[0], at(i, .5, .07)[1], L + .1, .3, ...u), y(l) - .4, y(l) + 1.1);
           }
         }
-        if (s !== 'b') { band(i, top - .55, top + .12); const step = s === 'C' ? 6.2 : 4.2; if (L > 3) { const k = Math.max(1, Math.round(L / step)); for (let j = 0; j <= k; j++) { const c = at(i, Math.min(1 - .25 / L, Math.max(.25 / L, j / k)), -.42); if (gaps.some(g => g[3] && Math.hypot(c[0] - g[0], c[1] - g[1]) < g[2] + .3)) continue; block(W, c[0], c[1], .42, .5, solidFrom, top, ...u); } } else { run += L; if (run > step) { run = 0; const c = at(i, .5, -.7); S.cyl(W, c[0], c[1], .32, 0, top, 12); solid(rect(c[0], c[1], .6, .6), 0, top); } } }
+        if (s !== 'b') {
+          const mjKTop = bd.id === 'mingjin' && s === 'k';
+          band(i, top - (sz ? .54 : .55), top + .12, mjKTop ? 'creamtile' : W, sz ? szA : outA, outB);
+          if (mjKTop) band(i, top - .02, top + .22, 'roofdark', offset(p, .22), outB);
+          const step = s === 'C' ? 6.2 : 4.2;
+          if (L > 3) {
+            const k = Math.max(1, Math.round(L / step));
+            for (let j = 0; j <= k; j++) {
+              const c = at(i, Math.min(1 - .25 / L, Math.max(.25 / L, j / k)), -.42);
+              if (gaps.some(g => g[3] && Math.hypot(c[0] - g[0], c[1] - g[1]) < g[2] + .3)) continue;
+              if (sz && s === 'c') {
+                // 輸智／明智：一樓柱保留前緣，二樓以上柱退至教室牆邊，讓白色橫帶連續；碰撞跟著柱子，走廊邊不留看不見的障礙
+                S.box(W, c[0], c[1], .42, .5, solidFrom, y(1) - .2, ...u);
+                const rc = at(i, Math.min(1 - .25 / L, Math.max(.25 / L, j / k)), -2.18);
+                S.box(W, rc[0], rc[1], .36, .42, y(1) - .2, top, ...u);
+                solid(rect(c[0], c[1], .42, .5, ...u), solidFrom, y(1) - .2);
+              } else {
+                block(W, c[0], c[1], .42, .5, solidFrom, top, ...u);
+              }
+            }
+          } else { run += L; if (run > step) { run = 0; const c = at(i, .5, -.7); S.cyl(W, c[0], c[1], .32, 0, top, 12); solid(rect(c[0], c[1], .6, .6), 0, top); } }
+        }
+        // 明謹北側陽台凹角（對照圖 06）：門窗上方的牆面塗深藍，微微外凸；下半段留給國一6 班與廁所的門窗，走廊寬度不變
+        if (bd.id === 'mingjin' && s === 'k' && i === 0) {
+          const segs = LOW ? 7 : 14, tEnd = .68, bPt = (t, h) => { const q = at(i, t, RECESS.k + .05 + Math.sin(t / tEnd * Math.PI) * .07); return [q[0], h, q[1]]; };
+          for (let l = 1; l < 5; l++) for (let q = 0; q < segs; q++) {
+            const t0 = tEnd * q / segs, t1 = tEnd * (q + 1) / segs;
+            S.quad('mjblue', bPt(t1, y(l) + 2.12), bPt(t0, y(l) + 2.12), bPt(t0, y(l + 1) - .28), bPt(t1, y(l + 1) - .28));
+          }
+        }
       }
       if ((s === 'w' || s === 'H' || s === 'h') && L > 3 && pt.palette !== 'gray') { const k = Math.max(1, Math.round(L / (s === 'h' ? 5.7 : 4.2))); for (let j = 0; j <= k; j++) { const c = at(i, Math.min(1 - .25 / L, Math.max(.25 / L, j / k)), s === 'h' ? .34 : -.12); upright(c, .3, (y0, y1) => { S.box(W, c[0], c[1], s === 'h' ? .42 : .42, s === 'h' ? 1.18 : .5, y0, y1, ...u); if (y0 < .1) solid(rect(c[0], c[1], .42, s === 'h' ? 1.1 : .9, ...u), y0, y1); }); } }
       if (s === 'h' && L > 3 && pt.palette === 'white') { // 弘道大樓（照片 09、20）：深 recessed 窗帶、外推遮陽板投下陰影、屋簷下成對短樑；出挑深度為目視推估
@@ -181,12 +259,20 @@ export function buildWorld(D, scene, roomKind = () => 0) { // roomKind(x, z, y)�
           for (const t of [-.24, .24]) { const c = at(i, T + t / k, 1.25); S.box(W, c[0], c[1], .28, 2.45, top - .62, top + .12, ...u); } } }
       if ((s === 'w' || s === 'H' || s === 'h') && L > 3 && pt.palette !== 'gray') {
         const bay = s === 'h' ? 5.7 : 4.2, k = Math.max(1, Math.round(L / bay)), rec = s === 'w' ? -.35 : s === 'H' ? -.3 : -.2;
+        if (s === 'w' && bd.id === 'mingzhi' && !LOW) {
+          // 明智樓西側有窗面（照片 03）：保留壁柱與冷氣，強化窗上遮陽眉與窗台陰影
+          for (let l = B + Math.max(V, 0); l < B + F; l++) {
+            const hood = at(i, .5, .14), sil = at(i, .5, .08);
+            S.box('neutral', hood[0], hood[1], L - .2, .48, y(l) + 2.74, y(l) + 2.9, ...u);
+            S.box('neutral', sil[0], sil[1], L - .2, .34, y(l) + .74, y(l) + .88, ...u);
+          }
+        }
         if (s === 'H' && bd.id === 'mingheng' && !LOW) {
           // 明衡大樓（照片 10、23）：立體窗上雨遮與窗台出挑，讓洗石子灰牆出現真實陰影條帶
           for (let l = B + Math.max(V, 0); l < B + F; l++) {
-            const hood = at(i, .5, .14), sil = at(i, .5, .08);
+            const hood = at(i, .5, .14), A0 = p[i], door = I?.openings.filter(o => o.levels.includes(l) && Math.abs((o.a[0] - A0[0]) * u[1] - (o.a[1] - A0[1]) * u[0]) < 1.2).map(o => [o.a, o.b].map(q => (q[0] - A0[0]) * u[0] + (q[1] - A0[1]) * u[1]).sort((x, y) => x - y)).find(t => t[0] > -.5 && t[1] < L + .5);
             S.box('concrete', hood[0], hood[1], L - .2, .56, y(l) + 2.74, y(l) + 2.94, ...u);
-            S.box('concrete', sil[0], sil[1], L - .2, .42, y(l) + 1.24, y(l) + 1.38, ...u);
+            for (const [t0, t1] of door ? [[.1, door[0] - .25], [door[1] + .25, L - .1]] : [[.1, L - .1]]) { const sil = at(i, (t0 + t1) / 2 / L, .08); if (t1 > t0) S.box('concrete', sil[0], sil[1], t1 - t0, .42, y(l) + 1.24, y(l) + 1.38, ...u); } // 窗台到門口就斷開，不橫在門前
           }
         }
         for (let l = B + Math.max(V, 1); l < B + F; l++) for (let j = 0; j < k; j++) if (R() < .62) { const c = at(i, (j + (s === 'h' ? .5 : .7) + (R() - .5) * .12) / k, rec + .24), h0 = s === 'h' ? y(l) + 1.56 : y(l) + .55; if (doorAt(c, l, .6) || I?.openings.some(o => Math.hypot((o.a[0] + o.b[0]) / 2 - c[0], (o.a[1] + o.b[1]) / 2 - c[1]) < 2.4)) continue; S.box('metal', c[0], c[1], .95, .44, h0 - .05, h0, ...u); S.box('neutral', c[0], c[1], .84, .36, h0, h0 + .6, ...u); const f = [c[0] + N[0] * .21, c[1] + N[1] * .21], q = t => [f[0] + u[0] * t, f[1] + u[1] * t]; S.wall('acface', q(-.42), q(.42), h0, h0 + .6, [0, 0, 1, 0, 1, 1, 0, 1]); }
@@ -226,11 +312,31 @@ export function buildWorld(D, scene, roomKind = () => 0) { // roomKind(x, z, y)�
         const ledge = at(i, .5, -.22); S.box('white', ledge[0], ledge[1], L + .12, .68, hi - .12, hi + .06, ...u);
       }
       if (pt.dark && 'GeH'.includes(s)) { const k = Math.max(1, Math.round(L / 5)); for (let j = 0; j <= k; j++) { const c = at(i, Math.min(1 - .4 / L, Math.max(.4 / L, j / k)), .1); upright(c, .45, (y0, y1) => { S.box('darkstone', c[0], c[1], .8, .55, y0, y1, ...u); if (y0 < .1) solid(rect(c[0], c[1], .8, .55, ...u), y0, y1); }, 0, y(B + pt.dark)); } S.box('darkstone', ...at(i, .5, .14), L + .1, .6, y(B + pt.dark) - .58, y(B + pt.dark) + .12, ...u); if (!LOW) S.box('metal', ...at(i, .5, .42), L + .14, .08, y(B + pt.dark) + .06, y(B + pt.dark) + .13, ...u); }
-      // 走廊天花下的橫樑（照片 05、07、13）：每根柱子一支，從外牆伸到欄板；手機省略
-      if (!LOW && 'cCk'.includes(s) && !pt.deck && L > 3) { const d = -RECESS[s], mr = bd.id === 'mingren', k = Math.max(1, Math.round(L / (s === 'C' ? 6.2 : 4.2))); for (let j = 0; j <= k; j++) { const c = at(i, Math.min(1 - .25 / L, Math.max(.25 / L, j / k)), -d / 2); if (gaps.some(g => Math.hypot(c[0] - g[0], c[1] - g[1]) < g[2] + 1.5)) continue; for (let l = B + V + 1; l <= B + F; l++) S.box(W, c[0], c[1], mr ? .34 : .28, d, y(l) - (mr ? .74 : .62), y(l) - .27, ...u); } }
-      // 明謹大樓（照片 06、13、22）：外推立體白色百葉與冷灰玻璃塔鋁框
-      if (!LOW && s === 'L') { const k = Math.max(1, Math.round(L / 4.2)); for (let l = B + V; l < B + F; l++) for (let h = .9; h < 3; h += .3) { const c = at(i, .5, .18); S.box('white', c[0], c[1], L, .26, y(l) + h, y(l) + h + .06, ...u); } for (let j = 0; j <= k; j++) { const c = at(i, j / k, .14); S.box(W, c[0], c[1], .18, .42, solidFrom, top, ...u); } }
-      if (!LOW && s === 'g' && pt.palette === 'concrete') { const k = Math.max(1, Math.round(L / 1.2)); for (let j = 0; j <= k; j++) { const c = at(i, j / k, .06); upright(c, .1, (y0, y1) => S.box('metal', c[0], c[1], .08, .22, y0, y1, ...u)); } for (let l = B + V; l <= B + F; l++) { const c = at(i, .5, .06); S.box('metal', c[0], c[1], L, .24, y(l) - .07, y(l) + .07, ...u); } }
+      // 走廊天花下的橫樑（照片 03、04、05、07、13）：淺色天花板下每根柱位一支，輸智／明智加深樑端層次
+      if (!LOW && 'cCk'.includes(s) && !pt.deck && L > 3) { const d = -RECESS[s], mr = bd.id === 'mingren', k = Math.max(1, Math.round(L / (s === 'C' ? 6.2 : 4.2))); for (let j = 0; j <= k; j++) { const c = at(i, Math.min(1 - .25 / L, Math.max(.25 / L, j / k)), -d / 2); if (gaps.some(g => Math.hypot(c[0] - g[0], c[1] - g[1]) < g[2] + 1.5)) continue; for (let l = B + V + 1; l <= B + F; l++) S.box(W, c[0], c[1], mr || sz ? .34 : .28, d, y(l) - (mr || sz ? .76 : .62), y(l) - .27, ...u); } }
+      // 明謹大樓（照片 06、13、22）：近白色細橫百葉只覆蓋 1～6F，頂層留開闊大窗；彩玻塔改深色細框；米色弧牆與玻璃塔交界加直立高出屋頂的灰色薄牆
+      if (s === 'L' && bd.id === 'mingjin') {
+        const divY = y(B + F - 1);
+        S.box('creamtile', ...at(i, .5, .24), L + .16, .62, divY - .18, divY + .18, ...u);
+        S.box('roofdark', ...at(i, .5, .28), L + .22, .68, top - .08, top + .26, ...u);
+        if (!LOW) {
+          const k = 4;
+          for (let l = B + V; l < B + F - 1; l++) for (let h = .42; h < 3.45; h += .36) { const c = at(i, .5, .16); S.box('white', c[0], c[1], L, .24, y(l) + h, y(l) + h + .055, ...u); }
+          for (let j = 0; j <= k; j++) { const c = at(i, j / k, .18); S.box('white', c[0], c[1], .2, .46, solidFrom, divY, ...u); }
+        }
+      }
+      if (bd.id === 'mingjin' && s === 'B' && i === 3) {
+        // 米色弧牆（e3）與彩玻塔（e4）交界處：從地面一路高出屋頂約 2.6m 的灰色直立薄牆（僅外觀）
+        const jPt = p[(i + 1) % n], fn = [-0.91, -0.41];
+        S.box('mjgray', jPt[0] + fn[0] * .95, jPt[1] + fn[1] * .95, 2.3, .52, 0, top + 2.6, ...fn);
+        S.box('roofdark', jPt[0] + fn[0] * .95, jPt[1] + fn[1] * .95, 2.38, .6, top + 2.6, top + 2.78, ...fn);
+      }
+      if (!LOW && s === 'g' && pt.palette === 'concrete') {
+        const fm = bd.id === 'mingjin' ? 'roofdark' : 'metal';
+        const k = Math.max(1, Math.round(L / 1.2));
+        for (let j = 0; j <= k; j++) { const c = at(i, j / k, .07); upright(c, .1, (y0, y1) => S.box(fm, c[0], c[1], .09, .24, y0, y1, ...u)); }
+        for (let l = B + V; l <= B + F; l++) { const c = at(i, .5, .07); S.box(fm, c[0], c[1], L, .26, y(l) - .08, y(l) + .08, ...u); }
+      }
       if (s === 'n' && L > 2) for (let l = B + 1; l <= B + F; l++) { const c = at(i, .5, .05); S.box(W, c[0], c[1], L, .3, y(l) - .22, y(l), ...u); }
     }
     // 一樓人看得到的細節：踢腳、落水管（位置為示意）；手機省略
@@ -254,7 +360,23 @@ export function buildWorld(D, scene, roomKind = () => 0) { // roomKind(x, z, y)�
     for (const c of pt.pillars ?? []) { S.cyl('white', c[0], c[1], .5, 0, y(B), 18); solid(rect(c[0], c[1], .9, .9), 0, y(B)); }
     // 屋頂
     const parapet = (h, m = W) => { for (let i = 0; i < n; i++) band(i, top - .05, top + h, m); }, rf = pt.roof;
-    if (rf === 'flat' && !pt.roofWalk) parapet(1);
+    if (szElev) {
+      // 明智樓玻璃電梯塔（照片 03）：半透明灰玻內部可見水平樓板線、細金屬垂直框與頂部淺色外挑平板
+      for (let l = B + 1; l < B + F; l++) {
+        for (let i = 0; i < n; i++) band(i, y(l) - .14, y(l) + .14, 'neutral', offset(p, -.02), offset(p, -.22));
+      }
+      if (!LOW) {
+        for (let i = 0; i < n; i++) {
+          const L = len(i), u = dir(i), k = Math.max(2, Math.round(L / 1.4));
+          for (let j = 0; j <= k; j++) {
+            const c = at(i, j / k, .03);
+            S.box('metal', c[0], c[1], .08, .12, 0, top, ...u);
+          }
+        }
+      }
+      S.prism(offset(p, .65), top, top + .38, 'neutral', 'roof', 'slabUnder');
+    }
+    if (rf === 'flat' && !pt.roofWalk && !szElev) parapet(1);
     if (pt.roofWalk) for (let i = 0; i < n; i++) { const c = at(i, .5); if (Math.hypot(c[0] - pt.roofWalk[0], c[1] - pt.roofWalk[1]) < 1) continue; band(i, top - .05, top + 1.12); solid(rect(c[0], c[1], len(i) + .1, .3, ...dir(i)), top - .1, top + 1.2); } // 走得上去的屋頂，樓梯口不做女兒牆
     // 明仁樓（照片 05）：右側灰色洗石子直立量體細部收邊與頂蓋（不動校歌牆與北側門廳）
     if (bd.id === 'mingren' && pt.palette === 'gray') {
@@ -265,7 +387,17 @@ export function buildWorld(D, scene, roomKind = () => 0) { // roomKind(x, z, y)�
       }
     }
     if (rf === 'canopy') {
-      if (bd.id === 'mingren') {
+      if (sz) {
+        // 輸智／明智屋頂邊（照片 03、04）：薄深色浪板外挑、與頂層欄板間留空隙，由短支架撐住
+        S.prism(offset(p, 1.05), top + .72, top + .88, 'roofdark', 'rooflight', 'roofdark');
+        if (!LOW) for (let i = 0; i < n; i++) if (st[i] === 'c') {
+          const L = len(i), u = dir(i), k = Math.max(2, Math.round(L / 2.6));
+          for (let j = 0; j <= k; j++) {
+            const bc = at(i, Math.min(1 - .2 / L, Math.max(.2 / L, j / k)), .38);
+            S.box('neutral', bc[0], bc[1], .14, .88, top + .12, top + .74, ...u);
+          }
+        }
+      } else if (bd.id === 'mingren') {
         // 明仁樓屋頂邊緣（照片 05）：鐵皮浪板外挑屋簷、水平排水溝、簷下短支架
         S.prism(offset(p, -1.2), top, top + .65, 'roofdark');
         S.prism(offset(p, 1.05), top + .65, top + .92, 'roofdark', 'rooflight', 'roofdark');
@@ -313,7 +445,12 @@ export function buildWorld(D, scene, roomKind = () => 0) { // roomKind(x, z, y)�
       }
     }
     if (rf === 'slate') { const b3 = pt === D.buildings.find(q => q.id === 'mingheng').model.parts[0], a = offset(p, .7), b = offset(p, -3.4); for (let i = 0; i < n; i++) { const j = (i + 1) % n, L = Math.hypot(a[j][0] - a[i][0], a[j][1] - a[i][1]) / 3; S.quad(b3 ? 'metalroof' : 'slate', [a[j][0], top, a[j][1]], [a[i][0], top, a[i][1]], [b[i][0], top + 1.7, b[i][1]], [b[j][0], top + 1.7, b[j][1]], [0, 0, L, 0, L, 1, 0, 1]); } S.cap(b3 ? 'metalroof' : 'roof', b, top + 1.7); S.cap('concrete', a, top - .01, false); }
-    if (rf === 'white') { S.prism(offset(p, 1.1), top, top + .95, 'white', 'rooflight', 'slabUnder'); }
+    if (rf === 'white') {
+      // 明倫堂屋簷（第 13 批，照片 08）：白色平屋簷加厚、再往外伸，簷下自然投陰影
+      const mOut = bd.id === 'minglun' ? 1.55 : 1.1;
+      const mH = bd.id === 'minglun' ? 1.25 : .95;
+      S.prism(offset(p, mOut), top, top + mH, 'white', 'rooflight', 'slabUnder');
+    }
     if (rf === 'tower') {
       // 明遠大樓頂冠（對照圖 07）：深色寬斜挑簷＋下方三角支架＋帶整排小方窗的米色屋頂層
       const eIn = offset(p, -.45), eOut = offset(p, 2.35), eTop = offset(p, 2.15);
@@ -344,14 +481,45 @@ export function buildWorld(D, scene, roomKind = () => 0) { // roomKind(x, z, y)�
     }
     if (rf === 'hip') { const c = [0, 1].map(k => p.reduce((s, v) => s + v[k], 0) / n), e = offset(p, 1.5), q = e.map(v => [c[0] + (v[0] - c[0]) * .3, c[1] + (v[1] - c[1]) * .55]); for (let i = 0; i < n; i++) { const j = (i + 1) % n; S.quad('tile', [e[j][0], top - .1, e[j][1]], [e[i][0], top - .1, e[i][1]], [q[i][0], top + 2.6, q[i][1]], [q[j][0], top + 2.6, q[j][1]]); } S.cap('tile', q, top + 2.6); }
     if (pt.gate) { for (let l = B + V; l < B + F; l++); }
-    function luntang(a, b, N, L) { // 明倫堂正面 7 開間
+    function luntang(a, b, N, L) { // 明倫堂正面 7 開間（第 13 批，照片 08）：立體凸柱＋拱圈厚邊＋深退門廊薄白雨棚＋1.5 倍金字
       const q = t => [a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t], u = [(b[0] - a[0]) / L, (b[1] - a[1]) / L];
-      for (let k = 0; k < 7; k++) { const A = q(k / 7), E = q((k + 1) / 7); S.wall((k === 0 || k === 6 ? 'ac' : k > 1 && k < 5 ? 'ad' : 'a') + '*', A, E, 0, top, [0, 0, 1, 0, 1, 1, 0, 1]); }
-      for (let k = 0; k <= 7; k++) { const c = q(Math.min(.993, Math.max(.007, k / 7))); block('white', c[0] + N[0] * .2, c[1] + N[1] * .2, .5, .75, 0, top, ...u); }
+      const bw = L / 7;
+      for (let k = 0; k < 7; k++) {
+        const A = q(k / 7), E = q((k + 1) / 7);
+        S.wall((k === 0 || k === 6 ? 'ac' : k > 1 && k < 5 ? 'ad' : 'a') + '*', A, E, 0, top, [0, 0, 1, 0, 1, 1, 0, 1]);
+        // 拱圈內側平滑 16 段立體弧邊（使用 S.quad 依右手法則產生正確朝外法線，完全無階梯鋸齒）
+        if (!LOW) {
+          const mid = q((k + .5) / 7), rx = bw * (108 / 256), ry = top * (108 / 576), archY = top * (1 - 128 / 576);
+          const pad = .26, dIn = -.02, dOut = .42, segs = 16;
+          const pt3 = (t, ex, ey, d) => [mid[0] + u[0] * Math.cos(t) * ex + N[0] * d, archY + Math.sin(t) * ey, mid[1] + u[1] * Math.cos(t) * ex + N[1] * d];
+          for (let s = 0; s < segs; s++) {
+            const t0 = Math.PI * s / segs, t1 = Math.PI * (s + 1) / segs;
+            const i0 = pt3(t0, rx, ry, dOut), i1 = pt3(t1, rx, ry, dOut);
+            const o0 = pt3(t0, rx + pad, ry + pad * (ry / rx), dOut), o1 = pt3(t1, rx + pad, ry + pad * (ry / rx), dOut);
+            const ib0 = pt3(t0, rx, ry, dIn), ib1 = pt3(t1, rx, ry, dIn);
+            const ob0 = pt3(t0, rx + pad, ry + pad * (ry / rx), dIn), ob1 = pt3(t1, rx + pad, ry + pad * (ry / rx), dIn);
+            S.quad('white', i0, i1, o1, o0);
+            S.quad('neutral', i0, ib0, ib1, i1);
+            S.quad('white', ob0, o0, o1, ob1);
+          }
+        }
+      }
+      // 白柱明顯往外凸（厚 0.62、深 1.15），與內退磚面拉出深度
+      for (let k = 0; k <= 7; k++) { const c = q(Math.min(.993, Math.max(.007, k / 7))); block('white', c[0] + N[0] * .36, c[1] + N[1] * .36, .62, 1.12, 0, top, ...u); }
       const c = q(.5), f = (o, w, d, y0, y1, m, t) => S.box(m, c[0] + N[0] * o, c[1] + N[1] * o, w, d, y0, y1, ...u, t);
-      f(2.2, L * 3 / 7 + 2.4, 4.4, 4.35, 4.7, 'white'); for (const k of [2, 3, 4, 5]) { const s = q(k / 7); block('white', s[0] + N[0] * 3.6, s[1] + N[1] * 3.6, .35, .35, 0, 4.4, ...u); }
+      // 薄白板雨棚（厚 0.22m，邊緣乾淨）＋方柱支撐，門廊兩側加厚牆與天花板深度（不動樓梯／花台／台階／碰撞）
+      f(2.4, L * 3 / 7 + 2.5, 4.7, 4.5, 4.72, 'white');
+      if (!LOW) {
+        f(2.35, L * 3 / 7 + 2.2, 4.5, 4.44, 4.5, 'neutral');
+        for (const s of [-1, 1]) {
+          const wPos = q(3.5 / 7 + s * 1.5 / 7);
+          S.box('white', wPos[0] + N[0] * .75, wPos[1] + N[1] * .75, .28, 1.6, 0, 4.5, ...u);
+        }
+      }
+      for (const k of [2, 3, 4, 5]) { const s = q(k / 7); block('white', s[0] + N[0] * 3.85, s[1] + N[1] * 3.85, .36, .36, 0, 4.5, ...u); }
       for (let k = 0; k < 3; k++) { const w = L * .62 + (2 - k) * 1.2, d = 5 + (2 - k) * .5; f(d / 2, w, d, 0, .16 * (k + 1), 'granite', k === 2 ? 'brick' : 'granite'); surface(rect(c[0] + N[0] * d / 2, c[1] + N[1] * d / 2, w, d, ...u), .16 * (k + 1)); }
-      sign({ text: '明倫堂', x: c[0] + N[0] * .12, z: c[1] + N[1] * .12, y: 8.5, nx: N[0], nz: N[1], h: 1.35, color: '#ffd03a', vertical: true });
+      // 「明倫堂」三金字放大至約 1.5 倍（2.02m），完整置於薄白雨棚上方中間拱面，絕不被遮住
+      sign({ text: '明倫堂', x: c[0] + N[0] * .2, z: c[1] + N[1] * .2, y: 8.85, nx: N[0], nz: N[1], h: 2.02, color: '#ffd03a', vertical: true });
     }
   }
   const partAll = D.buildings.flatMap(b => b.model.parts.map(p => p.footprint));
@@ -449,7 +617,7 @@ export function buildWorld(D, scene, roomKind = () => 0) { // roomKind(x, z, y)�
   }
   { // 明衡大樓：東北面樓頂圓塔
     const p = byId.mingheng.model.parts[0].footprint, a = p[0], b = p[1], L = Math.hypot(b[0] - a[0], b[1] - a[1]), u = [(b[0] - a[0]) / L, (b[1] - a[1]) / L], N = normal(a, b), t = .27, x = a[0] + (b[0] - a[0]) * t - N[0] * 5.2, z = a[1] + (b[1] - a[1]) * t - N[1] * 5.2, y = 18;
-    { const q = (t, o) => [a[0] + (b[0] - a[0]) * t + N[0] * o, a[1] + (b[1] - a[1]) * t + N[1] * o], c = q(.137, -5); S.box('concrete', c[0], c[1], L * .274, 10.4, 17.9, 19.5, ...u, 'roof'); const g0 = q(.31, .22), g1 = q(.4, .22); S.prism([q(.3, -.3), q(.41, -.3), q(.41, .16), q(.3, .16)], 0, 18, 'concrete'); for (let l = 1; l < 5; l++) S.wall('e*', g0, g1, l * 3.6 + .5, l * 3.6 + 3.2, [0, .14, 1, .14, 1, 1, 0, 1]); }
+    { const q = (t, o) => [a[0] + (b[0] - a[0]) * t + N[0] * o, a[1] + (b[1] - a[1]) * t + N[1] * o], c = q(.137, -5); S.box('concrete', c[0], c[1], L * .274, 10.4, 17.9, 19.5, ...u, 'roof'); const g0 = q(.31, .22), g1 = q(.4, .22); for (const [y0, y1] of [[0, 3.6], [6.35, 18]]) S.prism([q(.3, -.3), q(.41, -.3), q(.41, .16), q(.3, .16)], y0, y1, 'concrete', 'concrete', 'concrete'); for (let l = 2; l < 5; l++) S.wall('e*', g0, g1, l * 3.6 + .5, l * 3.6 + 3.2, [0, .14, 1, .14, 1, 1, 0, 1]); }
     const ring = r => Array.from({ length: 32 }, (_, i) => [x + r * Math.cos(i / 32 * 6.2832), z + r * Math.sin(i / 32 * 6.2832)]);
     S.prism(ring(5), y, y + 4.4, 'concrete', 'roof'); for (let i = 0; i < 16; i += 2) { const w = i * .3927 + .2, q = d => [x + 5.06 * Math.cos(w + d), z + 5.06 * Math.sin(w + d)]; S.wall('e', q(-.14), q(.14), y + 2.3, y + 3.6, [0, .3, .5, .3, .5, 1, 0, 1]); } S.strip('concrete', ring(5), .5, y + 6, y + 6.6, true); for (let i = 0; i < 10; i++) S.cyl('concrete', x + 4.9 * Math.cos(i * .628), z + 4.9 * Math.sin(i * .628), .2, y + 4.4, y + 6, 6);
     const A = Math.atan2(N[1], N[0]); [...'明衡大樓'].forEach((ch, i) => { const g = A + (i - 1.5) * .42 * (N[0] * u[1] - N[1] * u[0] > 0 ? -1 : 1); sign({ text: ch, x: x + 5.08 * Math.cos(g), z: z + 5.08 * Math.sin(g), y: y + 3, nx: Math.cos(g), nz: Math.sin(g), h: 1.2, color: '#f2f2ee' }); });
@@ -524,6 +692,11 @@ export function buildWorld(D, scene, roomKind = () => 0) { // roomKind(x, z, y)�
       for (const it of l.items) { const [x, z] = it.at, [w, d] = it.size, u = it.u, v = [-u[1], u[0]], bx = (M, s, t, W, D, y0, y1) => S.box(M, x + u[0] * s + v[0] * t, z + u[1] * s + v[1] * t, W, D, Y + y0, Y + y1, ...u), hard = h => solid(rect(x, z, w, d, ...u), Y, Y + h);
         if (it.k === 'table') { bx('white', 0, 0, w, d, .7, .75); for (const s of [-1, 1]) { bx('metal', s * (w / 2 - .15), 0, .08, d * .7, 0, .7); bx('blue', 0, s * (d / 2 + .35), w * .9, .3, .4, .45); bx('metal', 0, s * (d / 2 + .35), w * .8, .06, 0, .4); } solid(rect(x, z, w, d + 1, ...u), Y, Y + .9); }
         else if (it.k === 'counter') { bx('granite', 0, 0, w, d, 0, 1); bx('metal', 0, 0, w, d + .1, 1, 1.05); hard(1.1); }
+        else if (it.k === 'glass') { for (const [y0, y1] of [[0, .1], [2.35, 2.45]]) bx('metal', 0, 0, w, d, y0, y1); for (let k = 0, m = Math.round(w / 1.25); k <= m; k++) bx('metal', -w / 2 + w * k / m, 0, .06, d, 0, 2.45); const e = s => [x + u[0] * w / 2 * s, z + u[1] * w / 2 * s]; S.quad('clearglass', [e(-1)[0], Y + .1, e(-1)[1]], [e(1)[0], Y + .1, e(1)[1]], [e(1)[0], Y + 2.35, e(1)[1]], [e(-1)[0], Y + 2.35, e(-1)[1]]); solid(rect(x, z, w, .2, ...u), Y, Y + 2.5); }
+        else if (it.k === 'column') { bx('white', 0, 0, w, d, 0, 3.3); hard(3.3); }
+        else if (it.k === 'longtable') { bx('woodtone', 0, 0, w, d, .74, .8); for (const s of [-1, 1]) for (const t of [-1, 1]) bx('metal', s * (w / 2 - .1), t * (d / 2 - .1), .06, .06, 0, .74); for (const s of [-1.2, 0, 1.2]) for (const t of [-1, 1]) bx('blue', s, t * (d / 2 + .3), .36, .36, .4, .46); hard(.9); }
+        else if (it.k === 'store') { bx('darkglass', 0, 0, w, d, .1, 2.1); for (let k = 0; k <= 6; k++) bx('metal', -w / 2 + w * k / 6, 0, .07, d + .06, 0, 2.15); bx('white', 0, 0, w, d + .1, 2.15, 2.75); bx('green', 0, 0, w, d + .12, 2.2, 2.3); bx('red', 0, 0, w, d + .12, 2.34, 2.44); hard(2.8); }
+        else if (it.k === 'shelf') { for (const y of [.1, .55, 1, 1.45]) { bx('white', 0, 0, w, d, y, y + .04); ['red', 'yellow', 'blue', 'green', 'pottery', 'bluelt'].forEach((m, k) => bx(m, -w / 2 + w * (k + .5) / 6, 0, w / 6 - .12, d - .16, y + .04, y + .3)); } for (const s of [-1, 1]) bx('metal', s * w / 2, 0, .05, d, 0, 1.55); hard(1.6); }
         else if (it.k === 'bench') { bx('white', 0, 0, w, d, .4, .48); bx('metal', 0, 0, w * .85, .1, 0, .4); hard(.7); }
         else if (it.k === 'frame') { bx('black', 0, 0, w, d, 1, 2.4); bx('neutral', 0, 0, w - .24, d + .04, 1.12, 2.28); }
         else if (it.k === 'plinth') { bx('white', 0, 0, w, d, 0, 1.05); bx('redtile', 0, 0, .3, .3, 1.05, 1.5); hard(1.5); }
@@ -592,6 +765,16 @@ export function buildWorld(D, scene, roomKind = () => 0) { // roomKind(x, z, y)�
   for (const s of D.structures) {
     const p = orient(s.footprint), h = s.heightM;
     if (s.kind === 'neutral') { p.forEach((a, i) => { const b = p[(i + 1) % p.length], L = Math.hypot(b[0] - a[0], b[1] - a[1]), k = Math.max(1, Math.round(L / 4)); for (let j = 0; j < k; j++) { const q = t => [a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t]; S.wall('n', q(j / k), q((j + 1) / k), 0, h, [0, 0, Math.min(1, L / k / 4), 0, Math.min(1, L / k / 4), 1, 0, 1]); } }); S.prism(offset(p, .4), h, h + .25, 'neutral', 'rooflight', 'slabUnder'); solid(p, 0, h); }
+    if (s.kind === 'guardroom') { // 後門警衛室：大片玻璃看得到值班櫃檯、監視螢幕與鑰匙櫃，沒有課桌椅；外牆白磚與厚簷依照片，內部為示意
+      const q0 = p.map(v => [...v]), c = [0, 1].map(k => q0.reduce((a, v) => a + v[k], 0) / q0.length); let bi = 0, bl = 0; q0.forEach((a, i) => { const b = q0[(i + 1) % q0.length], L = Math.hypot(b[0] - a[0], b[1] - a[1]); if (L > bl) bl = L, bi = i; });
+      const a0 = q0[bi], b0 = q0[(bi + 1) % q0.length], u = [(b0[0] - a0[0]) / bl, (b0[1] - a0[1]) / bl], v = [-u[1], u[0]], W2 = bl / 2, D2 = 2.1, bx = (m, s, t, w, d, y0, y1) => S.box(m, c[0] + u[0] * s + v[0] * t, c[1] + u[1] * s + v[1] * t, w, d, y0, y1, ...u), at = (s, t, y) => [c[0] + u[0] * s + v[0] * t, y, c[1] + u[1] * s + v[1] * t];
+      S.cap('floor', orient(q0), .06); q0.forEach((a, i) => { const b = q0[(i + 1) % q0.length], L = Math.hypot(b[0] - a[0], b[1] - a[1]), e = [(b[0] - a[0]) / L, (b[1] - a[1]) / L], m = [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2], n = Math.max(2, Math.round(L / 1.8));
+        S.box('whitebrick', m[0], m[1], L, .2, 0, .95, ...e); S.box('whitebrick', m[0], m[1], L, .2, 2.55, h, ...e); for (let k = 0; k <= n; k++) { const x = a[0] + (b[0] - a[0]) * k / n, z = a[1] + (b[1] - a[1]) * k / n, big = k === 0 || k === n; S.box(big ? 'whitebrick' : 'metal', x, z, big ? .36 : .07, big ? .36 : .1, .95, 2.55, ...e); }
+        S.quad('clearglass', [a[0], .95, a[1]], [b[0], .95, b[1]], [b[0], 2.55, b[1]], [a[0], 2.55, a[1]]); });
+      S.prism(offset(p, .75), h - .05, h + .55, 'whitebrick', 'rooflight', 'white'); solid(p, 0, h);
+      for (const f of [-1, 1]) { bx('woodtone', 0, f * 1.35, W2 * 1.2, .6, .7, .78); for (const s of [-.55, 0, .55]) bx('white', s * W2, f * 1.35, .06, .55, 0, .7); for (const s of [-.35, 0, .35]) { bx('black', s * W2, f * 1.4, .62, .05, .9, 1.28); bx('bluesign', s * W2, f * 1.36, .56, .05, .93, 1.25); bx('metal', s * W2, f * 1.4, .08, .08, .78, .9); } }
+      for (const s of [-.35, .35]) { bx('black', s * W2, 0, .5, .5, .44, .52); bx('black', s * W2, 0, .06, .5, .52, 1.05); bx('metal', s * W2, 0, .07, .07, .06, .44); } bx('metal', W2 * .82, 0, .5, 1.3, .06, 1.9); bx('white', -W2 * .82, 0, .4, 1.6, .06, 1.7); bx('ceillight', 0, 0, 1.6, .3, h - .14, h - .08);
+      for (const f of [-1, 1]) sign({ text: '警衛室', x: at(0, f * 1, 0)[0] + v[0] * f * (D2 + .9), z: at(0, f * 1, 0)[2] + v[1] * f * (D2 + .9), y: h + .25, nx: v[0] * f, nz: v[1] * f, h: .42, color: '#17406d' }); }
     if (s.kind === 'shed') { // 童軍團部：藍灰色直條鐵皮、單斜深灰屋頂（照片 13、2024 正射影像）；南側門窗為推估
       const hi = h + .9, top = i => i === 0 || i === 3 ? hi : h, q = s.footprint, e = [[-.5, -.4], [.5, -.4], [.5, .9], [-.5, .9]].map(([x, z], i) => [q[i][0] + x, q[i][1] + z]), at = (i, j, t) => [q[i][0] + (q[j][0] - q[i][0]) * t, q[i][1] + (q[j][1] - q[i][1]) * t];
       q.forEach((a, i) => { const k = (i + 1) % 4, b = q[k], L = Math.hypot(b[0] - a[0], b[1] - a[1]); S.quad('siding', [b[0], .35, b[1]], [a[0], .35, a[1]], [a[0], top(i), a[1]], [b[0], top(k), b[1]], [L / 4, 0, 0, 0, 0, (top(i) - .35) / 4, L / 4, (top(k) - .35) / 4]); S.wall('concrete', a, b, 0, .35); });
@@ -675,20 +858,27 @@ export function buildWorld(D, scene, roomKind = () => 0) { // roomKind(x, z, y)�
       for (const [d, h] of [[.4, .3], [.8, .15]]) { const q = R4(-W + .15, W - .15, Dp - .02, Dp + d); S.prism(q, 0, h, 'concrete', 'granite'); surface(q, h); const e = R4(-W + .15, W - .15, Dp + d - .07, Dp + d - .02); S.prism(e, h, h + .004, 'darkstone', 'darkstone'); }
       const back = R4(-W + 1.95, W - 1.95, -Dp - .4, -Dp + .02); S.prism(back, 0, .22, 'concrete', 'granite'); surface(back, .22);
       for (const s of [-1, 1]) { const N = LOW ? 10 : 20, arc = r => orient(Array.from({ length: N + 1 }, (_, i) => { const t = -Math.PI / 2 + Math.PI * i / N; return P(s * (W + .06 + r * .85 * Math.cos(t)), .3 + r * Math.sin(t)); })); const o = arc(1.9); S.prism(o, 0, .55, 'granite', 'granite'); S.prism(arc(1.66), .55, .98, 'hedge', 'hedge'); solid(o, 0, 1.2); } }
-    if (l.type === 'plaza-stage') { // 如意舞台：圓弧量體下方的大平台，前緣降一階接圓形前台
-      const [dx, dz] = l.drum, R = l.drumRadiusM, N = LOW ? 28 : 48, ring = (cx, cz, r) => orient(Array.from({ length: N }, (_, i) => [cx + r * Math.cos(i / N * 6.2832), cz + r * Math.sin(i / N * 6.2832)]));
-      for (const [P, h] of [[ring(x, z, l.radiusM), .16], [ring(dx, dz, R + .45), .3], [ring(dx, dz, R), .45]]) { S.prism(P, 0, h - .05, 'concrete', null); S.prism(offset(P, .04), h - .05, h, 'granite', 'stagefloor', 'granite'); surface(P, h); } }
+    if (l.type === 'plaza-stage') { // 如意舞台：圓弧量體前的圓形小平台，外圍一階
+      const ring = r => orient(Array.from({ length: LOW ? 28 : 48 }, (_, i, n = LOW ? 28 : 48) => [x + r * Math.cos(i / n * 6.2832), z + r * Math.sin(i / n * 6.2832)]));
+      for (const [P, h] of [[ring(l.radiusM + .36), .2], [ring(l.radiusM), .4]]) { S.prism(P, 0, h - .05, 'concrete', null); S.prism(offset(P, .04), h - .05, h, 'granite', 'stagefloor', 'granite'); surface(P, h); } }
     if (l.type === 'round-stage') { S.cyl('granite', x, z, l.radiusM, 0, .45, 36, 'floor'); surface(Array.from({ length: 24 }, (_, i) => [x + l.radiusM * Math.cos(i / 24 * 6.2832), z + l.radiusM * Math.sin(i / 24 * 6.2832)]), .45); }
-    if (l.type === 'letters') { const a = l.headingDeg * Math.PI / 180, N = [Math.sin(a), -Math.cos(a)]; for (let k = 0; k < 4; k++) { const o = sign({ text: l.text, x: x - N[0] * k * .07, z: z - N[1] * k * .07, y: 1.15, nx: N[0], nz: N[1], h: 2.1, color: k ? '#c9c9c4' : '#ffffff' }); o.castShadow = true; } solid(rect(x, z, .5, 14), 0, 1.2); }
-    if (l.type === 'pylon') { const a = l.headingDeg * Math.PI / 180, N = [Math.sin(a), -Math.cos(a)]; block('concrete', x, z, .8, 1.7, 0, 8.6, ...N); sign({ text: l.text, x: x + N[0] * .45, z: z + N[1] * .45, y: 5.6, nx: N[0], nz: N[1], h: .95, color: '#b3201f', vertical: true }); }
+    if (l.type === 'letters') { const a = l.headingDeg * Math.PI / 180, N = [Math.sin(a), -Math.cos(a)]; for (let k = 0; k < 6; k++) { const o = sign({ text: l.text, x: x - N[0] * k * .07, z: z - N[1] * k * .07, y: 1.15 - (k ? .03 : 0), nx: N[0], nz: N[1], h: k ? 2.16 : 2.1, color: k ? '#566067' : '#ffffff' }); /* 側面用深灰，白字才不會和後面的白色大樓混在一起 */ o.castShadow = true; } solid(rect(x, z, .5, 14), 0, 1.2); }
+    if (l.type === 'pylon') {
+      const a = l.headingDeg * Math.PI / 180, N = [Math.sin(a), -Math.cos(a)];
+      // 明謹大樓立牌（對照圖 06）：加寬為淺灰石板牆並加石材分割線，保持紅字立牌正面不被遮住
+      if (l.id === 'jin-pylon') {
+        solid(rect(x, z, .8, 3.6, ...N), 0, 8.9);
+        S.box('mjstone', x, z, .78, 3.6, 0, 8.9, ...N);
+        S.box('roofdark', x, z, .9, 3.74, 8.9, 9.14, ...N);
+      } else {
+        block('concrete', x, z, .8, 1.7, 0, 8.6, ...N);
+      }
+      sign({ text: l.text, x: x + N[0] * .45, z: z + N[1] * .45, y: 5.6, nx: N[0], nz: N[1], h: .95, color: '#b3201f', vertical: true });
+    }
     if (l.type === 'trail-wall') { const c = new THREE.CatmullRomCurve3(l.path.map(p => new THREE.Vector3(p[0], 0, p[1]))).getPoints(24).map(v => [v.x, v.z]); S.strip('granite', c, .4, 0, .85); for (let i = 0; i < 24; i++) solid(orient([c[i], c[i + 1], [c[i + 1][0] + .3, c[i + 1][1] + .1], [c[i][0] + .3, c[i][1] + .1]]), 0, .85); }
     if (l.type === 'gate') { const [a, b] = l.path; for (const p of [a, b]) { block('gatestone', p[0], p[1], 1.05, 1.05, 0, 2.6, .77, .64); S.box('gatestone', p[0], p[1], 1.3, 1.3, 2.6, 2.78, .77, .64); } /* 暗紅色石柱加壓頂（二校門照片），高度為推估 */ const u = [.768, .64]; S.box('metal', b[0] - u[0] * 3, b[1] - u[1] * 3, 5, .15, .1, 1.5, ...u); solid(rect(b[0] - u[0] * 3, b[1] - u[1] * 3, 5, .3, ...u), 0, 1.5); }
-    if (l.type === 'footbridge') { // 轉角用斜接，橋面和護欄沿同一條外緣，不會交叉或留缺口
-      const P = l.path, H = 5, [i0, i1] = l.deck, hw = l.widthM / 2, n = P.length, dir = i => { const a = P[i], b = P[i + 1], L = Math.hypot(b[0] - a[0], b[1] - a[1]); return [(b[0] - a[0]) / L, (b[1] - a[1]) / L]; };
-      const edge = s => P.map((p, i) => { const a = dir(Math.max(0, i - 1)), b = dir(Math.min(n - 2, i)), m = [-(a[1] + b[1]), a[0] + b[0]], q = Math.hypot(...m), c = (-a[1] * m[0] + a[0] * m[1]) / q; return [p[0] + m[0] / q * hw * s / c, p[1] + m[1] / q * hw * s / c]; });
-      const A = edge(1), B = edge(-1), mix = (a, b, t) => [a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t], hAt = i => i < i0 || i > i1 ? 0 : H;
-      const f = (s, t) => [l.branch.origin[0] + l.branch.dir[0] * s + l.branch.dir[1] * t, l.branch.origin[1] + l.branch.dir[1] * s - l.branch.dir[0] * t], open = (a, b) => { const m = mix(a, b, .5); return (m[0] - l.branch.origin[0]) * l.branch.dir[1] - (m[1] - l.branch.origin[1]) * l.branch.dir[0] < 4.5; };
-      const two = (m, a, b, c, d) => { S.quad(m, a, b, c, d); S.quad(m, d, c, b, a); }, V = (p, h) => [p[0], h, p[1]];
+    if (l.type === 'footbridge') { // 轉角用斜接，橋面和護欄沿同一條外緣；橋面緩緩接到明衡大樓二樓，旁邊的樓梯下到一樓
+      const mix = (a, b, t) => [a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t], V = (p, h) => [p[0], h, p[1]], two = (m, a, b, c, d) => { S.quad(m, a, b, c, d); S.quad(m, d, c, b, a); };
       // 連續的矮牆跟著橋面與樓梯的斜度走，上面是欄杆；兩端用同一條斜接線，轉角不留縫
       const guard = (a, b, c, d, h0, h1) => { const L = Math.hypot(b[0] - a[0], b[1] - a[1]), u = [(b[0] - a[0]) / L, (b[1] - a[1]) / L];
         const lo = h => Math.max(0, h - .45), hi = h => h + .42; two('white', V(a, lo(h0)), V(b, lo(h1)), V(b, hi(h1)), V(a, hi(h0))); two('white', V(c, lo(h0)), V(d, lo(h1)), V(d, hi(h1)), V(c, hi(h0))); two('white', V(a, hi(h0)), V(b, hi(h1)), V(d, hi(h1)), V(c, hi(h0)));
@@ -696,21 +886,17 @@ export function buildWorld(D, scene, roomKind = () => 0) { // roomKind(x, z, y)�
         const g = mix(a, c, .5), f = mix(b, d, .5), M2 = p => [p[0] - u[1] * .03, p[1] + u[0] * .03], M3 = p => [p[0] + u[1] * .03, p[1] - u[0] * .03]; for (const y of [.72, .94, 1.16]) { two('bluelt', V(g, h0 + y), V(f, h1 + y), V(f, h1 + y + .06), V(g, h0 + y + .06)); two('bluelt', V(M2(g), h0 + y + .06), V(M2(f), h1 + y + .06), V(M3(f), h1 + y + .06), V(M3(g), h0 + y + .06)); }
         for (let k = 0, m = Math.ceil(L / 1.4); k <= m; k++) { const p = mix(g, f, k / m), h = h0 + (h1 - h0) * k / m; S.box('bluelt', p[0], p[1], .06, .06, h + .4, h + 1.18, ...u); }
         for (let k = 0, m = Math.ceil(L / .6); k < m; k++) { const p = mix(g, f, (k + .5) / m), h = h0 + (h1 - h0) * (k + .5) / m; solid(rect(p[0], p[1], L / m + .08, .16, ...u), Math.max(0, h - .6), h + 1.3); } };
-      const deck = [...A.slice(i0, i1 + 1), ...B.slice(i0, i1 + 1).reverse()]; S.prism(deck, H - .35, H, 'gray', 'floor', 'gray'); surface(deck, H);
-      for (let i = 0; i < n - 1; i++) {
-        const h0 = hAt(i), h1 = hAt(i + 1), N = h0 === h1 ? 0 : Math.round(H / .17);
-        for (let k = 0; k < N; k++) { const q = [mix(A[i], A[i + 1], k / N), mix(A[i], A[i + 1], (k + 1) / N), mix(B[i], B[i + 1], (k + 1) / N), mix(B[i], B[i + 1], k / N)], h = h0 + (h1 - h0) * (h1 > h0 ? k + 1 : k) / N; S.prism(q, Math.max(0, h - .22), h, 'concrete', 'floor', 'concrete'); surface(q, h);
-          if (h < 2.1 && h > .5) solid(q, 0, h - .3); } // 梯段下方低矮處不能鑽進去
-        for (let k = 0; k < N; k++) { const t = k / N, t1 = (k + 1) / N, y = Math.max(.01, h0 + (h1 - h0) * t - .42), y1 = Math.max(.01, h0 + (h1 - h0) * t1 - .42); two('white', V(mix(A[i], A[i + 1], t), y), V(mix(A[i], A[i + 1], t1), y1), V(mix(B[i], B[i + 1], t1), y1), V(mix(B[i], B[i + 1], t), y)); } // 分段，轉角斜接時才不會穿出台階
-        // 梯底是平整的斜板
-        for (const [E, F] of [[A, B], [B, A]]) { if (l.branch && i === i1 - 1 && open(E[i], E[i + 1])) continue; const inn = (p, q) => { const l = Math.hypot(q[0] - p[0], q[1] - p[1]); return [p[0] + (q[0] - p[0]) / l * .14, p[1] + (q[1] - p[1]) / l * .14]; }; guard(E[i], E[i + 1], inn(E[i], F[i]), inn(E[i + 1], F[i + 1]), h0, h1); } }
-      if (l.branch) { // 二校區端分支：平台往明衡大樓接一小段，下八階到二樓高度的外廊，再進二樓門口
-        const b = l.branch, Y = b.riseM * b.toLevel, w = b.widthM, q = (s, t0, s1, t1) => [f(s, t0), f(s1, t0), f(s1, t1), f(s, t1)], slab = (r, y) => { S.prism(orient(r), y - .3, y, 'gray', 'floor', 'gray'); surface(r, y); };
-        slab(q(b.startM, .12, b.landM, w + .2), H - .004); const N = Math.round((H - Y) / .175); for (let k = 1; k < N; k++) { const d = (b.stepM - b.landM) / (N - 1), r = q(b.landM + d * (k - 1), .12, b.landM + d * k, w), h = H - (H - Y) * k / N; S.prism(orient(r), h - .4, h, 'concrete', 'floor', 'gray'); surface(r, h); } slab(q(b.stepM, -.08, b.endM, w), Y); surface(orient(q(b.stepM, -.3, b.endM, w)), Y);
-        const g = (s0, t0, s1, t1, h0, h1, ds, dt) => guard(f(s0, t0), f(s1, t1), f(s0 + ds, t0 + dt), f(s1 + ds, t1 + dt), h0, h1);
-        g(b.startM, .12, b.startM, w + .2, H, H, .14, 0); g(b.landM, w, b.stepM, w, H, Y, 0, -.14); g(b.stepM, w, b.endM, w, Y, Y, 0, -.14); g(b.endM, .12, b.endM, w, Y, Y, -.14, 0); g(b.landM, w + .34, b.stepM - .1, w + .34, H, H, 0, -.14);
-        for (const s of [b.startM + .4, b.stepM, b.endM - .3]) { const c = f(s, w - .3); block('gray', c[0], c[1], .35, .35, 0, (s < b.landM ? H : Y) - .3, ...b.dir); } }
-      for (const p of [P[i0], P[i1]]) block('gray', p[0], p[1], .8, .8, 0, H - .36); }
+      const run = (P, hs, width, gap) => { const hw = width / 2, n = P.length, dir = i => { const a = P[i], b = P[i + 1], L = Math.hypot(b[0] - a[0], b[1] - a[1]); return [(b[0] - a[0]) / L, (b[1] - a[1]) / L]; };
+        const edge = s => P.map((p, i) => { const a = dir(Math.max(0, i - 1)), b = dir(Math.min(n - 2, i)), m = [-(a[1] + b[1]), a[0] + b[0]], q = Math.hypot(...m), c = (-a[1] * m[0] + a[0] * m[1]) / q; return [p[0] + m[0] / q * hw * s / c, p[1] + m[1] / q * hw * s / c]; }), A = edge(1), B = edge(-1);
+        for (let i = 0; i < n - 1; i++) { const h0 = hs[i], h1 = hs[i + 1], a = A[i], b = A[i + 1], c = B[i], d = B[i + 1], u = dir(i), len = Math.hypot(P[i + 1][0] - P[i][0], P[i + 1][1] - P[i][1]);
+          if (h0 && h1) { S.quad('concrete', V(a, h0), V(b, h1), V(d, h1), V(c, h0)); S.quad('concrete', V(c, h0), V(d, h1), V(b, h1), V(a, h0)); two('white', V(a, h0 - .35), V(b, h1 - .35), V(d, h1 - .35), V(c, h0 - .35)); surface([a, b, d, c], h0 === h1 ? h0 : (x, z) => h0 + (h1 - h0) * Math.max(0, Math.min(1, ((x - P[i][0]) * u[0] + (z - P[i][1]) * u[1]) / len))); }
+          else { const H = Math.abs(h1 - h0), N = Math.round(H / .17);
+            for (let k = 0; k < N; k++) { const q = [mix(a, b, k / N), mix(a, b, (k + 1) / N), mix(c, d, (k + 1) / N), mix(c, d, k / N)], h = h0 + (h1 - h0) * (h1 > h0 ? k + 1 : k) / N; S.prism(q, Math.max(0, h - .22), h, 'concrete', 'floor', 'concrete'); surface(q, h); if (h < 2.1 && h > .5) solid(q, 0, h - .3); // 梯段下方低矮處不能鑽進去
+              const t = k / N, t1 = (k + 1) / N, y = Math.max(.01, h0 + (h1 - h0) * t - .42), y1 = Math.max(.01, h0 + (h1 - h0) * t1 - .42); two('white', V(mix(a, b, t), y), V(mix(a, b, t1), y1), V(mix(c, d, t1), y1), V(mix(c, d, t), y)); } } // 梯底是平整的斜板
+          for (const [E, F] of [[A, B], [B, A]]) { const inn = (p, q) => { const l = Math.hypot(q[0] - p[0], q[1] - p[1]); return [p[0] + (q[0] - p[0]) / l * .14, p[1] + (q[1] - p[1]) / l * .14]; }, I0 = inn(E[i], F[i]), I1 = inn(E[i + 1], F[i + 1]), hh = t => h0 + (h1 - h0) * t;
+            for (const [t0, t1] of gap && E === B && i === n - 2 ? [[0, gap[0]], [gap[1], 1]] : [[0, 1]]) guard(mix(E[i], E[i + 1], t0), mix(E[i], E[i + 1], t1), mix(I0, I1, t0), mix(I0, I1, t1), hh(t0), hh(t1)); } } };
+      run(l.path, l.heightsM, l.widthM, l.stair.gap); run(l.stair.path, l.stair.heightsM, l.stair.widthM);
+      const P = l.path, H = l.heightsM, e = P.length - 1, c = mix(P[e - 1], P[e], .78); block('gray', P[1][0], P[1][1], .8, .8, 0, H[1] - .36); block('gray', c[0], c[1], .8, .8, 0, H[e - 1] + (H[e] - H[e - 1]) * .78 - .36); }
   }
   block('granite', 19.3, 41, 3, 3.4, 0, .5, 1, 0, 'hedge'); solid(rect(19.3, 41, 3, 3.4), 0, 1.2); // 大樓梯下方死角改成花台
   { // 紀念校車（照片 17），停在明倫堂前，位置為示意
