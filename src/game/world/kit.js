@@ -268,13 +268,11 @@ export function makeMaterials() {
   for (const k of 'cwsnhHLGgkBDedp') facade(k);
   facade('a', 256, 576); facade('ac', 256, 576, true); facade('ad', 256, 576, false, true); facade('m', 256, 576);
   const grain = (c, a = .05, s = 256, n = 2500, z = 2) => tex(cv(s, s, g => noise(g, s, s, c, a, n, z)));
-  const rmap = (baseHex, amt = .14, s = 128) => {
+  const rmap = (baseHex, amt = .12, s = 128) => {
     const t = tex(cv(s, s, g => {
-      noise(g, s, s, baseHex, amt, 1800, 4);
-      for (let i = 0; i < 18; i++) {
-        g.fillStyle = `rgba(${R() < .5 ? 0 : 255},${R() < .5 ? 0 : 255},${R() < .5 ? 0 : 255},${R() * .16})`;
-        g.beginPath(); g.ellipse(R() * s, R() * s, 10 + R() * 24, 6 + R() * 18, R() * 3, 0, 6.3); g.fill();
-      }
+      // 細碎均勻微顆粒粗糙度，不畫大型橢圓避免重複斑塊
+      noise(g, s, s, baseHex, amt, 3600, 2);
+      noise(g, s, s, baseHex, amt * 0.55, 1400, 1);
     }));
     t.colorSpace = THREE.NoColorSpace;
     return t;
@@ -336,14 +334,12 @@ export function groundMaterials() {
   out.water = flat({ color: 0x3b8fb0, roughness: .08, metalness: .1 }); out.line = flat({ color: 0xf4f6f6 }); out.yellow = flat({ color: 0xe3b23a });
   // 地面世界座標噪點：打散鋪面、柏油與草地重複方格感；藍色跑道與球場只加極淡變化避免偏色
   const groundRough = tex(cv(256, 256, g => {
-    noise(g, 256, 256, '#dadada', .14, 3000, 3);
-    for (let i = 0; i < 24; i++) {
-      g.fillStyle = `rgba(${R() < .5 ? 0 : 255},${R() < .5 ? 0 : 255},${R() < .5 ? 0 : 255},${R() * .16})`;
-      g.beginPath(); g.ellipse(R() * 256, R() * 256, 18 + R() * 36, 12 + R() * 28, R() * 3, 0, 6.3); g.fill();
-    }
+    // 細碎均勻的柏油／鋪面顆粒變化，移除會在前庭形成大淺色橢圓的 ellipse 繪製
+    noise(g, 256, 256, '#dadada', .11, 9000, 2);
+    noise(g, 256, 256, '#d6d6d6', .07, 4500, 1);
   }));
   groundRough.colorSpace = THREE.NoColorSpace;
-  groundRough.repeat.set(1 / 6, 1 / 6);
+  groundRough.repeat.set(1 / 4, 1 / 4);
   for (const k of ['cityblock', 'paver', 'concrete', 'parking', 'lane', 'asphalt', 'street', 'trail', 'brick', 'grass', 'pitch']) {
     if (out[k]) {
       out[k].roughness = 1;
