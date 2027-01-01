@@ -441,7 +441,7 @@ export class CampusHUD {
       </div>
       <div style="font-size:12px;line-height:1.45">${dest.summary}</div>
       ${floorsHtml ? `<div class="info-floors">${floorsHtml}</div>` : ''}
-      ${dest.appearanceNotes ? `<div class="info-meta">外觀：${dest.appearanceNotes}</div>` : ''}
+      ${dest.appearanceNotes && !arrived ? `<div class="info-meta">外觀：${dest.appearanceNotes}</div>` : ''}
       <div class="info-actions">
         <button class="hud-btn" id="info-close">關閉</button>
         ${
@@ -452,6 +452,7 @@ export class CampusHUD {
         }
       </div>
     `;
+    this.infoCardEl.classList.toggle('arrived', arrived);
     this.infoCardEl.classList.remove('hidden');
     this.infoCardEl.querySelector('#info-close')!.addEventListener('click', () => {
       this.infoCardEl.classList.add('hidden');

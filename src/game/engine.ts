@@ -1189,6 +1189,18 @@ export class CampusEngine {
             this.arriveYaw = view.yaw;
             this.arrivePitch = view.pitch;
           }
+          if (this.activeTarget.kind === 'building') {
+            // 抵達建築時，鏡頭轉向建築外牆，不要停在背對它的方向
+            const dx = this.activeTarget.x - this.playerPos.x;
+            const dz = this.activeTarget.z - this.playerPos.z;
+            const far = Math.hypot(dx, dz) || 1;
+            let d = 1;
+            while (d < far && !this.world.collide({ x: this.playerPos.x + (dx / far) * d, z: this.playerPos.z + (dz / far) * d }, node.y + 1)) d += 0.5;
+            const reachOut = Math.max(1, d - 1) / far;
+            const view = this.pickArriveView(this.playerPos.x + dx * reachOut, node.y + 4, this.playerPos.z + dz * reachOut, Math.atan2(-dx, -dz));
+            this.arriveYaw = view.yaw;
+            this.arrivePitch = Math.min(view.pitch, -0.06); // 略抬頭，看得到樓名
+          }
           if (wall) {
             const reachOut = wall.d - 0.5;
             const view = this.pickArriveView(node.x + wall.nx * reachOut, node.y + 2.6, node.z + wall.nz * reachOut, Math.atan2(-wall.nx, -wall.nz));

@@ -548,6 +548,16 @@ body,
   display: flex;
   flex-direction: column;
   gap: 3px;
+  max-height: min(150px, 24vh);
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  touch-action: pan-y;
+  pointer-events: auto;
+}
+
+/* 抵達時卡片縮小，讓人先看到建築；樓層清單可捲動 */
+.info-card.arrived .info-floors {
+  max-height: 76px;
 }
 
 .info-meta {

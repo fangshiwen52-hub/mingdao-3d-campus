@@ -1290,7 +1290,7 @@
     ],
     "signs": [{"text":"明遠大樓","edgeFrom":[78.89,250.61],"edgeTo":[85.15,243.8],"t":0.28,"y":28.5,"charM":1.7,"color":"#34618f","out":0.75,"vertical":true}]
    },
-   "approach": {"position":[91.5,226.0],"status":"estimated","note":"主立面中點外側，實際出入口待現場確認"},
+   "approach": {"position":[101.1,229.1],"status":"estimated","note":"主立面中點外側，實際出入口待現場確認"},
    "viewpoint": {"position":[66.8,214.8],"lookAt":[86.58,243.36]},
    "entrances": [],
    "guide": {"summary":"全校最高的十層大樓，國際部、實驗室、泳池與頂樓圖書館所在。","floors":[]},
