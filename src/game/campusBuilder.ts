@@ -217,6 +217,7 @@ function buildRoomSigns(world: CampusWorld): THREE.Mesh {
   const map = new THREE.CanvasTexture(canvas);
   map.colorSpace = THREE.SRGBColorSpace;
   map.anisotropy = 4;
+  geometry.computeVertexNormals(); // 沒有法線時，環境光遮蔽會把門牌算成全黑
   return new THREE.Mesh(geometry, new THREE.MeshBasicMaterial({ map, color: 0xdddddd }));
 }
 

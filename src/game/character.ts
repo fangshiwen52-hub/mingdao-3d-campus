@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
+import { FACE_Y, REST, bodyGeometry } from './bodyMesh';
 
 export interface PlayerRig {
   root: THREE.Group;
@@ -14,186 +14,123 @@ interface Limb {
   foot?: THREE.Group;
 }
 
-const HIP = 0.86;
-const THIGH = 0.41;
-const SHIN = 0.445; // 膝蓋到鞋底
-const SHOULDER = 1.31;
+/** 手機用較粗的網格，載入與繪製都省 */
+const COARSE = window.matchMedia('(pointer: coarse)').matches;
+const HIP = REST.hip;
+const THIGH = REST.thigh;
+const SHIN = 0.45; // 膝蓋到鞋底
+
+// 眼睛畫成一張小貼圖，遠近都清楚；通用造型，不對應任何真人
+let eyeMap: THREE.CanvasTexture | null = null;
+function eyeTexture(): THREE.CanvasTexture {
+  if (eyeMap) return eyeMap;
+  const c = document.createElement('canvas');
+  c.width = 256;
+  c.height = 128;
+  const g = c.getContext('2d')!;
+  g.fillStyle = '#e9e4df';
+  g.fillRect(0, 0, 256, 128);
+  const iris = g.createRadialGradient(128, 64, 4, 128, 64, 20);
+  iris.addColorStop(0, '#0d0807');
+  iris.addColorStop(0.42, '#120b09');
+  iris.addColorStop(0.5, '#4a2d1d');
+  iris.addColorStop(0.9, '#2c1a12');
+  iris.addColorStop(1, 'rgba(44,26,18,0)');
+  g.fillStyle = iris;
+  g.fillRect(100, 36, 56, 56);
+  g.fillStyle = 'rgba(255,255,255,.92)';
+  g.beginPath();
+  g.arc(134, 57, 3, 0, 7);
+  g.fill();
+  eyeMap = new THREE.CanvasTexture(c);
+  eyeMap.colorSpace = THREE.SRGBColorSpace;
+  return eyeMap;
+}
 
 /**
- * 學生角色，身高約 1.7 m。藍色運動上衣、袖口白線與淺藍短褲參考學校活動照片的運動服樣式，
+ * 學生角色，身高約 1.7 m。藍色運動上衣、袖口白線與淺色短褲參考學校活動照片的運動服樣式，
  * 是簡化示意；臉部是通用造型，不對應任何真人。
  */
 export function createPlayerRig(look: { longHair?: boolean; backpack?: boolean; hair?: string; skin?: string; detail?: boolean } = {}): PlayerRig {
   const root = new THREE.Group();
   const body = new THREE.Group();
   root.add(body);
-
-  const std = (color: string, roughness = 0.8) => new THREE.MeshStandardMaterial({ color, roughness });
-  const skin = std(look.skin ?? '#f0c3a0', 0.65);
-  const hair = std(look.hair ?? '#231f24', 0.55);
-  const shirt = std('#3f66b8');
-  const white = std('#f3f5f7');
-  const shorts = std('#cfdcec');
-  const trim = std('#3a5fae');
-  const shoe = std('#eef1f4', 0.5);
-  const sole = std('#5b6470', 0.7);
-  const bag = std('#26364f', 0.7);
-  const bagTrim = std('#e0a83c', 0.6);
-
-  const add = (parent: THREE.Object3D, geo: THREE.BufferGeometry, mat: THREE.Material, x = 0, y = 0, z = 0) => {
-    const m = new THREE.Mesh(geo, mat);
-    m.position.set(x, y, z);
-    m.castShadow = true;
-    parent.add(m);
-    return m;
-  };
-  const tube = (top: number, bottom: number, len: number) => new THREE.CylinderGeometry(top, bottom, len, 14).translate(0, -len / 2, 0);
-  const ball = (r: number) => new THREE.SphereGeometry(r, 14, 12);
+  const detail = look.detail !== false;
+  const skinColor = look.skin ?? '#e8b592';
+  const hairColor = look.hair ?? '#1d191b';
 
   const shadow = new THREE.Mesh(
-    new THREE.CircleGeometry(0.42, 24),
-    new THREE.MeshBasicMaterial({ color: '#000000', transparent: true, opacity: 0.22, depthWrite: false }),
+    new THREE.CircleGeometry(0.34, 24),
+    new THREE.MeshBasicMaterial({ color: '#000000', transparent: true, opacity: 0.16, depthWrite: false }),
   );
   shadow.rotation.x = -Math.PI / 2;
   shadow.position.y = 0.03;
   root.add(shadow);
 
-  // 腿：短褲、膝蓋、襪子與鞋
+  const joint = (parent: THREE.Object3D, x: number, y: number, z = 0) => {
+    const g = new THREE.Group();
+    g.position.set(x, y, z);
+    parent.add(g);
+    return g;
+  };
   const leg = (side: number): Limb => {
-    const upper = new THREE.Group();
-    upper.position.set(side * 0.095, HIP, 0);
-    body.add(upper);
-    add(upper, tube(0.1, 0.108, 0.27), shorts);
-    add(upper, tube(0.11, 0.111, 0.045), trim, 0, -0.235);
-    add(upper, tube(0.074, 0.055, 0.42), skin);
-    const lower = new THREE.Group();
-    lower.position.y = -0.41;
-    upper.add(lower);
-    add(lower, ball(0.056), skin);
-    add(lower, tube(0.056, 0.038, 0.38), skin);
-    add(lower, tube(0.047, 0.045, 0.13), white, 0, -0.26);
-    const foot = new THREE.Group();
-    foot.position.y = -0.37;
-    lower.add(foot);
-    add(foot, new THREE.CapsuleGeometry(0.05, 0.13, 4, 12).rotateX(Math.PI / 2).scale(1, 0.85, 1), shoe, 0, -0.022, -0.045);
-    add(foot, new THREE.BoxGeometry(0.1, 0.025, 0.24), sole, 0, -0.062, -0.045);
-    return { upper, lower, foot };
+    const upper = joint(body, side * REST.hipX, HIP);
+    const lower = joint(upper, 0, -THIGH);
+    return { upper, lower, foot: joint(lower, 0, -REST.shin) };
   };
   const legL = leg(-1);
   const legR = leg(1);
-
-  // 軀幹：用旋轉體再壓扁，肩寬腰窄
-  const torso = new THREE.Group();
-  torso.position.y = HIP;
-  body.add(torso);
-  const profile = [
-    [0, -0.05], [0.15, -0.05], [0.158, 0.02], [0.15, 0.16], [0.165, 0.32], [0.176, 0.42], [0.16, 0.49], [0.1, 0.535], [0.052, 0.555], [0, 0.555],
-  ].map(([x, y]) => new THREE.Vector2(x, y));
-  add(torso, new THREE.LatheGeometry(profile, 24).scale(1.08, 1, 0.66), shirt);
-  add(torso, new THREE.CylinderGeometry(0.157, 0.178, 0.17, 24).scale(1.07, 1, 0.66), shorts, 0, -0.055);
-  add(torso, new THREE.TorusGeometry(0.058, 0.016, 8, 20).rotateX(Math.PI / 2 - 0.18), white, 0, 0.545, -0.004);
-  add(torso, new THREE.BoxGeometry(0.03, 0.11, 0.012), white, 0, 0.475, -0.108);
-  add(torso, tube(0.05, 0.056, 0.1), skin, 0, 0.62);
-
-  // 手臂：短袖加兩道白線
+  const torso = joint(body, 0, HIP);
   const arm = (side: number): Limb => {
-    const upper = new THREE.Group();
-    upper.position.set(side * 0.2, SHOULDER - HIP, 0);
-    torso.add(upper);
-    add(upper, ball(0.066), shirt);
-    add(upper, tube(0.066, 0.062, 0.2), shirt);
-    add(upper, tube(0.0645, 0.0642, 0.018), white, 0, -0.12);
-    add(upper, tube(0.064, 0.0635, 0.018), white, 0, -0.155);
-    add(upper, tube(0.042, 0.036, 0.29), skin);
-    const lower = new THREE.Group();
-    lower.position.y = -0.285;
-    upper.add(lower);
-    add(lower, ball(0.037), skin);
-    add(lower, tube(0.036, 0.027, 0.235), skin);
-    const hand = add(lower, ball(0.042), skin, 0, -0.265);
-    hand.scale.set(0.72, 1.25, 0.95);
-    upper.rotation.z = side * 0.09;
-    return { upper, lower };
+    const upper = joint(torso, side * REST.shoulderX, REST.shoulderY - HIP);
+    upper.rotation.z = side * REST.armTilt;
+    return { upper, lower: joint(upper, 0, -REST.upperArm) };
   };
   const armL = arm(-1);
   const armR = arm(1);
-
-  // 後背包：貼著背面，背帶沿肩膀、胸前、腋下的身體表面走，不穿進衣服
-  if (look.backpack !== false) {
-    const pack = new THREE.Group();
-    pack.position.set(0, 0.29, 0.191);
-    torso.add(pack);
-    add(pack, new THREE.CapsuleGeometry(0.12, 0.17, 6, 16).scale(1, 1, 0.64), bag);
-    add(pack, new THREE.CapsuleGeometry(0.085, 0.06, 6, 14).scale(1.02, 0.9, 0.4), bag, 0, -0.07, 0.072);
-    add(pack, new THREE.BoxGeometry(0.18, 0.012, 0.012), bagTrim, 0, 0.01, 0.092);
-    add(pack, new THREE.TorusGeometry(0.03, 0.007, 6, 12, Math.PI), bag, 0, 0.2, 0);
-    for (const s of [-1, 1]) {
-      const path = [
-        [0.07, 0.455, 0.135], [0.09, 0.51, 0.075], [0.094, 0.538, 0.015], [0.095, 0.53, -0.04], [0.095, 0.49, -0.1], [0.096, 0.42, -0.113], [0.097, 0.32, -0.105],
-        [0.105, 0.23, -0.096], [0.145, 0.17, -0.066], [0.172, 0.145, 0], [0.148, 0.135, 0.075], [0.085, 0.13, 0.145],
-      ].map(([x, y, z]) => new THREE.Vector3(x * s, y, z));
-      add(torso, new THREE.TubeGeometry(new THREE.CatmullRomCurve3(path), 40, 0.012, 6), bag);
-    }
-  }
-
-  // 頭
-  const head = new THREE.Group();
-  head.position.y = 0.72;
-  torso.add(head);
+  const head = joint(torso, 0, REST.neck - HIP);
   const headY = head.position.y;
-  const skull = new THREE.SphereGeometry(0.112, 28, 22).scale(0.92, 1.12, 1);
-  { // 下半臉往下巴收窄，輪廓才不是一顆圓球
-    const at = skull.getAttribute('position');
-    for (let i = 0; i < at.count; i++) {
-      const y = at.getY(i);
-      const t = THREE.MathUtils.clamp(-y / 0.125, 0, 1);
-      at.setX(i, at.getX(i) * (1 - t * t * 0.16));
-      at.setY(i, y * (1 + t * 0.05));
-      if (at.getZ(i) > 0) at.setZ(i, at.getZ(i) * (1 - t * 0.25));
-    }
-    skull.computeVertexNormals();
-  }
-  add(head, skull, skin);
-  add(head, ball(0.03).scale(0.5, 1, 0.8), skin, -0.104, -0.01, 0.01);
-  add(head, ball(0.03).scale(0.5, 1, 0.8), skin, 0.104, -0.01, 0.01);
-  add(head, new THREE.SphereGeometry(0.124, 20, 14, 0, Math.PI * 2, 0, Math.PI * 0.5).scale(0.95, 1.08, 1.02), hair, 0, 0.012, 0.008).rotation.x = 0.32;
-  add(head, ball(0.115).scale(0.93, 0.95, 0.72), hair, 0, 0.01, 0.038);
-  for (let k = -3; k <= 3; k++) { // 瀏海貼著額頭的弧度
-    const a = k * 0.27;
-    add(head, ball(0.034).scale(0.9, 1.05, 0.42).rotateZ(-0.3).rotateY(-a), hair, Math.sin(a) * 0.1, 0.078 - Math.abs(k) * 0.003, -Math.cos(a) * 0.101);
-  }
-  if (look.longHair) {
-    add(head, new THREE.CapsuleGeometry(0.036, 0.15, 4, 10), hair, 0, -0.04, 0.15).rotation.x = -0.22;
-    add(head, ball(0.03), hair, 0, 0.06, 0.13);
-  }
-  // 臉：眼白、虹膜、眉毛、鼻樑與微笑的嘴，是通用造型
-  const dark = new THREE.MeshBasicMaterial({ color: '#2a1d18' });
-  const detail = look.detail !== false;
+
+  // 骨架順序與 bodyMesh 的 BONE 一致；此刻的姿勢就是網格的初始姿勢
+  const bones = [body, torso, head, armL.upper, armL.lower, armR.upper, armR.lower, legL.upper, legL.lower, legL.foot!, legR.upper, legR.lower, legR.foot!];
+  root.updateMatrixWorld(true);
+  const mesh = new THREE.SkinnedMesh(
+    bodyGeometry({ longHair: !!look.longHair, backpack: look.backpack !== false, hair: hairColor, skin: skinColor, fine: detail && !COARSE }),
+    new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.78 }),
+  );
+  mesh.castShadow = true;
+  mesh.receiveShadow = true;
+  mesh.frustumCulled = false;
+  root.add(mesh);
+  mesh.updateMatrixWorld(true);
+  mesh.bind(new THREE.Skeleton(bones as unknown as THREE.Bone[]));
+
+  // 臉上會動的部分：眼珠、眼皮、眉毛
+  const face = joint(head, 0, FACE_Y - REST.neck);
+  const eyeMat = new THREE.MeshStandardMaterial({ map: eyeTexture(), roughness: 0.25 });
+  const lidMat = new THREE.MeshStandardMaterial({ color: skinColor, roughness: 0.7 });
+  const lash = new THREE.MeshStandardMaterial({ color: '#1c1412', roughness: 0.9 });
   const lids: THREE.Group[] = [];
-  const brows = new THREE.Group();
-  head.add(brows);
+  const brows = joint(face, 0, 0);
   for (const s of [-1, 1]) {
-    add(head, ball(0.0165).scale(1.2, 0.82, 0.38), white, s * 0.038, 0.002, -0.1);
-    add(head, ball(0.0098).scale(0.95, 1.12, 0.42), dark, s * 0.0375, 0.002, -0.1045);
-    add(head, new THREE.TorusGeometry(0.0195, 0.0022, 5, 12, Math.PI * 0.72).rotateZ(Math.PI * 0.14).scale(1, 0.72, 1), dark, s * 0.038, 0.001, -0.1045);
-    add(brows, new THREE.CapsuleGeometry(0.0035, 0.026, 3, 6).rotateZ(Math.PI / 2 - s * -0.1).scale(1, 1, 0.7), hair, s * 0.039, 0.033, -0.1055);
+    // 球面貼圖中央轉到正前方（-Z）
+    const eye = new THREE.Mesh(new THREE.SphereGeometry(0.0125, 18, 14).rotateY(Math.PI / 2).scale(1.1, 1, 1), eyeMat);
+    eye.position.set(s * 0.0325, -0.0005, -0.0745);
+    face.add(eye);
+    const upperLid = new THREE.Mesh(new THREE.TorusGeometry(0.0138, 0.0013, 5, 14, Math.PI * 0.8).rotateZ(Math.PI * 0.1).scale(1.12, 0.5, 1), lash);
+    upperLid.position.set(s * 0.0325, 0.0005, -0.0855);
+    face.add(upperLid);
+    const brow = new THREE.Mesh(new THREE.CapsuleGeometry(0.0028, 0.025, 3, 8).rotateZ(Math.PI / 2 + s * 0.1).scale(1, 1, 0.6), new THREE.MeshStandardMaterial({ color: hairColor, roughness: 0.9 }));
+    brow.position.set(s * 0.033, 0.0245, -0.0885);
+    brow.rotation.y = s * -0.5;
+    brows.add(brow);
     if (detail) {
-      add(head, ball(0.003), new THREE.MeshBasicMaterial({ color: '#ffffff' }), s * 0.0375 + 0.0035, 0.0065, -0.1088);
-      const lid = new THREE.Group();
-      lid.position.set(s * 0.038, 0.002, -0.1005);
+      const lid = joint(face, s * 0.0325, -0.0005, -0.0745);
       lid.visible = false;
-      add(lid, ball(0.0185).scale(1.16, 0.84, 0.52), skin);
-      add(lid, new THREE.BoxGeometry(0.03, 0.0025, 0.004), dark, 0, -0.004, -0.0092);
-      head.add(lid);
+      lid.add(new THREE.Mesh(new THREE.SphereGeometry(0.0134, 14, 10).scale(1.12, 1, 1), lidMat));
       lids.push(lid);
     }
   }
-  add(head, new THREE.CapsuleGeometry(0.0068, 0.02, 3, 8).rotateX(-0.28), skin, 0, -0.013, -0.1115);
-  add(head, ball(0.0115).scale(1.05, 0.8, 0.9), skin, 0, -0.026, -0.1145);
-  const mouth = new THREE.Group();
-  mouth.position.set(0, -0.045, -0.1035);
-  head.add(mouth);
-  add(mouth, new THREE.TorusGeometry(0.0225, 0.0031, 6, 14, Math.PI * 0.64).rotateZ(Math.PI * 1.18).rotateX(-0.3), std('#b0594f', 0.5));
 
   let phase = 0;
   let idle = 0;
@@ -252,41 +189,13 @@ export function createPlayerRig(look: { longHair?: boolean; backpack?: boolean; 
     head.rotation.x = run * 0.1 + Math.sin(idle * 0.9) * 0.012;
     head.position.y = headY + Math.sin(idle * 1.5) * 0.003;
     torso.scale.z = 1 + Math.sin(idle * 1.5) * 0.008;
-    // 眨眼、笑容深淺與眉毛的小動作
+    // 眨眼與眉毛的小動作
     const blink = idle % 3.7 < 0.13 || (idle % 11.3 > 5 && idle % 11.3 < 5.12);
     for (const lid of lids) lid.visible = blink;
-    const smile = 0.5 + 0.5 * Math.sin(idle * 0.5);
-    mouth.scale.set(1 + smile * 0.14 * (1 - run), 0.85 + smile * 0.25 + run * 0.35, 1);
-    brows.position.y = smile * 0.0025 + run * 0.003;
+    brows.position.y = (0.5 + 0.5 * Math.sin(idle * 0.5)) * 0.0015 + run * 0.002;
   };
 
-  mergeParts(body);
   updateAnimation(0.016, 0, true);
   return { root, head, updateAnimation };
 }
 
-/** 同一個關節上同材質的零件合成一個網格，減少繪製次數 */
-function mergeParts(root: THREE.Object3D) {
-  const joints: THREE.Object3D[] = [];
-  root.traverse((o) => {
-    if (o instanceof THREE.Group) joints.push(o);
-  });
-  for (const joint of joints) {
-    const byMat = new Map<THREE.Material, THREE.Mesh[]>();
-    for (const c of joint.children) {
-      if (c instanceof THREE.Mesh) byMat.set(c.material, [...(byMat.get(c.material) ?? []), c]);
-    }
-    for (const [mat, parts] of byMat) {
-      if (parts.length < 2) continue;
-      const geos = parts.map((m) => {
-        m.updateMatrix();
-        const g = m.geometry.index ? m.geometry.toNonIndexed() : m.geometry.clone();
-        return g.applyMatrix4(m.matrix);
-      });
-      const merged = new THREE.Mesh(mergeGeometries(geos), mat);
-      merged.castShadow = true;
-      joint.remove(...parts);
-      joint.add(merged);
-    }
-  }
-}

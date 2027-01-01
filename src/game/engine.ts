@@ -119,6 +119,8 @@ declare global {
       wander: (id: string, steps: number) => number;
       /** 把人物放在指定位置並轉動鏡頭，回傳鏡頭與頭部之間隔著樓板的角度數（應為 0） */
       probeCamera: (x: number, y: number, z: number) => number;
+      /** 站到指定位置並面向某個方向，截圖比對用 */
+      look: (x: number, y: number, z: number, yaw: number) => void;
     };
   }
 }
@@ -1471,6 +1473,13 @@ export class CampusEngine {
         },
         listRooms: () => ROOMS.map((r) => ({ id: r.id, name: r.name, floor: r.floor, walkable: !!getRoomSpot(r.id) })),
         wander: (id, steps) => this.wander(id, steps),
+        look: (x, y, z, yaw) => {
+          this.playerPos.set(x, y, z);
+          this.smoothCamY = this.smoothPlayerY = y;
+          this.camYaw = this.playerYaw = yaw;
+          this.camPitch = 0.02;
+          this.computeSafeCameraPos(true);
+        },
         probeCamera: (x, y, z) => {
           this.playerPos.set(x, y, z);
           this.smoothCamY = this.smoothPlayerY = y;
