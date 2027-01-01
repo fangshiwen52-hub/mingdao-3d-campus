@@ -172,7 +172,6 @@ export function createDualPlayerRig(initialGender: PlayerGender = 'male'): DualP
   };
 
   const loadGender = (g: PlayerGender) => {
-    if (PHONE) return; // 手機沿用程式建模角色：模型下載大，三角面也會超過手機上限
     const cached = cache.get(g);
     if (cached) {
       if (gender === g) activateVrm(g, cached);
@@ -187,13 +186,18 @@ export function createDualPlayerRig(initialGender: PlayerGender = 'male'): DualP
         const vrm = gltf.userData.vrm as VRM | undefined;
         if (!vrm) return;
         VRMUtils.removeUnnecessaryVertices(gltf.scene);
+        if (PHONE) {
+          // 手機輕量版：合併骨架，省掉描邊和即時投影（腳下另有柔和陰影），讓人物只畫一次
+          VRMUtils.combineSkeletons(gltf.scene);
+        }
         // VRM 1.0 正面朝 +Z，遊戲角色正面朝 -Z，轉 180° 對齊
         vrm.scene.rotation.y = Math.PI;
         vrm.scene.traverse((obj) => {
           if (obj instanceof THREE.Mesh) {
-            obj.castShadow = true;
+            obj.castShadow = !PHONE;
             obj.receiveShadow = true;
             obj.frustumCulled = false;
+            if (PHONE && Array.isArray(obj.material)) obj.material = obj.material.find((m) => !(m as { isOutline?: boolean }).isOutline) ?? obj.material[0];
             const mats = Array.isArray(obj.material) ? obj.material : [obj.material];
             for (const m of mats) {
               // 關鍵修正：絕對不可以把 MToon 的反面描邊材質 (isOutline) 改成 DoubleSide，否則整件衣服會被深紅黑描邊殼包住！
