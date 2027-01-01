@@ -587,6 +587,7 @@ export class CampusHUD {
     });
     this.infoCardEl.querySelector('#info-guide')?.addEventListener('click', () => {
       this.engine.setTarget(dest.id);
+      this.infoCardEl.classList.add('hidden'); // 收起卡片，才不會蓋住手機搖桿
     });
     this.infoCardEl.querySelector('#info-tp')?.addEventListener('click', () => {
       this.engine.teleportTo(dest.id);
