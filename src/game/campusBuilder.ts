@@ -10,45 +10,119 @@ export interface WaypointVisual {
   id: string;
   x: number;
   z: number;
-  ring: THREE.Mesh;
-  crystal: THREE.Mesh;
-  lightMat: THREE.MeshBasicMaterial;
+  ring: THREE.Mesh<THREE.BufferGeometry, THREE.MeshBasicMaterial>;
+  pulse: THREE.Mesh<THREE.BufferGeometry, THREE.MeshBasicMaterial>;
+  beam: THREE.Mesh<THREE.BufferGeometry, THREE.MeshBasicMaterial>;
+  crystal: THREE.Mesh<THREE.BufferGeometry, THREE.MeshStandardMaterial>;
+  core: THREE.Mesh;
+  sparks: THREE.Points<THREE.BufferGeometry, THREE.PointsMaterial>;
+  /** 解鎖或傳送抵達時設成 1，之後逐格退到 0 */
+  burst: number;
 }
 
 export interface CampusBuildResult {
   world: CampusWorld;
   nav: CampusNav;
   waypoints: WaypointVisual[];
-  updateWaypoints: (elapsed: number, unlockedIds: Set<string>) => void;
+  updateWaypoints: (elapsed: number, dt: number, unlockedIds: Set<string>, camera: THREE.Vector3) => void;
 }
 
-function buildWaypoint(id: string, x: number, z: number, scene: THREE.Scene): WaypointVisual {
+/** 錨點地上的圓形徽章：外圈刻度、四向箭頭與中心四角星，全部用畫布畫，不含任何校徽 */
+function emblemTexture(): THREE.CanvasTexture {
+  const cv = document.createElement('canvas');
+  cv.width = cv.height = 512;
+  const g = cv.getContext('2d')!;
+  g.translate(256, 256);
+  const glow = g.createRadialGradient(0, 0, 40, 0, 0, 250);
+  glow.addColorStop(0, 'rgba(255,255,255,.42)');
+  glow.addColorStop(0.72, 'rgba(255,255,255,.1)');
+  glow.addColorStop(1, 'rgba(255,255,255,0)');
+  g.fillStyle = glow;
+  g.fillRect(-256, -256, 512, 512);
+  g.strokeStyle = g.fillStyle = '#ffffff';
+  for (const [rad, w] of [[226, 9], [204, 3], [126, 4]]) {
+    g.lineWidth = w;
+    g.beginPath();
+    g.arc(0, 0, rad, 0, Math.PI * 2);
+    g.stroke();
+  }
+  for (let k = 0; k < 48; k++) {
+    g.save();
+    g.rotate((k / 48) * Math.PI * 2);
+    g.fillRect(-2, -200, 4, k % 4 ? 12 : 26);
+    g.restore();
+  }
+  for (let k = 0; k < 4; k++) {
+    g.save();
+    g.rotate((k / 4) * Math.PI * 2);
+    g.beginPath();
+    g.moveTo(0, -166);
+    g.lineTo(20, -136);
+    g.lineTo(0, -144);
+    g.lineTo(-20, -136);
+    g.fill();
+    g.restore();
+  }
+  g.beginPath();
+  for (let k = 0; k < 8; k++) {
+    const a = (k / 8) * Math.PI * 2;
+    const rad = k % 2 ? 30 : 102;
+    g.lineTo(Math.sin(a) * rad, -Math.cos(a) * rad);
+  }
+  g.fill();
+  const map = new THREE.CanvasTexture(cv);
+  map.anisotropy = 4;
+  return map;
+}
+
+/** 由下往上淡出的光柱貼圖 */
+function beamTexture(): THREE.CanvasTexture {
+  const cv = document.createElement('canvas');
+  cv.width = 4;
+  cv.height = 128;
+  const g = cv.getContext('2d')!;
+  const grad = g.createLinearGradient(0, 128, 0, 0);
+  grad.addColorStop(0, 'rgba(255,255,255,.85)');
+  grad.addColorStop(0.35, 'rgba(255,255,255,.28)');
+  grad.addColorStop(1, 'rgba(255,255,255,0)');
+  g.fillStyle = grad;
+  g.fillRect(0, 0, 4, 128);
+  return new THREE.CanvasTexture(cv);
+}
+
+const SPARKS = 14;
+
+/** 傳送錨點：地上徽章、懸浮晶體、光柱與上升光點。沒有碰撞，不會擋路 */
+function buildWaypoint(id: string, x: number, z: number, scene: THREE.Scene, emblem: THREE.Texture, beamMap: THREE.Texture): WaypointVisual {
   const group = new THREE.Group();
   group.position.set(x, 0, z);
+  const glow = (map: THREE.Texture | null, opacity: number) =>
+    new THREE.MeshBasicMaterial({ map, transparent: true, opacity, depthWrite: false, side: THREE.DoubleSide });
 
-  const lightMat = new THREE.MeshBasicMaterial({
-    color: '#ff6b6b',
-    transparent: true,
-    opacity: 0.85,
-  });
+  const ring = new THREE.Mesh(new THREE.PlaneGeometry(3.4, 3.4).rotateX(-Math.PI / 2), glow(emblem, 0.9));
+  ring.position.y = 0.06;
+  const pulse = new THREE.Mesh(new THREE.RingGeometry(0.94, 1, 48).rotateX(-Math.PI / 2), glow(null, 0));
+  pulse.position.y = 0.07;
+  const beam = new THREE.Mesh(new THREE.CylinderGeometry(1.25, 1.42, 3.4, 32, 1, true).translate(0, 1.7, 0), glow(beamMap, 0.5));
 
-  const crystal = new THREE.Mesh(new THREE.OctahedronGeometry(0.34, 0), lightMat);
-  crystal.scale.set(0.75, 1.65, 0.75);
-  crystal.position.y = 2.75;
-  group.add(crystal);
+  // 晶體：外層半透明切面，裡面一顆亮核；切面用平面著色，遠看才有立體感
+  const shellMat = new THREE.MeshStandardMaterial({ flatShading: true, roughness: 0.15, metalness: 0.1, transparent: true, opacity: 0.82, emissiveIntensity: 0.55 });
+  const crystal = new THREE.Mesh(new THREE.OctahedronGeometry(0.36, 0).scale(0.72, 1.5, 0.72), shellMat);
+  const core = new THREE.Mesh(new THREE.OctahedronGeometry(0.17, 0).scale(0.7, 1.5, 0.7), new THREE.MeshBasicMaterial({ color: '#ffffff' }));
+  crystal.add(core);
 
-  const ring = new THREE.Mesh(
-    new THREE.TorusGeometry(1.25, 0.08, 8, 28),
-    lightMat,
-  );
-  ring.rotation.x = Math.PI / 2;
-  ring.scale.z = 0.5;
-  ring.position.y = 0.07;
-  group.add(ring);
+  const sparkGeo = new THREE.BufferGeometry();
+  sparkGeo.setAttribute('position', new THREE.BufferAttribute(new Float32Array(SPARKS * 3), 3));
+  sparkGeo.boundingSphere = new THREE.Sphere(new THREE.Vector3(0, 1.6, 0), 3);
+  const sparks = new THREE.Points(sparkGeo, new THREE.PointsMaterial({ size: 0.075, transparent: true, opacity: 0.9, depthWrite: false }));
 
+  group.add(ring, pulse, beam, crystal, sparks);
   scene.add(group);
-  return { id, x, z, ring, crystal, lightMat };
+  return { id, x, z, ring, pulse, beam, crystal, core, sparks, burst: 0 };
 }
+
+const LOCKED = new THREE.Color('#ffb84d');
+const UNLOCKED = new THREE.Color('#37d7ff');
 
 const WAYPOINT_IDS = ['main-gate', 'mingdao-building', 'hongdao-building', 'mingyuan-building', 'blue-run'];
 
@@ -150,20 +224,57 @@ export function buildCampus(scene: THREE.Scene): CampusBuildResult {
   scene.add(buildRoomSigns(world));
 
   const waypoints: WaypointVisual[] = [];
+  const emblem = emblemTexture();
+  const beamMap = beamTexture();
   for (const dest of getAllDestinations()) {
     if (!WAYPOINT_IDS.includes(dest.id)) continue;
     const p = nav.goalPoint(dest.targetNodeId);
-    if (p) waypoints.push(buildWaypoint(dest.id, p.x, p.z, scene));
+    if (p) waypoints.push(buildWaypoint(dest.id, p.x, p.z, scene, emblem, beamMap));
   }
 
-  const updateWaypoints = (elapsed: number, unlockedIds: Set<string>) => {
+  const updateWaypoints: CampusBuildResult['updateWaypoints'] = (elapsed, dt, unlockedIds, camera) => {
     for (const wp of waypoints) {
-      const unlocked = unlockedIds.has(wp.id);
-      wp.crystal.position.y = 2.75 + Math.sin(elapsed * 2.5 + wp.x) * 0.15;
-      wp.crystal.rotation.y = elapsed * (unlocked ? 1.5 : 0.7);
-      wp.ring.rotation.z = elapsed * 0.8;
-      wp.lightMat.color.set(unlocked ? '#42e8ff' : '#ff6b6b');
-      wp.lightMat.opacity = unlocked ? 0.92 : 0.65;
+      const away = Math.hypot(wp.x - camera.x, wp.z - camera.z);
+      const near = away < 140;
+      for (const o of [wp.ring, wp.pulse, wp.beam, wp.crystal, wp.sparks]) o.visible = near;
+      if (!near) continue;
+      const on = unlockedIds.has(wp.id);
+      wp.burst = Math.max(0, wp.burst - dt / 1.1);
+      const pop = wp.burst;
+      const color = on ? UNLOCKED : LOCKED;
+      const t = elapsed + wp.x;
+      // 鏡頭靠近時光柱和晶體淡出，才不會擋住視線
+      const clear = THREE.MathUtils.smoothstep(away, 4, 9);
+      wp.ring.material.color.copy(color);
+      wp.ring.material.opacity = on ? 0.95 : 0.6;
+      wp.ring.rotation.y = on ? elapsed * 0.25 : 0;
+      // 已解鎖的每隔一段時間往外送一圈光，解鎖當下那一圈比較大
+      const cycle = pop > 0 ? 1 - pop : (t * 0.45) % 1;
+      wp.pulse.material.color.copy(color);
+      wp.pulse.scale.setScalar(pop > 0 ? 0.6 + cycle * 4.5 : 1.3 + cycle * 0.9);
+      wp.pulse.material.opacity = on ? (1 - cycle) * (pop > 0 ? 0.95 : 0.4) : 0;
+      wp.beam.material.color.copy(color);
+      wp.beam.material.opacity = ((on ? 0.42 + Math.sin(t * 1.8) * 0.06 : 0.12) + pop * 0.5) * clear;
+      wp.beam.scale.y = 1 + pop * 1.2;
+      wp.crystal.position.y = 2.75 + Math.sin(t * 1.6) * 0.12 + pop * 0.5;
+      wp.crystal.rotation.y = elapsed * (on ? 0.9 : 0.25) + pop * 6;
+      wp.crystal.material.color.copy(color);
+      wp.crystal.material.emissive.copy(color);
+      wp.crystal.material.emissiveIntensity = on ? 0.55 : 0.18;
+      wp.crystal.material.opacity = 0.82 * clear;
+      wp.crystal.visible = clear > 0.05;
+      wp.core.visible = on && clear > 0.6;
+      wp.sparks.visible = on;
+      wp.sparks.material.color.copy(color);
+      const pos = wp.sparks.geometry.getAttribute('position') as THREE.BufferAttribute;
+      for (let k = 0; k < SPARKS; k++) {
+        const h = (elapsed * (0.16 + (k % 4) * 0.03) * (1 + pop * 3) + k * 0.37) % 1;
+        const a = k * 2.4 + elapsed * 0.35;
+        const rad = 1.05 + Math.sin(k * 5.1) * 0.3 + pop * 0.8;
+        pos.setXYZ(k, Math.cos(a) * rad, 0.1 + h * 3, Math.sin(a) * rad);
+      }
+      pos.needsUpdate = true;
+      wp.sparks.material.opacity = 0.9 * clear;
     }
   };
 

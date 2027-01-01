@@ -176,7 +176,7 @@ const LEVELS: Record<string, { h: number; top: number }> = {
  * 走廊位置取自模型平面，教室在走廊上的位置依教室圖的先後順序推估，不是門口的實測座標。
  */
 const CORRIDORS: Record<string, Array<[number, number, number]>> = {
-  'mingcheng-building': [[0, 152, 85.8], [51, 106.7, 85.3], [100, 63.2, 84.8]],
+  'mingcheng-building': [[0, 141.4, 85.7], [46, 114.4, 85.4], [51, 106.7, 85.3], [100, 63.2, 84.8]],
   'mingren-building': [[0, 61.5, 86.1], [100, -20.5, 87.6]],
   'mingzhi-building/south': [[0, -22, 87.6], [100, -49, 87.4]],
   'mingzhi-building/west': [[0, -50.1, 76], [100, -50.1, 53.8]],

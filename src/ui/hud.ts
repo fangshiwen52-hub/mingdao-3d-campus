@@ -45,6 +45,7 @@ export class CampusHUD {
   private root: HTMLElement;
   private engine: CampusEngine;
   private destinations: DestinationItem[];
+  private questHtml = '';
   private minimapCanvas!: HTMLCanvasElement;
   private minimapCtx!: CanvasRenderingContext2D;
   private drawerEl!: HTMLElement;
@@ -179,6 +180,8 @@ export class CampusHUD {
       </div>
 
       <div class="joy-pad" id="joy-pad">
+        <div class="joy-tip" id="joy-tip">按住圓盤往前推，就能走路</div>
+        <i style="--a: 0deg"></i><i style="--a: 90deg"></i><i style="--a: 180deg"></i><i style="--a: 270deg"></i>
         <div class="joy-knob" id="joy-knob"></div>
       </div>
     `;
@@ -266,12 +269,28 @@ export class CampusHUD {
   private initJoystick() {
     const pad = this.root.querySelector('#joy-pad') as HTMLElement;
     const knob = this.root.querySelector('#joy-knob') as HTMLElement;
-    let active = false;
+    const tip = this.root.querySelector('#joy-tip') as HTMLElement;
+    const touchable = window.matchMedia('(pointer: coarse)').matches || (navigator.maxTouchPoints > 0 && !window.matchMedia('(any-pointer: fine)').matches);
+    if (touchable) document.body.classList.add('touch');
+
+    // 遊戲放在別的頁面裡時，底部可能被外框裁掉；量出看不到的高度，把搖桿往上推
+    const probe = document.createElement('div');
+    probe.style.cssText = 'position:fixed;inset:0;pointer-events:none;visibility:hidden';
+    document.body.append(probe);
+    new IntersectionObserver(
+      ([e]) => {
+        const seen = e.intersectionRect;
+        const hidden = seen.height > 120 ? Math.max(0, e.boundingClientRect.bottom - seen.bottom) : 0;
+        document.documentElement.style.setProperty('--hidden-bottom', `${Math.round(Math.min(hidden, window.innerHeight * 0.5))}px`);
+      },
+      { threshold: Array.from({ length: 41 }, (_, k) => k / 40) },
+    ).observe(probe);
+
+    let id: number | null = null;
+    let cx = 0;
+    let cy = 0;
     const update = (e: PointerEvent) => {
-      const rect = pad.getBoundingClientRect();
-      const cx = rect.left + rect.width / 2;
-      const cy = rect.top + rect.height / 2;
-      const maxR = rect.width * 0.36;
+      const maxR = pad.offsetWidth * 0.36;
       let dx = e.clientX - cx;
       let dy = e.clientY - cy;
       const len = Math.hypot(dx, dy);
@@ -281,22 +300,47 @@ export class CampusHUD {
       }
       knob.style.transform = `translate(${dx}px, ${dy}px)`;
       this.engine.setJoystick(dx / maxR, dy / maxR);
+      if (len > maxR * 0.6) tip.remove();
     };
-    pad.addEventListener('pointerdown', (e) => {
-      active = true;
-      pad.setPointerCapture(e.pointerId);
-      update(e);
+    // 在捕獲階段接手，才會比轉視角的拖曳先拿到手指
+    window.addEventListener(
+      'pointerdown',
+      (e) => {
+        if (e.pointerType === 'touch') document.body.classList.add('touch');
+        if (id !== null) return;
+        const target = e.target as HTMLElement;
+        const onPad = pad.contains(target);
+        // 手指按在左下方空白處也算搖桿，圓盤會移到手指下面
+        const inZone = e.pointerType === 'touch' && target.tagName === 'CANVAS' && target !== this.minimapCanvas && e.clientX < window.innerWidth * 0.42 && e.clientY > window.innerHeight * 0.45;
+        if (!onPad && !inZone) return;
+        e.stopPropagation();
+        id = e.pointerId;
+        const rect = pad.getBoundingClientRect();
+        cx = rect.left + rect.width / 2;
+        cy = rect.top + rect.height / 2;
+        if (!onPad) {
+          pad.style.transform = `translate(${e.clientX - cx}px, ${e.clientY - cy}px)`;
+          cx = e.clientX;
+          cy = e.clientY;
+        }
+        pad.classList.add('held');
+        update(e);
+      },
+      true,
+    );
+    window.addEventListener('pointermove', (e) => {
+      if (e.pointerId === id) update(e);
     });
-    pad.addEventListener('pointermove', (e) => {
-      if (active) update(e);
-    });
-    const end = () => {
-      active = false;
+    const end = (e: PointerEvent) => {
+      if (e.pointerId !== id) return;
+      id = null;
       knob.style.transform = '';
+      pad.style.transform = '';
+      pad.classList.remove('held');
       this.engine.setJoystick(0, 0);
     };
-    pad.addEventListener('pointerup', end);
-    pad.addEventListener('pointercancel', end);
+    window.addEventListener('pointerup', end);
+    window.addEventListener('pointercancel', end);
   }
 
   private renderDestList(query: string) {
@@ -800,7 +844,8 @@ export class CampusHUD {
     // Quest progress card (guarded against missing ids when layout changes)
     const activeQuestIds = QUEST_ORDER.filter((id) => this.destinations.some((x) => x.id === id));
     const doneCount = activeQuestIds.filter((id) => snap.questCompletedIds.includes(id)).length;
-    this.questEl.innerHTML = `
+    const canTp = !this.latestPlaytest?.active && !this.challenge.active;
+    const html = `
       <div class="quest-title">
         <span>打卡路線</span>
         <span>${doneCount}/${activeQuestIds.length}</span>
@@ -809,17 +854,37 @@ export class CampusHUD {
         .map((id) => {
           const d = this.destinations.find((x) => x.id === id)!;
           const done = snap.questCompletedIds.includes(id);
-          return `<div class="quest-item ${done ? 'done' : ''}" data-qid="${id}">${done ? '✓' : '◇'} ${d.name}</div>`;
+          return `<div class="quest-item ${done ? 'done' : ''}" data-qid="${id}"><span class="quest-name">${done ? '✓' : '◇'} ${d.name}</span>${canTp && snap.unlockedWaypointIds.includes(id) ? `<button class="quest-tp" data-tp="${id}" title="傳送到${d.name}">✦ 傳送</button>` : ''}</div>`;
         })
         .join('')}
     `;
+    this.drawMinimap(snap);
+    if (html === this.questHtml) return; // 內容沒變就不重建，按鈕才不會在按下的瞬間被換掉
+    this.questHtml = html;
+    this.questEl.innerHTML = html;
+    this.questEl.querySelectorAll<HTMLElement>('.quest-tp').forEach((el) => {
+      el.addEventListener('click', (e) => {
+        e.stopPropagation();
+        this.warpTo(el.dataset.tp!);
+      });
+    });
     this.questEl.querySelectorAll('.quest-item').forEach((el) => {
       el.addEventListener('click', () => {
         this.engine.setTarget(el.getAttribute('data-qid')!);
       });
     });
+  }
 
-    this.drawMinimap(snap);
+  /** 傳送轉場：畫面先亮起再淡出，換位置的那一格才不會突兀 */
+  private warpTo(id: string) {
+    const veil = document.createElement('div');
+    veil.className = 'warp-veil';
+    document.body.append(veil);
+    window.setTimeout(() => {
+      const d = this.destinations.find((x) => x.id === id);
+      if (this.engine.teleportToWaypoint(id) && d) this.showToast(`✦ 已傳送到${d.name}`);
+    }, 260);
+    window.setTimeout(() => veil.remove(), 900);
   }
 
   private drawMinimap(snap: EngineSnapshot) {
@@ -861,6 +926,23 @@ export class CampusHUD {
       for (let i = 1; i < snap.route.length; i++) {
         ctx.lineTo(toX(snap.route[i].x), toY(snap.route[i].z));
       }
+      ctx.stroke();
+    }
+
+    // 傳送錨點：走到過的是藍色，還沒去過的是橘色空心
+    for (const wp of this.engine.getWaypoints()) {
+      const on = snap.unlockedWaypointIds.includes(wp.id);
+      const [x, y, k] = [toX(wp.x), toY(wp.z), 5.5];
+      ctx.beginPath();
+      ctx.moveTo(x, y - k);
+      ctx.lineTo(x + k * 0.75, y);
+      ctx.lineTo(x, y + k);
+      ctx.lineTo(x - k * 0.75, y);
+      ctx.closePath();
+      ctx.fillStyle = on ? '#1fb6e8' : '#3b4450';
+      ctx.strokeStyle = on ? '#ffffff' : '#ffb84d';
+      ctx.lineWidth = 1.5;
+      ctx.fill();
       ctx.stroke();
     }
 

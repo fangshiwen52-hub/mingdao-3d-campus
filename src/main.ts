@@ -2,6 +2,8 @@ import './ui/styles.css';
 import { CampusEngine } from './game/engine';
 import { CampusHUD } from './ui/hud';
 
+declare const __BUILD_TIME__: string;
+
 const canvasRoot = document.getElementById('canvas-root')!;
 const hudRoot = document.getElementById('hud-root')!;
 
@@ -30,3 +32,8 @@ const engine = new CampusEngine(canvasRoot, {
 hud = new CampusHUD(hudRoot, engine);
 hud.update(engine.getSnapshotPublic());
 hud.updatePlaytest(engine.getPlaytestState());
+
+const version = document.createElement('div');
+version.className = 'build-version';
+version.textContent = `版本 ${__BUILD_TIME__}`;
+document.body.append(version);
