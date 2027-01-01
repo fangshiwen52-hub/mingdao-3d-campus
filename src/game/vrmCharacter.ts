@@ -169,6 +169,10 @@ export function createDualPlayerRig(initialGender: PlayerGender = 'male'): DualP
         vrm.scene.updateMatrixWorld(true);
         const grounded = new THREE.Box3().setFromObject(vrm.scene);
         vrm.scene.position.y -= grounded.min.y;
+        vrm.scene.updateMatrixWorld(true);
+        const baseY = vrm.scene.getWorldPosition(tmp).y - vrm.scene.position.y;
+        const boneY = (n: 'leftFoot' | 'leftToes') => (vrm.humanoid?.getNormalizedBoneNode(n) ?? vrm.scene).getWorldPosition(tmp).y - baseY;
+        soles.set(g, [boneY('leftFoot'), vrm.humanoid?.getNormalizedBoneNode('leftToes') ? boneY('leftToes') : boneY('leftFoot')]);
 
         // 把獨立書包掛在 upperChest 或 chest 骨骼上，跟著身體自然律動
         const chest =
@@ -212,6 +216,21 @@ export function createDualPlayerRig(initialGender: PlayerGender = 'male'): DualP
       loadGender(g);
     }
   };
+
+  // 跑步一個週期（0＝該腳觸地）的關節角度，單位為度：觸地、承重、蹬地、後收、高抬膝
+  const cycle = (keys: [number, number][], t: number) => {
+    const u = t - Math.floor(t);
+    let i = 0;
+    while (i < keys.length - 2 && u > keys[i + 1][0]) i++;
+    const [a, b] = [keys[i], keys[i + 1]];
+    const k = (u - a[0]) / (b[0] - a[0]);
+    return THREE.MathUtils.degToRad(a[1] + (b[1] - a[1]) * k * k * (3 - 2 * k));
+  };
+  const RUN_HIP: [number, number][] = [[0, 30], [0.15, 16], [0.36, -20], [0.5, -4], [0.8, 52], [1, 30]];
+  const RUN_KNEE: [number, number][] = [[0, 16], [0.14, 36], [0.36, 16], [0.58, 100], [0.72, 84], [0.94, 14], [1, 16]];
+  const RUN_ANKLE: [number, number][] = [[0, -4], [0.15, -16], [0.36, 26], [0.6, 18], [0.85, -6], [1, -4]];
+  const soles = new Map<PlayerGender, [number, number]>(); // 站直時腳踝、腳趾骨骼離地高度
+  const tmp = new THREE.Vector3();
 
   let phase = 0;
   let idle = 0;
@@ -312,34 +331,39 @@ export function createDualPlayerRig(initialGender: PlayerGender = 'male'): DualP
     const lHand = bone('leftHand');
     const rHand = bone('rightHand');
 
-    const armSwingAmp = walk * (0.58 + run * 0.48);
+    const armSwingAmp = walk * (0.58 + run * 0.12);
     if (lArm) {
       lArm.rotation.z = -(1.32 - breath * 0.016 * stand - run * 0.08 - air * 0.18);
-      lArm.rotation.x = (s * armSwingAmp + 0.05 * run) * ground + air * 0.5;
+      lArm.rotation.x = (s * armSwingAmp + 0.16 * run) * ground + air * 0.5;
       lArm.rotation.y = -(0.04 + run * 0.14) * Math.max(0, s);
     }
     if (rArm) {
       rArm.rotation.z = 1.32 - breath * 0.016 * stand - run * 0.08 - air * 0.18;
-      rArm.rotation.x = (-s * armSwingAmp + 0.05 * run) * ground + air * 0.5;
+      rArm.rotation.x = (-s * armSwingAmp + 0.16 * run) * ground + air * 0.5;
       rArm.rotation.y = (0.04 + run * 0.14) * Math.max(0, -s);
     }
     if (lFore) {
       const walkElb = 0.18 + Math.max(0, s) * 0.26;
-      const runElb = 1.18 + Math.max(0, s) * 0.28;
+      const runElb = 1.72 - s * 0.16;
       lFore.rotation.y = -(lerp(walkElb, runElb, run) * walk + 0.14 * stand + air * 0.35);
     }
     if (rFore) {
       const walkElb = 0.18 + Math.max(0, -s) * 0.26;
-      const runElb = 1.18 + Math.max(0, -s) * 0.28;
+      const runElb = 1.72 + s * 0.16;
       rFore.rotation.y = lerp(walkElb, runElb, run) * walk + 0.11 * stand + air * 0.35;
     }
+    // 前臂往身體中線收，手不往外張
+    if (lFore) lFore.rotation.x = 0.28 * run;
+    if (rFore) rFore.rotation.x = 0.28 * run;
     if (lHand) lHand.rotation.z = -0.06;
     if (rHand) rHand.rotation.z = 0.06;
 
     // 手指微彎放鬆（避免手指攤平像木板）
-    const fingerCurl = 0.22 + run * 0.45;
+    const fingerCurl = 0.22 + run * 0.75;
     for (const side of ['left', 'right'] as const) {
       const sgn = side === 'left' ? -1 : 1;
+      const thumb = bone(`${side}ThumbProximal`);
+      if (thumb) thumb.rotation.set(0, -sgn * run * 0.55, sgn * run * 0.5);
       for (const f of ['Index', 'Middle', 'Ring', 'Little'] as const) {
         const prox = bone(`${side}${f}Proximal` as Parameters<NonNullable<VRM['humanoid']>['getNormalizedBoneNode']>[0]);
         const inter = bone(`${side}${f}Intermediate` as Parameters<NonNullable<VRM['humanoid']>['getNormalizedBoneNode']>[0]);
@@ -387,12 +411,40 @@ export function createDualPlayerRig(initialGender: PlayerGender = 'male'): DualP
     if (lToe) lToe.rotation.x = -Math.max(0, -s) * (0.18 + run * 0.28) * walk * ground;
     if (rToe) rToe.rotation.x = -Math.max(0, s) * (0.18 + run * 0.28) * walk * ground;
 
-    // 自然單／雙眨眼 + 微笑微表情
+    // 跑步：改用真實跑步的關節節奏，步幅不再像劈腿
+    if (run > 0.001) {
+      const t = phase / (Math.PI * 2) + 0.55;
+      const k = run * ground;
+      for (const [up, lo, foot, toe, u] of [[lUp, lLo, lFoot, lToe, t], [rUp, rLo, rFoot, rToe, t + 0.5]] as const) {
+        if (up) up.rotation.x = lerp(up.rotation.x, -cycle(RUN_HIP, u), k);
+        if (lo) lo.rotation.x = lerp(lo.rotation.x, cycle(RUN_KNEE, u), k);
+        if (foot) foot.rotation.x = lerp(foot.rotation.x, cycle(RUN_ANKLE, u), k);
+        if (toe) toe.rotation.x = lerp(toe.rotation.x, -Math.max(0, cycle(RUN_ANKLE, u)) * 0.8, k);
+      }
+    }
+
+    // 支撐腳貼地：量出較低那隻腳離地多少，用骨盆高度補回；跑步時每步留一小段騰空
+    if (hips && lFoot && rFoot && ground > 0.01) {
+      root.updateWorldMatrix(true, false);
+      activeVrm.scene.updateMatrixWorld(true);
+      const rootY = root.getWorldPosition(tmp).y;
+      const h = (o: THREE.Object3D | null, d: THREE.Object3D) => (o ?? d).getWorldPosition(tmp).y - rootY;
+      const sole = soles.get(gender);
+      if (sole) {
+        const low = Math.min(h(lFoot, lFoot) - sole[0], h(rFoot, rFoot) - sole[0], h(lToe, lFoot) - sole[1], h(rToe, rFoot) - sole[1]);
+        const hop = Math.max(0, -Math.cos((phase / Math.PI + 1.1 - 0.18) * Math.PI * 2)) * 0.055 * run;
+        hips.position.y += ((hop - low) * ground) / Math.max(0.01, activeVrm.scene.getWorldScale(tmp).y);
+      }
+    }
+
+    // 自然單／雙眨眼 + 微笑微表情；跑步時隨呼吸微張嘴
     const blinkCycle = idle % 4.1;
     const singleBlink = blinkCycle < 0.12 ? Math.sin((blinkCycle / 0.12) * Math.PI) : 0;
     const doubleBlink = idle % 11.7 > 5.0 && idle % 11.7 < 5.12 ? Math.sin(((idle % 11.7 - 5.0) / 0.12) * Math.PI) : 0;
     activeVrm.expressionManager?.setValue('blink', Math.max(singleBlink, doubleBlink));
     activeVrm.expressionManager?.setValue('relaxed', 0.12 + 0.08 * Math.sin(idle * 0.45));
+    activeVrm.expressionManager?.setValue('aa', run * (0.16 + 0.12 * Math.sin(phase * 0.5)));
+    activeVrm.expressionManager?.setValue('happy', run * 0.14);
     activeVrm.update(safeDt);
   };
 
