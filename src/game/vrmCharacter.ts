@@ -182,10 +182,8 @@ export function createDualPlayerRig(initialGender: PlayerGender = 'male'): DualP
     );
   };
 
-  // 先載入當前性別，再在背景預載另一位以便即時切換
+  // 依「單一高畫質版 + 即時按需載入」策略：只先載入目前選擇的性別（省下另一位約 16–17 MB 下載）；切換性別時才即時載入並快取
   loadGender(initialGender);
-  const other: PlayerGender = initialGender === 'male' ? 'female' : 'male';
-  setTimeout(() => loadGender(other), 900);
 
   const setGender = (g: PlayerGender) => {
     if (g === gender && activeVrm) return;
@@ -205,96 +203,181 @@ export function createDualPlayerRig(initialGender: PlayerGender = 'male'): DualP
   let gait = 0;
   let air = 0;
   let baseHipsY: number | null = null;
+  let prevGrounded = true;
+  let landingRecoil = 0;
+  let prevYaw = root.rotation.y;
+  let smoothTurn = 0;
   const lerp = THREE.MathUtils.lerp;
 
   const updateAnimation = (dt: number, speed: number, isGrounded: boolean) => {
     if (!activeVrm) {
       fallback.updateAnimation(dt, speed, isGrounded);
+      prevGrounded = isGrounded;
+      prevYaw = root.rotation.y;
       return;
     }
 
-    idle += dt;
-    const want = speed < 0.2 ? 0 : speed < 7 ? 1 : 2;
-    gait = lerp(gait, want, 1 - Math.exp(-9 * dt));
-    air = lerp(air, isGrounded ? 0 : 1, 1 - Math.exp(-14 * dt));
+    const safeDt = Math.max(0.001, Math.min(0.05, dt));
+    idle += safeDt;
+
+    // 偵測轉彎角速度（讓跑步過彎有自然傾身）
+    const dYaw = Math.atan2(Math.sin(root.rotation.y - prevYaw), Math.cos(root.rotation.y - prevYaw));
+    prevYaw = root.rotation.y;
+    smoothTurn = lerp(smoothTurn, THREE.MathUtils.clamp(dYaw / safeDt, -5, 5), 1 - Math.exp(-8 * safeDt));
+
+    // 落地緩衝彈簧（從空中觸地瞬間微微屈膝吸收衝擊）
+    if (!prevGrounded && isGrounded) landingRecoil = 1.0;
+    prevGrounded = isGrounded;
+    landingRecoil *= Math.exp(-9.5 * safeDt);
+
+    // 區分待機 (0)、走路 (1)、跑步 (2)
+    const want = speed < 0.2 ? 0 : speed < 6.8 ? 1 : 2;
+    gait = lerp(gait, want, 1 - Math.exp(-9.5 * safeDt));
+    air = lerp(air, isGrounded ? 0 : 1, 1 - Math.exp(-14 * safeDt));
     const walk = Math.min(1, gait);
     const run = Math.max(0, gait - 1);
     const stand = 1 - walk;
     const ground = 1 - air;
 
-    const swing = walk * (0.48 + run * 0.26);
-    phase += dt * walk * THREE.MathUtils.clamp(speed * 1.45, 5.2, 11.2);
+    // 走路步幅輕鬆自然；跑步步頻更快、步幅與騰空彈性更強
+    const swing = walk * (0.44 + run * 0.34);
+    const cadence = run > 0.15 ? speed * 1.38 : speed * 1.48;
+    phase += safeDt * walk * THREE.MathUtils.clamp(cadence, 4.8, 12.2);
     const s = Math.sin(phase);
-    const breath = Math.sin(idle * 1.6);
+    const c = Math.cos(phase);
+    const breath = Math.sin(idle * 1.55);
+    const idleShift = Math.sin(idle * 0.62);
 
     const bone = (name: Parameters<NonNullable<VRM['humanoid']>['getNormalizedBoneNode']>[0]) =>
       activeVrm?.humanoid?.getNormalizedBoneNode(name) ?? null;
 
+    // 骨盆：走路細微上下起伏 + 左右畫 8 字擺動；跑步高彈跳；待機自然重心偏移 (Contrapposto)
     const hips = bone('hips');
     if (hips) {
       if (baseHipsY === null) baseHipsY = hips.position.y;
-      const bounce = Math.abs(Math.cos(phase)) * (0.025 + run * 0.03) * walk * ground;
-      hips.position.y = baseHipsY + bounce;
-      hips.rotation.y = s * 0.06 * walk;
-      hips.rotation.z = Math.cos(phase) * 0.018 * walk + 0.015 * stand;
+      const walkBob = Math.abs(c) * 0.022 * walk * (1 - run * 0.35);
+      const runBounce = Math.max(0, Math.abs(c) - 0.15) * 0.068 * run;
+      const crouch = landingRecoil * 0.085;
+      hips.position.y = baseHipsY + (walkBob + runBounce) * ground - crouch;
+      hips.position.x = (c * 0.016 * walk + idleShift * 0.018 * stand) * ground;
+      hips.rotation.y = s * (0.075 + run * 0.05) * walk * ground + idleShift * 0.03 * stand;
+      hips.rotation.z = c * (0.022 + run * 0.012) * walk * ground - idleShift * 0.028 * stand;
     }
 
+    // 脊椎與胸腔：與骨盆反向扭轉；走路微挺胸、跑步明顯前傾、過彎內傾
     const spine = bone('spine');
+    const chest = bone('chest') ?? bone('upperChest');
     if (spine) {
-      spine.rotation.x = (0.035 + run * 0.14) * walk + breath * 0.012 * stand;
-      spine.rotation.y = -s * 0.05 * walk;
+      const lean = (0.03 * walk + 0.19 * run + landingRecoil * 0.14) * ground + air * 0.08;
+      spine.rotation.x = lean + breath * 0.012 * stand;
+      spine.rotation.y = -s * (0.055 + run * 0.045) * walk * ground;
+      spine.rotation.z = -smoothTurn * (0.035 + run * 0.035) * walk * ground + idleShift * 0.018 * stand;
+    }
+    if (chest) {
+      chest.rotation.x = (0.02 * walk + 0.09 * run) * ground + breath * 0.02 * stand;
+      chest.rotation.y = -s * (0.04 + run * 0.035) * walk * ground;
     }
 
+    // 頭部：走路放鬆自然、跑步穩定注視前方、待機偶爾左右張望
     const head = bone('head');
     if (head) {
-      const glance = Math.sin(idle * 0.42) * Math.max(0, Math.sin(idle * 0.18)) * 0.26 * stand;
-      head.rotation.y = glance;
-      head.rotation.x = -run * 0.06 + breath * 0.012;
+      const glanceYaw = (Math.sin(idle * 0.37) * Math.max(0, Math.sin(idle * 0.16)) * 0.32) * stand;
+      const glancePitch = Math.sin(idle * 0.29) * 0.035 * stand;
+      head.rotation.y = glanceYaw - (spine?.rotation.y ?? 0) * 0.55;
+      head.rotation.x = -(run * 0.14 + landingRecoil * 0.06) + breath * 0.014 + glancePitch;
+      head.rotation.z = -(spine?.rotation.z ?? 0) * 0.45;
     }
 
-    // VRM 1.0 手臂從 T-pose 往下放下（左 -Z、右 +Z），前後擺動為 X 軸、手肘自然彎曲為 Y 軸
+    // 手臂：VRM 1.0 左 -Z／右 +Z 垂下；走路自然擺動、跑步大幅彎肘前後擺臂並微向身體中線收攏
     const lArm = bone('leftUpperArm');
     const rArm = bone('rightUpperArm');
     const lFore = bone('leftLowerArm');
     const rFore = bone('rightLowerArm');
+    const lHand = bone('leftHand');
+    const rHand = bone('rightHand');
+
+    const armSwingAmp = walk * (0.58 + run * 0.48);
     if (lArm) {
-      lArm.rotation.z = -(1.32 - breath * 0.015 * stand - run * 0.06);
-      lArm.rotation.x = s * swing * 0.72 * ground + air * 0.45;
+      lArm.rotation.z = -(1.32 - breath * 0.016 * stand - run * 0.08 - air * 0.18);
+      lArm.rotation.x = (s * armSwingAmp + 0.05 * run) * ground + air * 0.5;
+      lArm.rotation.y = -(0.04 + run * 0.14) * Math.max(0, s);
     }
     if (rArm) {
-      rArm.rotation.z = 1.32 - breath * 0.015 * stand - run * 0.06;
-      rArm.rotation.x = -s * swing * 0.72 * ground + air * 0.45;
+      rArm.rotation.z = 1.32 - breath * 0.016 * stand - run * 0.08 - air * 0.18;
+      rArm.rotation.x = (-s * armSwingAmp + 0.05 * run) * ground + air * 0.5;
+      rArm.rotation.y = (0.04 + run * 0.14) * Math.max(0, -s);
     }
     if (lFore) {
-      lFore.rotation.y = -(0.16 + walk * (0.14 + Math.max(0, s) * 0.25) + run * 0.65);
+      const walkElb = 0.18 + Math.max(0, s) * 0.26;
+      const runElb = 1.18 + Math.max(0, s) * 0.28;
+      lFore.rotation.y = -(lerp(walkElb, runElb, run) * walk + 0.14 * stand + air * 0.35);
     }
     if (rFore) {
-      rFore.rotation.y = 0.16 + walk * (0.14 + Math.max(0, -s) * 0.25) + run * 0.65;
+      const walkElb = 0.18 + Math.max(0, -s) * 0.26;
+      const runElb = 1.18 + Math.max(0, -s) * 0.28;
+      rFore.rotation.y = lerp(walkElb, runElb, run) * walk + 0.11 * stand + air * 0.35;
+    }
+    if (lHand) lHand.rotation.z = -0.06;
+    if (rHand) rHand.rotation.z = 0.06;
+
+    // 手指微彎放鬆（避免手指攤平像木板）
+    const fingerCurl = 0.22 + run * 0.45;
+    for (const side of ['left', 'right'] as const) {
+      const sgn = side === 'left' ? -1 : 1;
+      for (const f of ['Index', 'Middle', 'Ring', 'Little'] as const) {
+        const prox = bone(`${side}${f}Proximal` as Parameters<NonNullable<VRM['humanoid']>['getNormalizedBoneNode']>[0]);
+        const inter = bone(`${side}${f}Intermediate` as Parameters<NonNullable<VRM['humanoid']>['getNormalizedBoneNode']>[0]);
+        if (prox) prox.rotation.z = sgn * fingerCurl;
+        if (inter) inter.rotation.z = sgn * fingerCurl * 0.85;
+      }
     }
 
-    // 雙腿（VRM 1.0：X 負值往前抬腿、膝蓋 X 正值往後彎）
+    // 雙腿與腳掌／腳趾：走路腳跟先落地、腳尖推進；跑步高抬腿與後踢收腿
     const lUp = bone('leftUpperLeg');
     const rUp = bone('rightUpperLeg');
     const lLo = bone('leftLowerLeg');
     const rLo = bone('rightLowerLeg');
     const lFoot = bone('leftFoot');
     const rFoot = bone('rightFoot');
+    const lToe = bone('leftToes');
+    const rToe = bone('rightToes');
 
-    const liftL = Math.max(0, Math.cos(phase + 0.4));
-    const liftR = Math.max(0, Math.cos(phase + Math.PI + 0.4));
+    const liftL = Math.max(0, Math.cos(phase + 0.38));
+    const liftR = Math.max(0, Math.cos(phase + Math.PI + 0.38));
+    const kickL = Math.max(0, -Math.sin(phase - 0.3));
+    const kickR = Math.max(0, Math.sin(phase - 0.3));
 
-    if (lUp) lUp.rotation.x = -(s * swing + liftL * 0.1 * walk) * ground - air * 0.35;
-    if (rUp) rUp.rotation.x = -(-s * swing + liftR * 0.1 * walk) * ground - air * 0.35;
-    if (lLo) lLo.rotation.x = (liftL * (0.68 + run * 0.55) * walk + 0.03 * stand) * ground + air * 0.55;
-    if (rLo) rLo.rotation.x = (liftR * (0.68 + run * 0.55) * walk + 0.02 * stand) * ground + air * 0.55;
-    if (lFoot) lFoot.rotation.x = Math.sin(phase) * 0.18 * walk * ground;
-    if (rFoot) rFoot.rotation.x = -Math.sin(phase) * 0.18 * walk * ground;
+    const idleRelaxL = Math.max(0, idleShift);
+    const idleRelaxR = Math.max(0, -idleShift);
 
-    // 自然眨眼與微笑微表情
-    const blinkCycle = idle % 3.8;
-    const blinkAmt = blinkCycle < 0.12 ? Math.sin((blinkCycle / 0.12) * Math.PI) : 0;
-    activeVrm.expressionManager?.setValue('blink', blinkAmt);
-    activeVrm.update(dt);
+    if (lUp) {
+      lUp.rotation.x = -(s * swing + liftL * (0.1 + run * 0.22) * walk + idleRelaxL * 0.04 * stand) * ground - air * 0.42 - landingRecoil * 0.28;
+      lUp.rotation.z = -(idleRelaxL * 0.025 * stand);
+    }
+    if (rUp) {
+      rUp.rotation.x = -(-s * swing + liftR * (0.1 + run * 0.22) * walk + idleRelaxR * 0.04 * stand) * ground - air * 0.28 - landingRecoil * 0.28;
+      rUp.rotation.z = idleRelaxR * 0.025 * stand;
+    }
+    if (lLo) {
+      const kBend = liftL * (0.64 + run * 0.56) + kickL * (0.08 + run * 0.52);
+      lLo.rotation.x = (kBend * walk + (0.02 + idleRelaxL * 0.07) * stand) * ground + air * 0.68 + landingRecoil * 0.48;
+    }
+    if (rLo) {
+      const kBend = liftR * (0.64 + run * 0.56) + kickR * (0.08 + run * 0.52);
+      rLo.rotation.x = (kBend * walk + (0.02 + idleRelaxR * 0.07) * stand) * ground + air * 0.46 + landingRecoil * 0.48;
+    }
+    if (lFoot) lFoot.rotation.x = (s * (0.2 + run * 0.16) - liftL * 0.1) * walk * ground + air * 0.15;
+    if (rFoot) rFoot.rotation.x = (-s * (0.2 + run * 0.16) - liftR * 0.1) * walk * ground + air * 0.15;
+    if (lToe) lToe.rotation.x = -Math.max(0, -s) * (0.18 + run * 0.28) * walk * ground;
+    if (rToe) rToe.rotation.x = -Math.max(0, s) * (0.18 + run * 0.28) * walk * ground;
+
+    // 自然單／雙眨眼 + 微笑微表情
+    const blinkCycle = idle % 4.1;
+    const singleBlink = blinkCycle < 0.12 ? Math.sin((blinkCycle / 0.12) * Math.PI) : 0;
+    const doubleBlink = idle % 11.7 > 5.0 && idle % 11.7 < 5.12 ? Math.sin(((idle % 11.7 - 5.0) / 0.12) * Math.PI) : 0;
+    activeVrm.expressionManager?.setValue('blink', Math.max(singleBlink, doubleBlink));
+    activeVrm.expressionManager?.setValue('relaxed', 0.12 + 0.08 * Math.sin(idle * 0.45));
+    activeVrm.update(safeDt);
   };
 
   return {
