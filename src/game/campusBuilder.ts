@@ -223,14 +223,26 @@ function buildRoomSigns(world: CampusWorld): THREE.Mesh {
   return new THREE.Mesh(geometry, new THREE.MeshBasicMaterial({ map, color: 0xdddddd }));
 }
 
+/** 窗內陳設的種類：0 教室、1 廁所、2 辦公室與處室、3 實驗室、4 儲藏、5 其他（展館、會議、商店）、6 電腦教室；陳設為示意 */
+function roomType(name: string): number {
+  if (name.includes('廁')) return 1;
+  if (/實驗室|BioLab/.test(name)) return 3;
+  if (/電腦教室|資訊科技教室|資訊選手|選手室|資訊維修/.test(name)) return 6;
+  if (/書庫|庫房|倉庫|器材|儲藏|掃具|準備室/.test(name)) return 4;
+  if (/教室/.test(name)) return 0;
+  if (/辦公室|處$|處】|董事長室|校長室|會計|稽核|中心$|中心@|警衛|收發|教師休息|基金會|校友會$/.test(name)) return 2;
+  if (/處|會|休息室|中心|館|廳|堂|哺乳|閱覽|露臺|空間|討論|共學|諮|晤談|台$|門$|7-11|社$|喬比斯|日新|飽飽|珍饌|Finga/.test(name)) return 5;
+  return 0;
+}
+
 /** 走廊上某一段牆後面是什麼空間，決定窗內畫課桌椅、霧面玻璃還是百葉簾；依最近的一間判斷 */
 const SPOTS = ROOMS.flatMap((r) => {
   const s = getRoomSpot(r.id);
-  const kind = r.name.includes('廁') ? 1 : /教室|實驗室/.test(r.name) || !/辦公室|處|會|董事長室|校長室|稽核|休息室|中心|館|庫|廳|堂|儲藏|準備室|掃具|哺乳|維修|閱覽|收發|警衛|露臺|空間|討論|共學|諮|晤談|台$|門$|7-11|社$|喬比斯|日新|飽飽|珍饌|Finga/.test(r.name) ? 0 : 2;
+  const kind = roomType(r.name);
   return s ? [{ ...s, kind }] : [];
 });
 function roomKind(x: number, z: number, y: number): number {
-  let best = 6;
+  let best = 13; // 實驗室等大空間的門牌可能離窗較遠
   let kind = 0;
   for (const s of SPOTS) {
     if (Math.abs(s.y - y) > 1) continue;
