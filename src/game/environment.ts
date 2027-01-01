@@ -5,10 +5,19 @@ export type Weather = 'sunny' | 'cloudy' | 'rain' | 'dusk';
 
 export const WEATHER_LABEL: Record<Weather, string> = { sunny: '☀️ 晴天', cloudy: '☁️ 陰天', rain: '🌧️ 下雨', dusk: '🌇 傍晚' };
 
+export interface ColorGradeConfig {
+  contrast: number;
+  saturation: number;
+  shadowTint: [number, number, number];
+  highlightTint: [number, number, number];
+}
+
 export interface CampusEnvironment {
   update: (x: number, z: number, camera: THREE.Camera, dt: number) => void;
   setWeather: (w: Weather) => void;
   getWeather: () => Weather;
+  getQualityLevel: () => number;
+  getColorGrade: () => ColorGradeConfig;
 }
 
 // 天空著色器與日光共用同一個方向，換天氣時一起改
@@ -17,12 +26,34 @@ const HIGH_SUN = [0.45, 0.8, 0.5] as const;
 
 const LOOK: Record<Weather, {
   dir: readonly [number, number, number]; top: string; hor: string; cloud: readonly [number, number, number]; cover: number; glow: number; sun: number; sunColor: string;
-  hemi: number; hemiSky: string; hemiGround: string; env: number; near: number; far: number; wet: number; lit: number;
+  hemi: number; hemiSky: string; hemiGround: string; env: number; near: number; far: number; wet: number; lit: number; exposure: number; dust: number; beams: number; sss: number;
+  grade: ColorGradeConfig;
 }> = {
-  sunny: { dir: HIGH_SUN, top: '#2474cf', hor: '#c3dff2', cloud: [1.8, 1.8, 1.8], cover: 0, glow: 1, sun: 3.5, sunColor: '#fff0d6', hemi: 1.55, hemiSky: '#e3eeff', hemiGround: '#b7a88f', env: 0.32, near: 260, far: 980, wet: 0, lit: 0 },
-  cloudy: { dir: HIGH_SUN, top: '#8d9cab', hor: '#cfd7dd', cloud: [1.02, 1.02, 1.02], cover: 0.62, glow: 0.05, sun: 1.05, sunColor: '#f1f4f8', hemi: 2.35, hemiSky: '#e6ecf2', hemiGround: '#aaa59c', env: 0.4, near: 180, far: 820, wet: 0, lit: 0 },
-  rain: { dir: HIGH_SUN, top: '#6b7884', hor: '#aeb8c0', cloud: [0.72, 0.72, 0.72], cover: 0.8, glow: 0, sun: 0.5, sunColor: '#e4ebf2', hemi: 2.0, hemiSky: '#d7e0e8', hemiGround: '#8e8c88', env: 0.45, near: 60, far: 520, wet: 1, lit: 0.25 },
-  dusk: { dir: [-0.86, 0.3, 0.32], top: '#3f5f9c', hor: '#f0b88f', cloud: [1.5, 1.02, 0.8], cover: 0.12, glow: 0.8, sun: 2.7, sunColor: '#ffae6b', hemi: 1.15, hemiSky: '#b9c3e6', hemiGround: '#a38a78', env: 0.34, near: 240, far: 900, wet: 0, lit: 0.9 },
+  // 晴天曝光維持 0.9（避免白牆過曝）；對比與冷暖分離由後製 ColorGrade 處理，維持純白牆、招牌紅、跑道藍不偏色
+  sunny: {
+    dir: HIGH_SUN, top: '#2474cf', hor: '#c3dff2', cloud: [1.8, 1.8, 1.8], cover: 0, glow: 1, sun: 3.5, sunColor: '#fff0d6',
+    hemi: 1.55, hemiSky: '#e3eeff', hemiGround: '#b7a88f', env: 0.56, near: 260, far: 980, wet: 0, lit: 0,
+    exposure: 0.9, dust: 0.52, beams: 0.14, sss: 0.44,
+    grade: { contrast: 1.1, saturation: 1.06, shadowTint: [0.96, 0.985, 1.045], highlightTint: [1.015, 1.008, 0.99] },
+  },
+  cloudy: {
+    dir: HIGH_SUN, top: '#8d9cab', hor: '#cfd7dd', cloud: [1.02, 1.02, 1.02], cover: 0.62, glow: 0.05, sun: 1.05, sunColor: '#f1f4f8',
+    hemi: 2.35, hemiSky: '#e6ecf2', hemiGround: '#aaa59c', env: 0.62, near: 180, far: 820, wet: 0, lit: 0,
+    exposure: 0.9, dust: 0, beams: 0, sss: 0,
+    grade: { contrast: 1.05, saturation: 0.96, shadowTint: [0.97, 0.99, 1.03], highlightTint: [1.0, 1.0, 1.0] },
+  },
+  rain: {
+    dir: HIGH_SUN, top: '#6b7884', hor: '#aeb8c0', cloud: [0.72, 0.72, 0.72], cover: 0.8, glow: 0, sun: 0.5, sunColor: '#e4ebf2',
+    hemi: 2.0, hemiSky: '#d7e0e8', hemiGround: '#8e8c88', env: 0.66, near: 60, far: 520, wet: 1, lit: 0.25,
+    exposure: 0.86, dust: 0, beams: 0, sss: 0,
+    grade: { contrast: 1.08, saturation: 0.92, shadowTint: [0.93, 0.98, 1.06], highlightTint: [0.98, 1.0, 1.02] },
+  },
+  dusk: {
+    dir: [-0.86, 0.3, 0.32], top: '#3f5f9c', hor: '#f0b88f', cloud: [1.5, 1.02, 0.8], cover: 0.12, glow: 0.8, sun: 2.7, sunColor: '#ffae6b',
+    hemi: 1.15, hemiSky: '#b9c3e6', hemiGround: '#a38a78', env: 0.58, near: 240, far: 900, wet: 0, lit: 0.9,
+    exposure: 0.92, dust: 0.82, beams: 0.24, sss: 0.52,
+    grade: { contrast: 1.12, saturation: 1.09, shadowTint: [0.94, 0.96, 1.08], highlightTint: [1.06, 1.0, 0.93] },
+  },
 };
 
 function buildSky(): { mesh: THREE.Mesh; uniforms: Record<string, THREE.IUniform> } {
@@ -36,7 +67,7 @@ function buildSky(): { mesh: THREE.Mesh; uniforms: Record<string, THREE.IUniform
     time: { value: 0 },
   };
   const mesh = new THREE.Mesh(
-    new THREE.SphereGeometry(1800, 32, 20),
+    new THREE.SphereGeometry(1800, 48, 32),
     new THREE.ShaderMaterial({
       side: THREE.BackSide,
       depthWrite: false,
@@ -52,10 +83,13 @@ void main(){
   vec3 d = normalize(v); float y = max(d.y, 0.); vec3 c = mix(hor, top, pow(y, .5));
   float s = max(dot(d, sun), 0.); c += vec3(1., .95, .85) * (pow(s, 900.) * 6. + pow(s, 12.) * .14) * glow;
   if (d.y > .02) {
-    vec2 q = d.xz / (d.y + .12) * 1.6 + vec2(2. + time * .004, 7.);
-    float f = fb(q), k = smoothstep(.52 - cover * .5, .8 - cover * .3, f) * smoothstep(.02, .3, d.y);
+    // 使用平滑徑向衰減，徹底消除天頂雲層投影接縫與低多邊形折角
+    vec2 q = d.xz / (d.y + .28) * 1.45 + vec2(2. + time * .004, 7.);
+    float zenithFade = smoothstep(.96, .52, d.y);
+    float horizonFade = smoothstep(.02, .26, d.y);
+    float f = fb(q), k = smoothstep(.52 - cover * .5, .82 - cover * .3, f) * horizonFade * zenithFade;
     float shade = 1. - .28 * smoothstep(.55, .95, fb(q + sun.xz * .22)); // 雲的背光面暗一點
-    c = mix(c, cloud * shade, k * .85);
+    c = mix(c, cloud * shade, k * .82);
   }
   gl_FragColor = vec4(c, 1.);
   #include <tonemapping_fragment>
@@ -111,6 +145,98 @@ void main(){
   return { mesh, uniforms };
 }
 
+/** 晴天與傍晚漂浮的微塵／花粉粒子：著色器循環位移，幾乎不佔 CPU */
+function buildDustMotes(count: number) {
+  const pos = new Float32Array(count * 3);
+  const seed = new Float32Array(count);
+  for (let i = 0; i < count; i++) {
+    pos[i * 3] = Math.random();
+    pos[i * 3 + 1] = Math.random();
+    pos[i * 3 + 2] = Math.random();
+    seed[i] = Math.random() * Math.PI * 2;
+  }
+  const geo = new THREE.BufferGeometry();
+  geo.setAttribute('position', new THREE.BufferAttribute(pos, 3));
+  geo.setAttribute('aSeed', new THREE.BufferAttribute(seed, 1));
+  const uniforms = {
+    time: { value: 0 },
+    cam: { value: new THREE.Vector3() },
+    opacity: { value: 0.55 },
+    tint: { value: new THREE.Color('#fff5d6') },
+  };
+  const mesh = new THREE.Points(
+    geo,
+    new THREE.ShaderMaterial({
+      transparent: true,
+      depthWrite: false,
+      blending: THREE.AdditiveBlending,
+      uniforms,
+      vertexShader: `attribute float aSeed; uniform float time; uniform vec3 cam; varying float vAlpha;
+void main(){
+  vec3 box = vec3(32., 10., 32.);
+  vec3 p = position * box;
+  p.x += sin(time * .35 + aSeed) * 1.4;
+  p.y += sin(time * .25 + aSeed * 1.7) * .8 + time * .12;
+  p.z += cos(time * .3 + aSeed * 1.3) * 1.4;
+  p = mod(p - cam, box) - box * .5 + cam;
+  float r = length(p.xz - cam.xz);
+  vAlpha = smoothstep(16., 5., r) * step(0.4, p.y) * (.55 + .45 * sin(time * 1.8 + aSeed * 3.));
+  gl_PointSize = clamp(24. / max(1., length(p - cam)), 2., 5.5);
+  gl_Position = projectionMatrix * viewMatrix * vec4(p, 1.);
+}`,
+      fragmentShader: `uniform float opacity; uniform vec3 tint; varying float vAlpha;
+void main(){
+  float d = length(gl_PointCoord - .5);
+  if (d > .5) discard;
+  float a = smoothstep(.5, .08, d) * vAlpha * opacity;
+  gl_FragColor = vec4(tint, a);
+}`,
+    }),
+  );
+  mesh.frustumCulled = false;
+  mesh.renderOrder = 40;
+  return { mesh, uniforms };
+}
+
+/** 輕量假體積光束：放在戶外開闊門廊與樹冠之間，避免穿牆，自動降畫質時關閉 */
+function buildLightBeams() {
+  const group = new THREE.Group();
+  const uniforms = {
+    opacity: { value: 0.14 },
+    tint: { value: new THREE.Color('#ffe8b8') },
+  };
+  const mat = new THREE.ShaderMaterial({
+    transparent: true,
+    depthWrite: false,
+    side: THREE.DoubleSide,
+    blending: THREE.AdditiveBlending,
+    uniforms,
+    vertexShader: 'varying vec2 vUv; void main(){ vUv = uv; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.); }',
+    fragmentShader: `uniform float opacity; uniform vec3 tint; varying vec2 vUv;
+void main(){
+  float side = pow(sin(vUv.x * 3.14159), 2.5);
+  float vert = smoothstep(0., .24, vUv.y) * smoothstep(1., .16, vUv.y);
+  gl_FragColor = vec4(tint, side * vert * opacity);
+}`,
+  });
+  // 避開實牆，放在第一校門開闊口、前庭廣場、雕塑草坪樹間與操場北側開闊空域
+  const spots: Array<[number, number, number, number, number]> = [
+    [0.6, 8.5, 8, 9, 20],      // 第一校門進入前庭陽光
+    [9, 9.5, 22, 10, 22],      // 明道樓前庭開闊廣場
+    [-14, 10, 48, 8, 20],      // 廣場西側樹間光束
+    [32, 10, 125, 11, 22],     // 集合場往操場方向樹間
+  ];
+  const planes: THREE.Mesh[] = [];
+  for (const [x, y, z, w, h] of spots) {
+    const plane = new THREE.Mesh(new THREE.PlaneGeometry(w, h), mat);
+    plane.position.set(x, y, z);
+    plane.renderOrder = 30;
+    group.add(plane);
+    planes.push(plane);
+  }
+  return { group, uniforms, planes };
+}
+
 /** 天空、日光、陰影與天氣。日光跟著玩家移動，讓近處陰影保持清楚。 */
 export function buildEnvironment(scene: THREE.Scene, renderer: THREE.WebGLRenderer, world: CampusWorld): CampusEnvironment {
   const fog = new THREE.Fog('#bcdcf2', 260, 980);
@@ -126,18 +252,32 @@ export function buildEnvironment(scene: THREE.Scene, renderer: THREE.WebGLRender
   const sun = new THREE.DirectionalLight();
   sun.castShadow = true;
   sun.shadow.mapSize.setScalar(touch ? 1024 : 2048);
-  // 陰影不必每格重畫：每三格一次，角色的影子最多慢 0.05 秒
+  // 陰影維持每三格重畫一次，微調柔和半徑與 bias 讓影子邊緣自然不鋸齒、不脫離牆腳
   renderer.shadowMap.autoUpdate = false;
-  sun.shadow.bias = -0.0004;
-  sun.shadow.normalBias = 0.06;
+  sun.shadow.bias = -0.00035;
+  sun.shadow.normalBias = 0.045;
+  sun.shadow.radius = 2.6;
   Object.assign(sun.shadow.camera, { left: -reach, right: reach, top: reach, bottom: -reach, near: 20, far: 520 });
   sun.shadow.camera.updateProjectionMatrix();
   scene.add(sun, sun.target);
 
   const sky = buildSky();
+  sky.mesh.userData.noAO = true;
   scene.add(sky.mesh);
   const rain = buildRain(touch ? 700 : 2200);
+  rain.mesh.userData.noAO = true;
   scene.add(rain.mesh);
+  const calm = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+  const dust = !touch && !calm ? buildDustMotes(110) : null;
+  if (dust) {
+    dust.mesh.userData.noAO = true;
+    scene.add(dust.mesh);
+  }
+  const beams = !touch ? buildLightBeams() : null;
+  if (beams) {
+    beams.group.userData.noAO = true;
+    scene.add(beams.group);
+  }
 
   // 地面材質（在 world.js 裡用負的 renderOrder 先畫），下雨時變深、變亮面
   const wetMats = new Map<THREE.MeshStandardMaterial, { color: THREE.Color; roughness: number }>();
@@ -163,33 +303,78 @@ export function buildEnvironment(scene: THREE.Scene, renderer: THREE.WebGLRender
   );
   const spot = new THREE.Matrix4();
   world.lamps.forEach(([x, z], i) => glow.setMatrixAt(i, spot.makeTranslation(x + 0.75, 0.05, z)));
+  glow.userData.noAO = true;
   glow.frustumCulled = false;
   scene.add(glow);
 
-  // 樹葉隨風輕輕擺動；系統設定減少動態效果時不動
+  // 樹葉隨風輕輕擺動（依 prefers-reduced-motion 開關）；簡化次表面散射背光透光（與減少動態無關，置於光照計算內，乘上日光與陰影，陰天/雨天關閉）
   const wind = { value: 0 };
-  const calm = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
-  if (!calm) {
-    scene.traverse((o) => {
-      if (!(o instanceof THREE.InstancedMesh)) return;
-      const m = o.material;
-      if (!(m instanceof THREE.MeshStandardMaterial) || !m.alphaTest || m.userData.wind) return;
-      m.userData.wind = true;
-      m.onBeforeCompile = (shader) => {
-        shader.uniforms.wind = wind;
-        shader.vertexShader = shader.vertexShader
-          .replace('#include <common>', '#include <common>\nuniform float wind;')
-          .replace(
-            '#include <begin_vertex>',
-            `#include <begin_vertex>
+  const sssColor = { value: new THREE.Color('#c8e878') };
+  const sssStrength = { value: 0.38 };
+  const sunDirUniform = { value: SUN_DIR };
+  const enableWind = !calm;
+  scene.traverse((o) => {
+    if (!(o instanceof THREE.InstancedMesh)) return;
+    const m = o.material;
+    if (!(m instanceof THREE.MeshStandardMaterial) || !m.alphaTest || m.userData.foliagePatched) return;
+    m.userData.foliagePatched = true;
+    m.onBeforeCompile = (shader) => {
+      shader.uniforms.wind = wind;
+      shader.uniforms.sunDir = sunDirUniform;
+      shader.uniforms.sssColor = sssColor;
+      shader.uniforms.sssStrength = sssStrength;
+      shader.vertexShader = shader.vertexShader
+        .replace('#include <common>', '#include <common>\nuniform float wind;\nvarying vec3 vSssView;')
+        .replace(
+          '#include <begin_vertex>',
+          `#include <begin_vertex>
 #ifdef USE_INSTANCING
-  float gust = wind * 1.3 + instanceMatrix[3].x * .21 + instanceMatrix[3].z * .17;
-  transformed.xz += vec2(sin(gust) + .4 * sin(gust * 2.7 + position.y * 9.), cos(gust * .8)) * .009 * position.y;
+  ${enableWind ? `float gust = wind * 1.3 + instanceMatrix[3].x * .21 + instanceMatrix[3].z * .17;
+  transformed.xz += vec2(sin(gust) + .4 * sin(gust * 2.7 + position.y * 9.), cos(gust * .8)) * .009 * position.y;` : ''}
 #endif`,
-          );
-      };
-    });
+        )
+        .replace(
+          '#include <worldpos_vertex>',
+          `#include <worldpos_vertex>
+vec4 sssWp = vec4(transformed, 1.0);
+#ifdef USE_INSTANCING
+  sssWp = instanceMatrix * sssWp;
+#endif
+vSssView = normalize(cameraPosition - (modelMatrix * sssWp).xyz);`,
+        );
+      shader.fragmentShader = shader.fragmentShader
+        .replace('#include <common>', '#include <common>\nvarying vec3 vSssView;\nuniform vec3 sunDir;\nuniform vec3 sssColor;\nuniform float sssStrength;')
+        .replace(
+          '#include <lights_fragment_end>',
+          `#include <lights_fragment_end>
+if (sssStrength > 0.0) {
+  float backLit = pow(clamp(dot(-vSssView, normalize(sunDir)), 0., 1.), 2.8);
+  // 依直接光照亮度門檻遮蔽建築陰影內的樹葉，避免陰影裡發亮
+  float litLum = dot(reflectedLight.directDiffuse, vec3(0.2126, 0.7152, 0.0722));
+  float sunMask = smoothstep(0.03, 0.28, litLum);
+  reflectedLight.directDiffuse += sssColor * backLit * sunMask * sssStrength;
+}`,
+        );
+    };
+    m.needsUpdate = true;
+  });
+
+  const forceHQ = new URLSearchParams(window.location.search).get('hq') === '1';
+  const SPEED_KEY = 'mingdao-speed-level';
+  let level = 0;
+  if (!forceHQ) {
+    try {
+      level = Math.min(2, Math.max(0, (Number(localStorage.getItem(SPEED_KEY)) || 0) - 1));
+    } catch {
+      // 讀不到就從原畫質開始
+    }
   }
+  const syncExtraEffects = () => {
+    const L = LOOK[weather];
+    const allowExtra = level === 0;
+    if (dust) dust.mesh.visible = allowExtra && L.dust > 0;
+    if (beams) beams.group.visible = allowExtra && L.beams > 0;
+  };
 
   let weather: Weather = 'sunny';
   let envTarget: THREE.WebGLRenderTarget | null = null;
@@ -213,19 +398,72 @@ export function buildEnvironment(scene: THREE.Scene, renderer: THREE.WebGLRender
     hemi.intensity = L.hemi;
     sun.color.set(L.sunColor);
     sun.intensity = L.sun;
+    renderer.toneMappingExposure = L.exposure;
+    sssColor.value.set(w === 'dusk' ? '#ffba66' : '#c8e878');
+    sssStrength.value = L.sss;
+    if (dust) {
+      dust.uniforms.opacity.value = L.dust;
+      dust.uniforms.tint.value.set(w === 'dusk' ? '#ffd49b' : '#fff8df');
+    }
+    if (beams) {
+      beams.uniforms.opacity.value = L.beams;
+      beams.uniforms.tint.value.set(w === 'dusk' ? '#ffcf8f' : '#fff0c8');
+      const beamTilt = Math.atan2(SUN_DIR.x, SUN_DIR.y);
+      for (const p of beams.planes) p.rotation.set(0.08, 0.25, -beamTilt * 0.85);
+    }
+    syncExtraEffects();
     rain.mesh.visible = w === 'rain';
     for (const [m, dry] of wetMats) {
       m.color.copy(dry.color).multiplyScalar(L.wet ? 0.68 : 1);
       m.roughness = L.wet ? 0.32 : dry.roughness;
     }
-    // 反射用的環境貼圖跟著天空重做一次
+    // 反射用的 HDRI 環境貼圖：天空＋地平線下的地面與周邊建築／綠帶輪廓，玻璃才反射得到天空與對面的樓（四種天氣同步）
     const skyScene = new THREE.Scene();
     const at = sky.mesh.position.clone();
     sky.mesh.position.set(0, 0, 0);
     skyScene.add(sky.mesh);
+    const groundMat = new THREE.MeshBasicMaterial({ color: w === 'dusk' ? '#7b6c5f' : w === 'rain' ? '#586066' : w === 'cloudy' ? '#8c9094' : '#a8a296' });
+    const groundGeo = new THREE.CircleGeometry(900, 32).rotateX(-Math.PI / 2);
+    const envGround = new THREE.Mesh(groundGeo, groundMat);
+    envGround.position.y = -4;
+    skyScene.add(envGround);
+    const treeMat = new THREE.MeshBasicMaterial({ color: w === 'dusk' ? '#2e3c2a' : w === 'rain' ? '#2a392d' : '#3d5e30' });
+    const bldgPalette = w === 'dusk'
+      ? ['#c4a98f', '#8d8b96', '#b89678']
+      : w === 'rain'
+        ? ['#6e767d', '#5c646b', '#7b838a']
+        : w === 'cloudy'
+          ? ['#adb3b8', '#99a1a8', '#c0c4c7']
+          : ['#e4e2dc', '#c6c9cc', '#d4cabd'];
+    const bldgMats = bldgPalette.map((c) => new THREE.MeshBasicMaterial({ color: c }));
+    const envBoxGeo = new THREE.BoxGeometry(1, 1, 1);
+    const envProxies: THREE.Mesh[] = [];
+    for (let i = 0; i < 20; i++) {
+      const a = (i / 20) * Math.PI * 2;
+      const dist = 160 + (i % 3) * 45;
+      const bw = 32 + (i % 4) * 14;
+      const bh = i % 5 === 0 ? 48 : 16 + (i % 3) * 12;
+      const bm = new THREE.Mesh(envBoxGeo, bldgMats[i % bldgMats.length]);
+      bm.position.set(Math.cos(a) * dist, bh * 0.5 - 4, Math.sin(a) * dist);
+      bm.scale.set(bw, bh, 22);
+      bm.rotation.y = -a + Math.PI / 2;
+      skyScene.add(bm);
+      envProxies.push(bm);
+      const tm = new THREE.Mesh(envBoxGeo, treeMat);
+      tm.position.set(Math.cos(a + 0.14) * (dist - 30), 4, Math.sin(a + 0.14) * (dist - 30));
+      tm.scale.set(28, 12, 14);
+      tm.rotation.y = -a;
+      skyScene.add(tm);
+      envProxies.push(tm);
+    }
     const pmrem = new THREE.PMREMGenerator(renderer);
     const next = pmrem.fromScene(skyScene, 0, 1, 3000);
     pmrem.dispose();
+    groundGeo.dispose();
+    groundMat.dispose();
+    envBoxGeo.dispose();
+    treeMat.dispose();
+    for (const m of bldgMats) m.dispose();
     scene.environment = next.texture;
     scene.environmentIntensity = L.env;
     envTarget?.dispose();
@@ -239,12 +477,12 @@ export function buildEnvironment(scene: THREE.Scene, renderer: THREE.WebGLRender
   let frame = 0;
   let t = 0;
 
-  // 跟不上時逐級降低：0 原樣，1 解析度降到 1 倍，2 陰影改成每 20 格重畫，3 解析度 0.75 倍。只降不升，畫質才不會忽高忽低
+  // 跟不上時逐級降低：0 原樣，1 關飄塵/光束/後製調色並降解析度到 1 倍，2 陰影改成每 20 格重畫，3 解析度 0.75 倍。只降不升，畫質才不會忽高忽低
   // 上次降到第幾級會記在這台裝置，下次直接從前一級開始，慢的手機不必每次先卡幾秒；偶爾卡一次的也會慢慢回到原本畫質
-  const SPEED_KEY = 'mingdao-speed-level';
   const applyLevel = () => {
     if (level >= 3) renderer.setPixelRatio(Math.min(window.devicePixelRatio, 0.75));
     else if (level >= 1) renderer.setPixelRatio(Math.min(window.devicePixelRatio, 1));
+    syncExtraEffects();
   };
   const remember = () => {
     try {
@@ -253,19 +491,14 @@ export function buildEnvironment(scene: THREE.Scene, renderer: THREE.WebGLRender
       // 無痕模式等不能存就算了
     }
   };
-  let level = 0;
-  try {
-    level = Math.min(2, Math.max(0, (Number(localStorage.getItem(SPEED_KEY)) || 0) - 1));
-  } catch {
-    // 讀不到就從原畫質開始
-  }
   applyLevel();
-  remember();
+  if (!forceHQ) remember();
   let slow = 0;
   let last = performance.now();
   const born = last;
   let stalled = false;
   const watchSpeed = () => {
+    if (forceHQ) return;
     const now = performance.now();
     const ms = now - last;
     last = now;
@@ -285,6 +518,8 @@ export function buildEnvironment(scene: THREE.Scene, renderer: THREE.WebGLRender
   return {
     setWeather,
     getWeather: () => weather,
+    getQualityLevel: () => level,
+    getColorGrade: () => LOOK[weather].grade,
     update: (x, z, camera, dt) => {
       t += dt;
       watchSpeed();
@@ -301,6 +536,10 @@ export function buildEnvironment(scene: THREE.Scene, renderer: THREE.WebGLRender
         rain.uniforms.cam.value.copy(c);
         // 在屋簷或走廊下，身邊幾公尺不下雨，但看得到外面的雨
         rain.uniforms.clearing.value = c.y < 0 ? 99 : world.crossesFloor(c.x, c.z, c.y, c.y + 60) ? 7 : 0;
+      }
+      if (dust && dust.mesh.visible) {
+        dust.uniforms.time.value = t;
+        dust.uniforms.cam.value.copy(camera.position);
       }
     },
   };

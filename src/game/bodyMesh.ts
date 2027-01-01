@@ -9,7 +9,7 @@ type Weigh = (x: number, y: number, z: number) => Array<[number, number]>;
 /** 骨頭編號，順序要和 character.ts 建立骨架時一致 */
 export const BONE = { body: 0, torso: 1, head: 2, armL: 3, foreL: 4, armR: 5, foreR: 6, thighL: 7, shinL: 8, footL: 9, thighR: 10, shinR: 11, footR: 12 } as const;
 
-export const REST = { hip: 0.86, thigh: 0.41, shin: 0.37, hipX: 0.088, shoulderX: 0.168, shoulderY: 1.335, upperArm: 0.275, armTilt: 0.22, neck: 1.43 } as const;
+export const REST = { hip: 0.86, thigh: 0.41, shin: 0.37, hipX: 0.088, shoulderX: 0.15, shoulderY: 1.32, upperArm: 0.275, armTilt: 0.18, neck: 1.43 } as const;
 
 const clamp = (v: number, a = 0, b = 1) => (v < a ? a : v > b ? b : v);
 const smooth = (a: number, b: number, v: number) => {
@@ -173,32 +173,34 @@ const alongArm = (s: number, x: number, y: number) => (x * s - shoulderX) * Math
 
 const trunk: Field = (x, y, z) => {
   const ax = Math.abs(x);
-  let d = ell(x, y, z, 0, 1.2, 0.002, 0.152, 0.2, 0.1);
-  d = smin(d, ell(x, y, z, 0, 0.99, -0.004, 0.14, 0.22, 0.096), 0.06);
-  d = smin(d, limb(ax, y, z, [0, 1.352, 0.012], [shoulderX - 0.014, shoulderY - 0.016, 0.006], 0.052, 0.049), 0.06);
-  d = smin(d, ell(ax, y, z, 0.062, 1.23, -0.055, 0.07, 0.07, 0.045), 0.05);
+  // 較修長自然的中學生胸腔與斜下肩膀，消除墊肩感
+  let d = ell(x, y, z, 0, 1.2, 0.002, 0.142, 0.195, 0.096);
+  d = smin(d, ell(x, y, z, 0, 0.99, -0.004, 0.134, 0.215, 0.093), 0.06);
+  d = smin(d, limb(ax, y, z, [0, 1.39, 0.014], [shoulderX - 0.012, shoulderY - 0.022, 0.006], 0.044, 0.045), 0.055);
+  d = smin(d, ell(ax, y, z, 0.058, 1.23, -0.052, 0.064, 0.068, 0.042), 0.05);
   return d;
 };
 
-/** 上衣：在身體外面一層，衣襬與袖口切平，腰際與腋下有斜向皺褶 */
+/** 上衣：在身體外面一層，下襬乾淨直邊，皺褶集中在腋下和腰側 */
 const shirtField: Field = (x, y, z) => {
   const s = x < 0 ? -1 : 1;
   let d = trunk(x, y, z) - 0.013;
   const r = Math.hypot(x / 1.4, z);
-  const skirt = Math.max(r - 0.118 - (0.98 - y) * 0.05, Math.abs(y - 0.88) - 0.12);
-  d = smin(d, skirt, 0.05);
+  const skirt = Math.max(r - 0.114 - (0.98 - y) * 0.045, Math.abs(y - 0.88) - 0.12);
+  d = smin(d, skirt, 0.045);
   const t = alongArm(s, x, y);
-  const sleeve = Math.max(limb(x, y, z, onArm(s, 0.01, 0.004), onArm(s, 0.24, 0.004), 0.06, 0.066), t - 0.205);
-  d = smin(d, sleeve, 0.035);
-  d = smax(d, 0.795 - y, 0.006);
-  d = smax(d, 0.066 - Math.hypot(x, (y - 1.43) * 0.9, z * 1.05 - 0.004), 0.008);
-  const low = smooth(1.2, 0.95, y);
-  const pit = smooth(0.13, 0.02, Math.hypot(x * s - 0.15, y - 1.24));
-  const folds =
-    noise(x * 9 + y * 7 * s, y * 24 + x * 11 * s, z * 9) * 0.0042 * (0.3 + low) +
-    noise(x * 26 - y * 18 * s, y * 9, z * 15) * 0.0036 * (0.25 + pit * 1.3) +
-    Math.sin(Math.atan2(z, x) * 9 + y * 6) * 0.003 * smooth(0.95, 0.8, y);
-  return d + folds;
+  const sleeve = Math.max(limb(x, y, z, onArm(s, 0.01, 0.004), onArm(s, 0.23, 0.004), 0.056, 0.062), t - 0.198);
+  d = smin(d, sleeve, 0.032);
+  d = smax(d, 0.061 - Math.hypot(x, (y - 1.43) * 0.9, z * 1.05 - 0.004), 0.008);
+  // 皺褶只集中在腋下與腰側，下襬 5 cm 漸減為 0，確保下襬筆直不呈波浪鋸齒
+  const hemMask = smooth(0.805, 0.865, y);
+  const sideWaist = smooth(0.085, 0.135, Math.abs(x)) * smooth(1.06, 0.88, y);
+  const pit = smooth(0.12, 0.02, Math.hypot(x * s - 0.135, y - 1.23));
+  const folds = hemMask * (
+    noise(x * 11 + y * 8 * s, y * 22 + x * 9 * s, z * 10) * 0.0028 * sideWaist +
+    noise(x * 24 - y * 16 * s, y * 10, z * 14) * 0.003 * pit
+  );
+  return smax(d + folds, 0.795 - y, 0.0025);
 };
 
 const shortsField: Field = (x, y, z) => {
@@ -214,10 +216,10 @@ const shortsField: Field = (x, y, z) => {
 
 const legField = (s: number): Field => (x, y, z) => {
   const a: V3 = [s * hipX, hip, 0];
-  let d = limb(x, y, z, a, [s * hipX, knee + 0.02, -0.004], 0.078, 0.05);
-  d = smin(d, limb(x, y, z, [s * hipX, knee, -0.006], [s * hipX, ankle, 0.008], 0.046, 0.032), 0.03);
-  d = smin(d, ell(x, y, z, s * hipX, knee - 0.115, 0.02, 0.046, 0.115, 0.046), 0.03); // 小腿肚
-  d = smin(d, ell(x, y, z, s * hipX, knee + 0.005, -0.03, 0.032, 0.038, 0.026), 0.022); // 膝蓋
+  // 移除突出膝蓋橢球，直接以大圓角平滑過渡大腿到小腿，徹底消除球狀膝蓋
+  let d = limb(x, y, z, a, [s * hipX, knee + 0.01, -0.002], 0.074, 0.046);
+  d = smin(d, limb(x, y, z, [s * hipX, knee, -0.002], [s * hipX, ankle, 0.008], 0.044, 0.031), 0.055);
+  d = smin(d, ell(x, y, z, s * hipX, knee - 0.125, 0.016, 0.042, 0.115, 0.042), 0.042); // 平順小腿肚
   return d;
 };
 
@@ -259,26 +261,33 @@ const soleField = (s: number): Field => (x, y, z) => {
   return smax(d, Math.abs(y - 0.0155) - 0.0155, 0.006);
 };
 
-/** 頭：顱骨、臉頰、下巴、鼻子、眼窩與嘴唇。通用造型，不對應任何真人 */
+/** 頭：13–17 歲學生平順圓潤輪廓（平順額頭、飽滿臉頰、柔和下巴、微揚嘴角與較細頸部）。通用造型，不對應任何真人 */
 const HY = 1.58;
 const headField: Field = (x, y0, z) => {
   const y = y0 - HY;
   const ax = Math.abs(x);
-  let d = ell(x, y, z, 0, 0.034, 0.012, 0.0765, 0.088, 0.096);
-  d = smin(d, ell(x, y, z, 0, -0.03, -0.022, 0.06, 0.07, 0.066), 0.05);
-  d = smin(d, ell(x, y, z, 0, -0.082, -0.05, 0.027, 0.02, 0.026), 0.034);
-  d = smin(d, ell(ax, y, z, 0.041, -0.022, -0.052, 0.026, 0.024, 0.024), 0.024);
-  d = smin(d, ell(ax, y, z, 0.03, 0.022, -0.068, 0.03, 0.011, 0.013), 0.022);
-  d = smax(d, -ell(ax, y, z, 0.0325, -0.0005, -0.096, 0.0165, 0.0088, 0.0155), 0.007);
-  d = smin(d, limb(x, y, z, [0, 0.008, -0.079], [0, -0.024, -0.091], 0.006, 0.0078), 0.012);
-  d = smin(d, ell(ax, y, z, 0.0095, -0.0285, -0.0865, 0.0075, 0.006, 0.0085), 0.006);
-  d = smin(d, ell(x, y, z, 0, -0.0525, -0.0785, 0.0195, 0.0045, 0.0075), 0.009);
-  d = smin(d, ell(x, y, z, 0, -0.0605, -0.077, 0.016, 0.005, 0.0075), 0.009);
-  d = smax(d, -ell(x, y, z, 0, -0.0565, -0.0865, 0.019, 0.0014, 0.005), 0.005);
-  let ear = ell(ax, y, z, 0.0785, -0.004, 0.016, 0.009, 0.03, 0.018);
-  ear = smax(ear, -ell(ax, y, z, 0.0885, 0.0, 0.01, 0.007, 0.018, 0.0095), 0.006);
+  // 平順顱骨與額頭（拿掉容易造成太陽穴凸塊的眉骨硬塊）
+  let d = ell(x, y, z, 0, 0.035, 0.012, 0.0785, 0.088, 0.095);
+  // 飽滿平順的下臉與雙頰弧線，不再有顴骨凸與下巴被捏住的感覺
+  d = smin(d, ell(x, y, z, 0, -0.022, -0.025, 0.066, 0.069, 0.067), 0.052);
+  d = smin(d, ell(ax, y, z, 0.034, -0.032, -0.048, 0.032, 0.03, 0.032), 0.048);
+  d = smin(d, ell(x, y, z, 0, -0.058, -0.042, 0.046, 0.048, 0.052), 0.048);
+  d = smin(d, ell(x, y, z, 0, -0.082, -0.052, 0.031, 0.021, 0.027), 0.042);
+  // 柔和微凹的眼窩，讓眼球與眼皮平順服貼
+  d = smax(d, -ell(ax, y, z, 0.0325, 0.001, -0.095, 0.017, 0.0085, 0.0125), 0.01);
+  // 明顯自然的鼻樑與鼻尖，正面與側面都看得到立體轮廓
+  d = smin(d, limb(x, y, z, [0, 0.012, -0.077], [0, -0.022, -0.098], 0.0068, 0.0086), 0.01);
+  d = smin(d, ell(ax, y, z, 0.0076, -0.0255, -0.091, 0.0068, 0.0055, 0.0086), 0.006);
+  // 嘴角微微上揚的唇形＋清楚柔和的唇縫線（不再只是一塊色斑）
+  const smile = Math.min(0.0034, x * x * 7.8);
+  d = smin(d, ell(x, y - smile, z, 0, -0.0515, -0.079, 0.019, 0.0042, 0.0075), 0.008);
+  d = smin(d, ell(x, y - smile, z, 0, -0.0595, -0.0775, 0.0155, 0.0048, 0.0075), 0.008);
+  d = smax(d, -ell(x, y - smile, z, 0, -0.0555, -0.0885, 0.0185, 0.0022, 0.0095), 0.004);
+  let ear = ell(ax, y, z, 0.0785, -0.004, 0.016, 0.0088, 0.028, 0.017);
+  ear = smax(ear, -ell(ax, y, z, 0.0885, 0.0, 0.01, 0.0068, 0.017, 0.009), 0.006);
   d = smin(d, ear, 0.006);
-  return smin(d, limb(x, y, z, [0, -0.04, 0.02], [0, -0.17, 0.014], 0.05, 0.053), 0.03);
+  // 較細脖子（明顯窄於下巴），自然順接斜方肌
+  return smin(d, limb(x, y, z, [0, -0.048, 0.018], [0, -0.175, 0.014], 0.038, 0.044), 0.036);
 };
 
 const hairField = (long: boolean): Field => (x, y0, z) => {
@@ -339,14 +348,25 @@ export function bodyGeometry(look: BodyLook): THREE.BufferGeometry {
   const WHITE = '#eef1f4';
 
   const skin = new THREE.Color(look.skin);
-  const blush = skin.clone().lerp(new THREE.Color('#d0705c'), 0.3);
-  const lip = skin.clone().lerp(new THREE.Color('#b85550'), 0.42);
+  const blush = skin.clone().lerp(new THREE.Color('#d47f6e'), 0.22);
+  // 唇色只比膚色略深一點、加上細緻唇線
+  const lip = skin.clone().lerp(new THREE.Color('#c06d67'), 0.34);
+  const lipLine = skin.clone().lerp(new THREE.Color('#7c3e3a'), 0.58);
+  const noseShade = skin.clone().lerp(new THREE.Color('#b8826a'), 0.24);
   const faceTint = (x: number, y0: number, z: number) => {
     const y = y0 - HY;
     const c = skin.clone();
-    const cheek = Math.exp(-((Math.abs(x) - 0.042) ** 2 + (y + 0.022) ** 2) / 0.00032) * (z < -0.03 ? 1 : 0);
-    c.lerp(blush, cheek * 0.55 + Math.exp(-(x * x + (y + 0.024) ** 2) / 0.0001) * (z < -0.08 ? 0.4 : 0));
-    if (z < -0.06 && Math.abs(x) < 0.022) c.lerp(lip, smooth(0.0105, 0.004, Math.abs(y + 0.057)) * smooth(0.0225, 0.016, Math.abs(x)));
+    const smile = Math.min(0.0034, x * x * 7.8);
+    const cheek = Math.exp(-((Math.abs(x) - 0.04) ** 2 + (y + 0.024) ** 2) / 0.00038) * (z < -0.03 ? 1 : 0);
+    c.lerp(blush, cheek * 0.48 + Math.exp(-(x * x + (y + 0.024) ** 2) / 0.00012) * (z < -0.08 ? 0.3 : 0));
+    // 鼻尖下方微陰影增加正面立體感
+    if (z < -0.075 && Math.abs(x) < 0.014) c.lerp(noseShade, smooth(0.009, 0.002, Math.abs(y + 0.031)) * smooth(0.013, 0.004, Math.abs(x)) * 0.65);
+    if (z < -0.06 && Math.abs(x) < 0.022) {
+      const mY = Math.abs(y - smile + 0.0555);
+      const mX = smooth(0.021, 0.014, Math.abs(x));
+      c.lerp(lip, smooth(0.0085, 0.0032, mY) * mX);
+      c.lerp(lipLine, smooth(0.0026, 0.0006, mY) * smooth(0.019, 0.012, Math.abs(x)) * 0.85);
+    }
     return c;
   };
   b.field(headField, [-0.1, HY - 0.24, -0.12], [0.1, HY + 0.14, 0.13], (look.fine ? 0.0048 : 0.0095), faceTint, (_x, y) => {
@@ -384,7 +404,7 @@ export function bodyGeometry(look: BodyLook): THREE.BufferGeometry {
     b.field(handField(s), ...box(upperArm + 0.19, upperArm + 0.34, 0.06), look.fine ? 0.0055 : 0.0095, look.skin, only(lower));
     // 袖口兩道白線，貼著袖子外緣
     for (const t of [0.15, 0.178]) {
-      const ring = new THREE.CylinderGeometry(0.0665, 0.067, 0.011, look.fine ? 28 : 14, 1, true);
+      const ring = new THREE.CylinderGeometry(0.0625, 0.063, 0.011, look.fine ? 28 : 14, 1, true);
       ring.scale(1.02, 1, 1.02).rotateZ(s * armTilt).translate(...onArm(s, t, 0.004));
       b.rigid(ring, WHITE, upper);
     }
@@ -406,6 +426,25 @@ export function bodyGeometry(look: BodyLook): THREE.BufferGeometry {
     }
   }
 
+  // 平滑的直邊下襬環帶（覆蓋距離場水平切面避免鋸齒）
+  const hemRing: THREE.Vector3[] = [];
+  for (let i = 0; i < 32; i++) {
+    const a = (i / 32) * Math.PI * 2;
+    const p = new THREE.Vector3(Math.cos(a) * 0.175, 0.806, Math.sin(a) * 0.125);
+    for (let it = 0; it < 20; it++) {
+      const d = shirtField(p.x, p.y, p.z);
+      if (Math.abs(d) < 0.002) break;
+      const e = 0.004;
+      const gx = shirtField(p.x + e, p.y, p.z) - shirtField(p.x - e, p.y, p.z);
+      const gz = shirtField(p.x, p.y, p.z + e) - shirtField(p.x, p.y, p.z - e);
+      const L = Math.hypot(gx, gz) || 1;
+      p.x -= (gx / L) * d * 0.7;
+      p.z -= (gz / L) * d * 0.7;
+    }
+    hemRing.push(p);
+  }
+  b.rigid(new THREE.TubeGeometry(new THREE.CatmullRomCurve3(hemRing, true), look.fine ? 56 : 24, 0.0115, 8, true), SHIRT, B.torso);
+
   // 領口與前襟
   const ring: THREE.Vector3[] = [];
   for (let i = 0; i < 28; i++) {
@@ -423,7 +462,7 @@ export function bodyGeometry(look: BodyLook): THREE.BufferGeometry {
     b.rigid(new THREE.BoxGeometry(0.05, 0.028, 0.004).translate(0, 1.045, 0.282), '#c9ced6', B.torso);
     for (const s of [-1, 1]) {
       // 背帶沿衣服表面走：先給大略路徑，再推到布料外 8 mm
-      const path = [[0.07, 1.33, 0.13], [0.085, 1.41, 0.05], [0.09, 1.42, -0.01], [0.092, 1.37, -0.09], [0.094, 1.28, -0.13], [0.1, 1.18, -0.13], [0.118, 1.09, -0.11], [0.155, 1.04, -0.05], [0.165, 1.02, 0.03], [0.12, 1.0, 0.12]].map(([x, y, z]) => new THREE.Vector3(x * s, y, z));
+      const path = [[0.066, 1.33, 0.13], [0.08, 1.4, 0.05], [0.084, 1.41, -0.01], [0.086, 1.36, -0.088], [0.088, 1.27, -0.128], [0.094, 1.17, -0.128], [0.112, 1.09, -0.108], [0.142, 1.04, -0.048], [0.15, 1.02, 0.03], [0.112, 1.0, 0.12]].map(([x, y, z]) => new THREE.Vector3(x * s, y, z));
       const curve = new THREE.CatmullRomCurve3(path);
       const pts = curve.getPoints(36);
       const across: THREE.Vector3[] = [];
