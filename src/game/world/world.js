@@ -94,7 +94,7 @@ export function buildWorld(D, scene, roomKind = () => 0) { // roomKind(x, z, y)�
   }
 
   // ---------- 建築 ----------
-  const wallMat = { white: 'white', aged: 'aged', neutral: 'neutral', concrete: 'concrete', tan: 'tan', gray: 'gray', darkglass: 'darkglass' };
+  const wallMat = { white: 'white', aged: 'aged', neutral: 'neutral', concrete: 'concrete', tan: 'tan', gray: 'gray', darkglass: 'darkglass', elevglass: 'elevglass' };
   const RECESS = { c: -2.5, C: -2.7, k: -2.8, D: -.7, w: -.35, s: -.15, n: -.12, H: -.3, h: -.7, L: -.1, G: -.05, g: -.1, B: 0, e: -.9, p: 0, b: 0, t: 0, a: -.3, m: 0 };
   const TEX = { C: 'c', k: 'c', b: null, t: 's' };
   const Rv = rng(9), cell = (f, kind = 0) => { const o = ((Rv() * 4) | 0) + kind * 64; return [o, 0, o + f, 0, o + f, 1, o, 1]; }; // 從四格樣子裡挑一格
@@ -112,7 +112,8 @@ export function buildWorld(D, scene, roomKind = () => 0) { // roomKind(x, z, y)�
     for (let l = B + (B ? 0 : 1); l <= B + F; l++) { if (l <= B + V && l > B && V) { if (l < B + V) continue; } if (l === B && V) continue; const t = pt.deck ? .3 : .28; if (pt.deck && l === B + F && pt.roof === 'none') continue; for (const q of I && l < B + I.levels + (I.roofWalk ? 1 : 0) ? I.slabs : [p]) { S.prism(offset(orient(q), pt.deck ? .055 : .03), y(l) - t, y(l), W, l === B + F ? 'roof' : 'floor', 'slabUnder'); slabs.push(boxed(q, y(l))); if ((l < B + F || I?.roofWalk || pt.roofWalk) && (bd.id === 'mingdao' || pt.deck || pt.walk)) surface(offset(orient(q), I ? .05 : .08), y(l)); } }
     // 主體牆面
     const solidFrom = y(B + V);
-    if (!pt.deck) {
+    const mcElev = bd.id === 'mingcheng' && Boolean(pt.lift);
+    if (!pt.deck && !mcElev) {
       for (let i = 0; i < n; i++) {
         const s = st[i], a = core[i], b = core[(i + 1) % n], L = Math.hypot(b[0] - a[0], b[1] - a[1]); if (L < .05) continue;
         const N = normal(a, b), key = s in TEX ? TEX[s] : s;
@@ -144,6 +145,8 @@ export function buildWorld(D, scene, roomKind = () => 0) { // roomKind(x, z, y)�
         for (const [a, b] of I.walls) { const L = Math.hypot(b[0] - a[0], b[1] - a[1]), nb = Math.max(1, Math.round(L / 4.2)), q = t => [a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t], f = Math.min(1, L / 4.2 / nb); for (let l = B; l < B + I.levels; l++) for (let k = 0; k < nb; k++) { if (L < 2.6) S.wall('white', q((k + 1) / nb), q(k / nb), y(l), y(l + 1)); else S.wall('c' + (R() < .5 ? '*' : ''), q((k + 1) / nb), q(k / nb), y(l), y(l + 1), cell(f, roomKind(...q((k + .5) / nb), y(l)))); } }
         for (const [x, z, r] of I.lights) for (let l = B; l < B + I.levels; l++) S.box('ceillight', x, z, 1.3, .22, y(l + 1) - .36, y(l + 1) - .29, Math.cos(r), Math.sin(r));
       }
+    } else if (mcElev) {
+      solid(core, solidFrom, top);
     }
     if (B === 0 && !V && st.some(q => 'cCk'.includes(q))) { S.cap('floor', p, .06); }
     // 立面層次
@@ -521,12 +524,51 @@ export function buildWorld(D, scene, roomKind = () => 0) { // roomKind(x, z, y)�
     for (const [ax, az, bx, bz] of [[-91, 125.6, -94.6, 129.4]]) for (let k = 0; k < 7; k++) { const t = (k + .5) / 7, X = ax + (bx - ax) * t, Z = az + (bz - az) * t; if (k % 3 === 1) S.box('granite', X, Z, .7 + R() * .4, .5, 0, .35 + R() * .3, .8, .6); else roofTrees.push([X, Z, 'shrub', .7 + R() * .35, 0]); }
     for (const [X, Z, h] of [[-79, 108, 11], [-75.5, 103.5, 13], [-82, 113, 10], [-86, 109, 12], [-66, 103, 11]]) roofTrees.push([X, Z, 'palm', h, 0]);
   }
-  for (const b of D.buildings) for (const pt of b.model.parts.filter(q => /電梯塔/.test(q.label ?? '') && q.lift)) { // 電梯：每層一扇朝走廊的門，外牆掛「電梯」牌；樣式為示意
-    const [A, B, C, E] = pt.footprint, mid = (a, b) => [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2], n = mid(A, B), L = Math.hypot(B[0] - A[0], B[1] - A[1]), u = [(B[0] - A[0]) / L, (B[1] - A[1]) / L], o = [u[1], -u[0]], bx = (M, s, t, w, d, y0, y1) => S.box(M, n[0] + u[0] * s + o[0] * t, n[1] + u[1] * s + o[1] * t, w, d, y0, y1, ...u);
+  for (const b of D.buildings) for (const pt of b.model.parts.filter(q => /電梯塔/.test(q.label ?? '') && q.lift)) { // 明誠大樓南側透明電梯：保留每層朝走廊的門、樓層牌、外牆「電梯」牌與碰撞，改為細金屬框＋透明玻璃＋內部車廂/導軌/樓板（推估，無照片）
+    const [A, B, C, E] = pt.footprint, mid = (a, b) => [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2], n = mid(A, B), L = Math.hypot(B[0] - A[0], B[1] - A[1]), u = [(B[0] - A[0]) / L, (B[1] - A[1]) / L], o = [u[1], -u[0]], Dp = Math.hypot(C[0] - B[0], C[1] - B[1]), Htop = pt.floorHeightM;
+    const bx = (M, s, t, w, d, y0, y1) => S.box(M, n[0] + u[0] * s + o[0] * t, n[1] + u[1] * s + o[1] * t, w, d, y0, y1, ...u);
     for (let f = 0; f < pt.lift.floors; f++) { const y = f * pt.lift.riseM; bx('neutral', 0, .1, L - .1, .2, y, y + 3); bx('black', 0, .2, 1.56, .06, y, y + 2.35); for (const s of [-.34, .34]) bx('metal', s, .24, .66, .04, y + .02, y + 2.15); bx('black', 1.12, .22, .16, .05, y + 1, y + 1.35); bx('bluesign', 0, .22, 1.5, .06, y + 2.42, y + 2.78);
       sign({ text: `電梯 ${f + 1}F`, x: n[0] + o[0] * .26, z: n[1] + o[1] * .26, y: y + 2.6, nx: o[0], nz: o[1], h: .24, color: '#ffffff' }); }
-    for (const [a, b] of [[B, C], [C, E], [E, A]]) { const c = mid(a, b), l = Math.hypot(b[0] - a[0], b[1] - a[1]), v = [(b[1] - a[1]) / l, -(b[0] - a[0]) / l]; S.box('bluesign', c[0] + v[0] * .04, c[1] + v[1] * .04, 1.5, .08, 2.5, 3.2, (b[0] - a[0]) / l, (b[1] - a[1]) / l); sign({ text: '電梯', x: c[0] + v[0] * .1, z: c[1] + v[1] * .1, y: 2.85, nx: v[0], nz: v[1], h: .5, color: '#ffffff' });
-      for (let f = 1; f < pt.lift.floors; f++) S.box('metal', c[0] + v[0] * .01, c[1] + v[1] * .01, l, .06, f * pt.lift.riseM - .04, f * pt.lift.riseM + .04, (b[0] - a[0]) / l, (b[1] - a[1]) / l); } }
+    // 四角細金屬柱與頂部外框
+    for (const [cx, cz] of [[A[0] + .06, A[1] + .06], [B[0] - .06, B[1] + .06], [C[0] - .06, C[1] - .06], [E[0] + .06, E[1] - .06]]) S.box('metal', cx, cz, .13, .13, 0, Htop, ...u);
+    for (const [a, b] of [[B, C], [C, E], [E, A]]) {
+      const c = mid(a, b), l = Math.hypot(b[0] - a[0], b[1] - a[1]), eu = [(b[0] - a[0]) / l, (b[1] - a[1]) / l], v = [eu[1], -eu[0]];
+      // 透明玻璃幕牆（退後 3cm 避開「電梯」藍牌）
+      const p0 = [a[0] - v[0] * .03, a[1] - v[1] * .03], p1 = [b[0] - v[0] * .03, b[1] - v[1] * .03];
+      S.quad('mcliftglass', [p0[0], 0, p0[1]], [p1[0], 0, p1[1]], [p1[0], Htop - .28, p1[1]], [p0[0], Htop - .28, p0[1]]);
+      // 南側寬面兩道細直框
+      if (l > 2.5) for (const k of [-.32, .32]) { const mp = [c[0] + eu[0] * l * k - v[0] * .02, c[1] + eu[1] * l * k - v[1] * .02]; S.box('metal', mp[0], mp[1], .07, .08, 0, Htop - .26, ...eu); }
+      // 外牆「電梯」牌維持原位與大小
+      S.box('bluesign', c[0] + v[0] * .04, c[1] + v[1] * .04, 1.5, .08, 2.5, 3.2, ...eu); sign({ text: '電梯', x: c[0] + v[0] * .1, z: c[1] + v[1] * .1, y: 2.85, nx: v[0], nz: v[1], h: .5, color: '#ffffff' });
+      // 每層橫向金屬框＋桌面版半層細橫條
+      for (let f = 1; f <= pt.lift.floors; f++) S.box('metal', c[0] + v[0] * .01, c[1] + v[1] * .01, l + .04, .09, f * pt.lift.riseM - .05, f * pt.lift.riseM + .05, ...eu);
+      if (!LOW) for (let f = 0; f < pt.lift.floors; f++) S.box('metal', c[0] - v[0] * .01, c[1] - v[1] * .01, l - .06, .04, f * pt.lift.riseM + 1.8, f * pt.lift.riseM + 1.84, ...eu);
+    }
+    // 井道內每層樓板緣（中空讓車廂通過）
+    for (let f = 1; f < pt.lift.floors; f++) {
+      const fy = f * pt.lift.riseM;
+      bx('concrete', 0, -.16, L - .22, .26, fy - .14, fy + .02);
+      bx('concrete', -L * .5 + .22, -Dp * .5, .28, Dp - .22, fy - .14, fy + .02);
+      bx('concrete', L * .5 - .22, -Dp * .5, .28, Dp - .22, fy - .14, fy + .02);
+    }
+    // 兩支主導軌＋電梯車廂（示意停在 2F）＋配重塊與鋼纜
+    const shaftZ = -Dp * .5 - .02;
+    for (const sx of [-1.02, 1.02]) bx('metal', sx, shaftZ, .08, .1, 0, Htop - .5);
+    const cabY = pt.lift.riseM; // 2F y=3.6..6.1
+    bx('neutral', 0, shaftZ, 1.76, 1.24, cabY, cabY + 2.48); // 車廂殼
+    bx('metal', 0, shaftZ, 1.88, 1.32, cabY - .06, cabY + .08); // 底盤樑
+    bx('metal', 0, shaftZ, 1.88, 1.32, cabY + 2.42, cabY + 2.58); // 頂部鋼架
+    bx('ceillight', 0, shaftZ, 1.26, .76, cabY + 2.48, cabY + 2.54); // 頂燈
+    bx('darkglass', 0, shaftZ + .64, 1.12, .05, cabY + .08, cabY + 2.22); // 車廂門窗
+    if (!LOW) {
+      for (const sx of [-.18, .18]) bx('metal', sx, shaftZ, .035, .035, cabY + 2.58, Htop - .4);
+      bx('darkstone', 1.44, shaftZ - .06, .34, .78, pt.lift.riseM * 3, pt.lift.riseM * 3 + 1.9); // 配重塊
+      for (const sz of [-.34, .34]) bx('metal', 1.44, shaftZ - .06 + sz, .04, .05, 0, Htop - .5);
+      bx('metal', 0, shaftZ, .48, .58, Htop - .95, Htop - .4); // 頂部曳引輪示意
+    }
+    // 頂部淺色收邊帽
+    bx('neutral', 0, -Dp * .5, L + .22, Dp + .22, Htop - .28, Htop + .06);
+  }
   { // 明倫堂（照片 16）：兩側外掛混凝土樓梯、門廊兩旁花台；樓梯長度與高度為目視推估，只做外觀
     const p = byId.minglun.model.parts[0].footprint, side = (o, e, f) => { // o 正面角點，e 沿側牆往後，f 朝外
       const at = (s, w) => [o[0] + e[0] * s + f[0] * w, o[1] + e[1] * s + f[1] * w], bx = (m, s, w, l, d, y0, y1) => { const q = at(s, w); S.box(m, q[0], q[1], l, d, y0, y1, ...e); };

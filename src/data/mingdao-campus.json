@@ -606,7 +606,7 @@
       "voidLevels": 0,
       "roof": "none",
       "floorHeightM": 19.6,
-      "palette": "concrete",
+      "palette": "elevglass",
       "lift": {"floors":5,"riseM":3.6},
       "label": "南側電梯塔（使用者說明為電梯；尺寸依空拍目視）"
      },
