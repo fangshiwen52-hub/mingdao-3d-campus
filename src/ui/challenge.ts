@@ -245,6 +245,7 @@ export class WayfindingChallenge {
     this.level = null;
     this.walking = false;
     this.card.classList.add('hidden');
+    this.card.replaceChildren();
     delete this.card.dataset.goal;
     this.root.classList.remove('in-challenge');
     this.engine.setTarget(null);

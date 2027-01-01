@@ -100,6 +100,19 @@ const FACADES = {
     return coloured ? [[56, 60, 144, 160], [56, 250, 144, 96], [56, 410, 144, 96]] : door ? [[34, 410, 188, 166]] : []; },
   m(g, w, h) { noise(g, w, h, '#a7a8a6', .06, 1500); const P = ['#3f86a3', '#8c5b43', '#54804a', '#b98a35']; g.fillStyle = '#ebeae5'; g.fillRect(0, 0, w, 28); for (let i = 0; i < 2; i++) { g.fillStyle = P[(R() * 4) | 0]; g.fillRect(10 + i * 124, 40, 112, 116); g.fillStyle = 'rgba(255,255,255,.35)'; for (let k = 0; k < 5; k++) g.fillRect(16 + i * 124 + R() * 80, 56 + R() * 70, 20, 26); } g.fillStyle = '#7ea3b5'; g.fillRect(0, 168, w, 92); g.fillStyle = 'rgba(0,0,0,.13)'; for (let x = 0; x < w; x += 10) g.fillRect(x, 168, 4, 92); pane(g, 8, 280, 240, 74, '#29443d', '#567a6c', '#c4c4bd', 4); g.fillStyle = '#e4e2dc'; g.fillRect(0, 378, w, 26); g.fillStyle = 'rgba(0,0,0,.4)'; g.fillRect(0, 404, w, 40); pane(g, 20, 444, 216, 120, '#1f2625', '#46504d', '#8b8d88', 4); return [[8, 280, 240, 74], [20, 444, 216, 120]]; },
 };
+// 屋簷下的陰影與牆腳的灰塵，讓上下樓層的交界有重量
+function weather(g, w, h, key) {
+  if ('kgDe'.includes(key)) return;
+  const top = g.createLinearGradient(0, 0, 0, h * .22); top.addColorStop(0, 'rgba(24,28,36,.34)'); top.addColorStop(.35, 'rgba(24,28,36,.13)'); top.addColorStop(1, 'rgba(24,28,36,0)'); g.fillStyle = top; g.fillRect(0, 0, w, h * .22);
+  const low = g.createLinearGradient(0, h * .86, 0, h); low.addColorStop(0, 'rgba(58,50,40,0)'); low.addColorStop(1, 'rgba(58,50,40,.24)'); g.fillStyle = low; g.fillRect(0, h * .86, w, h * .14);
+}
+// 由立面畫布算出凹凸圖：亮處凸、暗處凹，玻璃壓平並往內退，窗框留一圈凸邊
+function relief(c, w, h, lit, key) {
+  const t = tex(cv(w, h, g => {
+    g.fillStyle = '#9a9a9a'; g.fillRect(0, 0, w, h); g.globalAlpha = 'aLBm'.includes(key) ? .8 : .45; g.filter = 'grayscale(1) contrast(1.5)'; g.drawImage(c, 0, 0, w, h); g.filter = 'none'; g.globalAlpha = 1; if (key === 'L') return;
+    for (const [x, y, W, H] of lit) { g.fillStyle = '#e2e2e2'; g.fillRect(x - 3, y - 3, W + 6, H + 6); g.fillStyle = '#3c3c3c'; g.fillRect(x, y, W, H); g.fillStyle = '#b4b4b4'; const n = Math.max(1, Math.round(W / 50)); for (let k = 1; k < n; k++) g.fillRect(x + W * k / n - 1.5, y, 3, H); }
+  })); t.colorSpace = THREE.NoColorSpace; return t;
+}
 function shade(g, w, h, a) { const s = g.createLinearGradient(0, 0, 0, h * .8); s.addColorStop(0, `rgba(20,25,32,${a})`); s.addColorStop(1, 'rgba(20,25,32,0)'); g.fillStyle = s; g.fillRect(0, 0, w, h); }
 function stain(g, w, h) { for (let i = 0; i < 26; i++) { g.fillStyle = `rgba(50,45,40,${R() * .09})`; g.fillRect(R() * w, 0, 2 + R() * 8, h * R()); } }
 function brick(g, w, h) { g.fillStyle = '#b9674f'; g.fillRect(0, 0, w, h); for (let y = 0, r = 0; y < h; y += 8, r++) for (let x = (r % 2) * -9; x < w; x += 18) { g.fillStyle = `hsl(${12 + R() * 5} ${58 + R() * 9}% ${47 + R() * 7}%)`; g.fillRect(x, y, 16.6, 6.8); } }
@@ -107,13 +120,17 @@ function brick(g, w, h) { g.fillStyle = '#b9674f'; g.fillRect(0, 0, w, h); for (
 const LOW = typeof matchMedia === 'function' && matchMedia('(pointer:coarse)').matches, HD = LOW ? 1 : 2;
 export function makeMaterials() {
   const M = {}, night = [], std = o => new THREE.MeshStandardMaterial({ roughness: .85, metalness: 0, ...o });
+  // 同一種立面橫向排四格不同的樣子（窗簾、教室內景、公告欄），牆面依序取用，長走廊才不會每格都一樣
+  const VARY = { c: 4, w: 4, H: 4, L: 4, n: 4, s: 2, h: 2, G: 2, D: 2, e: 2, d: 2, B: 1, p: 1, g: 2, k: 2 };
   const facade = (key, w = 256, h = 256, ...arg) => {
-    const glassy = 'gkeDG'.includes(key[0]), draw = () => { let lit; const c = cv(w * HD, h * HD, g => { g.scale(HD, HD); lit = FACADES[key[0]](g, w, h, ...arg); }); return [tex(c), lit]; };
-    const sheet = (bg, fg, lit, blur, srgb = true) => { const t = tex(cv(w, h, g => { g.fillStyle = bg; g.fillRect(0, 0, w, h); if (blur) g.filter = 'blur(3px)'; g.fillStyle = fg; for (const r of lit) g.fillRect(...r); g.filter = 'none'; })); if (!srgb) t.colorSpace = THREE.NoColorSpace; return t; };
-    CURT = .22; const [a, lit] = draw(); CURT = .5; const [b] = LOW ? [a] : draw(); CURT = .3;
-    const gloss = lit.length ? { roughness: 1, roughnessMap: sheet('#d9d9d9', glassy ? '#262626' : '#303030', lit, false, false) } : { roughness: .85 };
-    M[key] = std({ map: a, ...gloss });
-    M[key + '*'] = std({ map: b, ...gloss, emissive: 0xffffff, emissiveMap: sheet('#000', '#e8b877', lit, true), emissiveIntensity: 0 }); night.push(M[key + '*']);
+    const glassy = 'gkeDG'.includes(key[0]), N = LOW ? Math.min(2, VARY[key] ?? 1) : VARY[key] ?? 1, rep = t => { t.repeat.set(1 / N, 1); return t; };
+    const draw = k0 => { const lit = [], c = cv(w * HD * N, h * HD, g => { g.scale(HD, HD); for (let k = 0; k < N; k++) { CURT = [.16, .5, .3, .72][(k + k0) % 4]; g.save(); g.translate(k * w, 0); g.beginPath(); g.rect(0, 0, w, h); g.clip(); for (const q of FACADES[key[0]](g, w, h, ...arg)) lit.push([q[0] + k * w, ...q.slice(1)]); weather(g, w, h, key[0]); g.restore(); } }); CURT = .3; return [c, lit]; };
+    const sheet = (bg, fg, lit, blur, srgb = true) => { const t = tex(cv(w * N, h, g => { g.fillStyle = bg; g.fillRect(0, 0, w * N, h); if (blur) g.filter = 'blur(3px)'; g.fillStyle = fg; for (const r of lit) g.fillRect(...r); g.filter = 'none'; })); if (!srgb) t.colorSpace = THREE.NoColorSpace; return rep(t); };
+    const [a, lit] = draw(0), gloss = lit.length ? { roughness: 1, roughnessMap: sheet('#d9d9d9', glassy ? '#262626' : '#303030', lit, false, false) } : { roughness: .85 };
+    // 凹凸：牆面顆粒、磚縫與百葉取自畫面明暗，玻璃往內退；手機不做，省記憶體與運算
+    if (!LOW) Object.assign(gloss, { bumpMap: rep(relief(a, w * N, h, lit, key[0])), bumpScale: glassy ? 1.2 : 2.2 });
+    const map = rep(tex(a)); M[key] = std({ map, ...gloss });
+    M[key + '*'] = std({ map, ...gloss, emissive: 0xffffff, emissiveMap: sheet('#000', '#e8b877', lit, true), emissiveIntensity: 0 }); night.push(M[key + '*']);
   };
   for (const k of 'cwsnhHLGgkBDedp') facade(k);
   facade('a', 256, 576); facade('ac', 256, 576, true); facade('ad', 256, 576, false, true); facade('m', 256, 576);
@@ -143,7 +160,7 @@ export function makeMaterials() {
     bluesign: std({ color: 0x1d4f91, roughness: .6 }),
     poolwater: std({ color: 0x39a9d6, roughness: .12, metalness: .1, emissive: 0x0b4a66, emissiveIntensity: .35 }),
     terrace: std({ map: tex(cv(256, 128, g => { g.fillStyle = '#5d564b'; g.fillRect(0, 0, 256, 128); for (let y = 0; y < 3; y++) for (let x = -1; x < 5; x++) { const v = 128 + R() * 46 | 0; g.fillStyle = `rgb(${v},${v - 9},${v - 24})`; g.fillRect(x * 64 + (y % 2) * 32 + 2, y * 43 + 2, 60, 39); } for (let i = 0; i < 1500; i++) { g.fillStyle = `rgba(30,28,20,${R() * .22})`; g.fillRect(R() * 256, R() * 128, 3, 2); } })), roughness: .95 }),
-    granite: std({ map: grain('#c3beb4', .16, 256, 6000) }), ceillight: std({ color: 0xffffff, emissive: 0xf4f7ff, emissiveIntensity: .9 }), redtile: std({ map: tex(cv(128, 128, g => { g.fillStyle = '#b4543f'; g.fillRect(0, 0, 128, 128); for (let y = 0; y < 8; y++) for (let x = 0; x < 8; x++) { g.fillStyle = `rgba(${x % 2 ? '60,15,10' : '255,190,160'},.12)`; g.fillRect(x * 16, y * 16, 15, 14); } })), roughness: .8, side: THREE.DoubleSide }), greenglass: new THREE.MeshStandardMaterial({ color: 0x4fae97, transparent: true, opacity: .55, roughness: .2, depthWrite: false, side: THREE.DoubleSide }), glassrail: new THREE.MeshStandardMaterial({ color: 0x8fc0bc, transparent: true, opacity: .42, roughness: .15, depthWrite: false }),
+    darkstone: std({ map: grain('#5b544d', .16, 256, 5000), roughness: .6 }), granite: std({ map: grain('#c3beb4', .16, 256, 6000) }), ceillight: std({ color: 0xffffff, emissive: 0xf4f7ff, emissiveIntensity: .9 }), redtile: std({ map: tex(cv(128, 128, g => { g.fillStyle = '#b4543f'; g.fillRect(0, 0, 128, 128); for (let y = 0; y < 8; y++) for (let x = 0; x < 8; x++) { g.fillStyle = `rgba(${x % 2 ? '60,15,10' : '255,190,160'},.12)`; g.fillRect(x * 16, y * 16, 15, 14); } })), roughness: .8, side: THREE.DoubleSide }), greenglass: new THREE.MeshStandardMaterial({ color: 0x4fae97, transparent: true, opacity: .55, roughness: .2, depthWrite: false, side: THREE.DoubleSide }), glassrail: new THREE.MeshStandardMaterial({ color: 0x8fc0bc, transparent: true, opacity: .42, roughness: .15, depthWrite: false }),
     awning: new THREE.MeshStandardMaterial({ color: 0xc678b4, transparent: true, opacity: .62, roughness: .4, depthWrite: false, side: THREE.DoubleSide }),
     hedge: std({ map: tex(cv(256, 256, g => { g.fillStyle = '#2f5a26'; g.fillRect(0, 0, 256, 256); for (let i = 0; i < 2600; i++) { g.fillStyle = `hsl(${85 + R() * 30} ${35 + R() * 25}% ${16 + R() * 26}%)`; g.fillRect(R() * 256, R() * 256, 5, 4); } })) }),
     lamp: std({ color: 0xffffff, emissive: 0xffd9a0, emissiveIntensity: 0 }), rail: new THREE.MeshStandardMaterial({ alphaTest: .5, side: THREE.DoubleSide, roughness: .5, map: tex(cv(128, 128, g => { g.clearRect(0, 0, 128, 128); g.fillStyle = '#2f3436'; for (let i = 0; i < 8; i++) g.fillRect(i * 16 + 5, 0, 5, 128); g.fillRect(0, 4, 128, 8); g.fillRect(0, 112, 128, 8); })) }),
@@ -184,4 +201,4 @@ export function textTexture(text, { color = '#b3201f', vertical = false, font = 
   const w = latin ? m.measureText(text).width + 20 : vertical ? s : ch.length * s, h = vertical ? ch.length * s : s;
   return { t: tex(cv(w, h, g => { g.font = f; g.fillStyle = color; g.textAlign = 'center'; g.textBaseline = 'middle'; if (latin) g.fillText(text, w / 2, h / 2); else ch.forEach((c, i) => g.fillText(c, vertical ? s / 2 : i * s + s / 2, vertical ? i * s + s / 2 : s / 2 + 4)); }), false), ratio: w / h };
 }
-export { cv, tex };
+export { cv, tex, LOW };

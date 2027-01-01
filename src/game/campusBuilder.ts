@@ -168,7 +168,7 @@ function buildRoomSigns(world: CampusWorld): THREE.Mesh {
   const pos: number[] = [];
   const uv: number[] = [];
   const index: number[] = [];
-  const used = new Map<string, number>();
+  const used: Array<{ x: number; y: number; z: number; slot: number }> = [];
 
   rooms.forEach(({ r, spot }, n) => {
     const { x, y, z } = spot!;
@@ -189,9 +189,11 @@ function buildRoomSigns(world: CampusWorld): THREE.Mesh {
     while (g.measureText(text).width > W - 20 && --size > 12);
     g.fillText(text, u0 + W / 2, v0 + H / 2 + 2);
 
-    const key = `${x.toFixed(1)},${y},${z.toFixed(1)}`;
-    const slot = used.get(key) ?? 0;
-    used.set(key, slot + 1);
+    // 1.3 m 內已有別間的牌子就往下排一格，兩塊牌子才不會疊在一起
+    const taken = used.filter((o) => o.y === y && Math.hypot(o.x - x, o.z - z) < 1.3).map((o) => o.slot);
+    let slot = 0;
+    while (taken.includes(slot)) slot++;
+    used.push({ x, y, z, slot });
     const top = y + 2.75 - slot * 0.32;
     const near = [x + wall.nx * (wall.d - 0.02), z + wall.nz * (wall.d - 0.02)];
     const far = [near[0] - wall.nx * 1.15, near[1] - wall.nz * 1.15];
