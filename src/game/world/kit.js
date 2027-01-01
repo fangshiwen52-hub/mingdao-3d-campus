@@ -87,15 +87,21 @@ const AC = (g, x, y) => { g.fillStyle = '#d9dad6'; g.fillRect(x, y, 34, 24); g.f
 
 // 每種立面一格：f 畫白天，lit 是夜間發光區域
 const FACADES = {
-  c(g, w, h) { noise(g, w, h, '#dcd9d0', .05, 900); pane(g, 16, 82, 150, 86, '#3b4a52', '#6d8088', '#c9ccca', 3); roomView(g, 16, 82, 150, 86, 3); g.fillStyle = '#b9b5aa'; g.fillRect(16, 171, 150, 5); pane(g, 16, 48, 150, 26, '#4a5a61', '#75878d', '#c9ccca', 3); g.fillStyle = '#5f7777'; g.fillRect(183, 62, 60, 194); g.fillStyle = '#7e9a9a'; g.fillRect(187, 88, 52, 168); pane(g, 189, 66, 48, 18, '#4a5a61', '#75878d', '#c9ccca', 1); g.fillStyle = '#41525a'; g.fillRect(200, 100, 26, 46); g.strokeStyle = 'rgba(0,0,0,.22)'; g.lineWidth = 1.5; g.strokeRect(194, 160, 38, 80); g.fillStyle = '#d5d8d6'; g.fillRect(230, 168, 4, 12); g.fillStyle = '#c4bfb3'; g.fillRect(0, 236, 180, 20); shade(g, w, h, .55); return [[16, 82, 150, 86], [16, 48, 150, 26], [200, 100, 26, 46]]; },
-  w(g, w, h) { noise(g, w, h, '#d6d6d1', .06, 1200); g.fillStyle = '#c3c3bd'; g.fillRect(0, 196, w, 60); pane(g, 22, 62, 212, 96, '#2f525c', '#6f9aa5', '#d8dbd9', 4, 2); g.fillStyle = '#eeeeea'; g.fillRect(0, 0, w, 34); g.fillStyle = 'rgba(0,0,0,.18)'; g.fillRect(0, 34, w, 6); return [[22, 62, 212, 96]]; },
-  s(g, w, h) { noise(g, w, h, '#f1f1ee', .035, 700); pane(g, 0, 66, 256, 104, '#26374a', '#4c6b8a', '#cfd3d6', 4); g.fillStyle = '#fafaf8'; for (let i = 0; i <= 4; i++) g.fillRect(i * 64 - 8, 52, 16, 128); g.fillStyle = 'rgba(0,0,0,.2)'; g.fillRect(0, 52, w, 10); g.fillStyle = 'rgba(0,0,0,.08)'; g.fillRect(0, 180, w, 5); return [[8, 66, 48, 104], [72, 66, 48, 104], [136, 66, 48, 104], [200, 66, 48, 104]]; },
-  n(g, w, h) { noise(g, w, h, '#dfdeda', .04, 700); pane(g, 28, 74, 200, 88, '#74828a', '#95a3aa', '#c6cac9', 4); g.fillStyle = '#ecebe7'; g.fillRect(0, 0, w, 40); g.fillStyle = 'rgba(0,0,0,.1)'; g.fillRect(0, 40, w, 4); return [[28, 74, 200, 88]]; },
-  h(g, w, h) { noise(g, w, h, '#d9d8d2', .05, 700); pane(g, 10, 20, 236, 110, '#2f3a3c', '#5a6a6c', '#a9aca6', 6); g.fillStyle = 'rgba(0,0,0,.35)'; g.fillRect(10, 20, 236, 22); return [[10, 40, 236, 90]]; },
-  H(g, w, h) { noise(g, w, h, '#a9a49b', .09, 2600, 3); stain(g, w, h); pane(g, 26, 52, 204, 104, '#5d9793', '#a5d0cb', '#c9ccc6', 4, 2); g.fillStyle = '#8f8a82'; g.fillRect(26, 162, 204, 46); return [[26, 52, 204, 104]]; },
-  L(g, w, h) { noise(g, w, h, '#b5b0a4', .06, 900); pane(g, 14, 40, 228, 130, '#4a5c60', '#7d9094', '#c1c0b9', 4, 2); for (let y = 4; y < h; y += 16) { g.fillStyle = '#d5d3cb'; g.fillRect(0, y, w, 6); g.fillStyle = 'rgba(0,0,0,.35)'; g.fillRect(0, y + 6, w, 3); } return [[14, 40, 228, 130]]; },
-  G(g, w, h) { noise(g, w, h, '#e6dfcd', .04, 700); g.strokeStyle = '#fbf9f2'; g.lineWidth = 9; for (const x of [0, 85, 171, 256]) { g.beginPath(); g.moveTo(x, 0); g.lineTo(x, h); g.stroke(); } for (const y of [0, 72, 200]) { g.beginPath(); g.moveTo(0, y); g.lineTo(w, y); g.stroke(); } for (const x of [22, 107, 193]) pane(g, x, 88, 42, 92, '#1d4f74', '#3f86b3', '#6d7f88', 2); return [[22, 88, 42, 92], [107, 88, 42, 92], [193, 88, 42, 92]]; },
-  g(g, w, h) { const C = ['#4a6670', '#5d7b80', '#a9b46c', '#7fa39a', '#7a7391', '#c3c47c', '#648577', '#46606b']; for (let y = 0; y < 4; y++) for (let x = 0; x < 5; x++) { g.fillStyle = C[(R() * 8) | 0]; g.fillRect(x * 52, y * 64, 52, 64); g.fillStyle = 'rgba(235,245,250,.16)'; g.fillRect(x * 52, y * 64, 52, 20); } g.fillStyle = '#c9cac6'; for (let x = 0; x <= 5; x++) g.fillRect(x * 51.2 - 2, 0, 4, h); for (let y = 0; y <= 4; y++) g.fillRect(0, y * 64 - 2, w, 4); return [[0, 0, w, h]]; },
+  // 明道／明仁／明智／輸智走廊牆面加深背光層次，突出白色連續欄板與橫樑
+  c(g, w, h) { noise(g, w, h, '#d2cfc5', .055, 900); pane(g, 16, 82, 150, 86, '#233038', '#4f626a', '#c9ccca', 3); roomView(g, 16, 82, 150, 86, 3); g.fillStyle = '#b4b0a4'; g.fillRect(16, 171, 150, 5); pane(g, 16, 48, 150, 26, '#2d3b42', '#596b72', '#c9ccca', 3); g.fillStyle = '#536b6b'; g.fillRect(183, 62, 60, 194); g.fillStyle = '#718d8d'; g.fillRect(187, 88, 52, 168); pane(g, 189, 66, 48, 18, '#2d3b42', '#596b72', '#c9ccca', 1); g.fillStyle = '#33444b'; g.fillRect(200, 100, 26, 46); g.strokeStyle = 'rgba(0,0,0,.28)'; g.lineWidth = 1.5; g.strokeRect(194, 160, 38, 80); g.fillStyle = '#d5d8d6'; g.fillRect(230, 168, 4, 12); g.fillStyle = '#b8b3a6'; g.fillRect(0, 236, 180, 20); shade(g, w, h, .74); return [[16, 82, 150, 86], [16, 48, 150, 26], [200, 100, 26, 46]]; },
+  w(g, w, h) { noise(g, w, h, '#d6d6d1', .06, 1200); g.fillStyle = '#c0c0ba'; g.fillRect(0, 196, w, 60); pane(g, 22, 62, 212, 96, '#1f3b45', '#5a8895', '#d8dbd9', 4, 2); g.fillStyle = '#f0f0ec'; g.fillRect(0, 0, w, 34); g.fillStyle = 'rgba(0,0,0,.3)'; g.fillRect(0, 34, w, 8); return [[22, 62, 212, 96]]; },
+  s(g, w, h) { noise(g, w, h, '#f1f1ee', .035, 700); pane(g, 0, 66, 256, 104, '#1b2b3d', '#426180', '#cfd3d6', 4); g.fillStyle = '#fafaf8'; for (let i = 0; i <= 4; i++) g.fillRect(i * 64 - 8, 52, 16, 128); g.fillStyle = 'rgba(0,0,0,.28)'; g.fillRect(0, 52, w, 12); g.fillStyle = 'rgba(0,0,0,.1)'; g.fillRect(0, 180, w, 6); return [[8, 66, 48, 104], [72, 66, 48, 104], [136, 66, 48, 104], [200, 66, 48, 104]]; },
+  // 弘道大樓：加深直柱間的窗帶陰影，貼合對照圖 09
+  n(g, w, h) { noise(g, w, h, '#dcdbd6', .045, 700); pane(g, 28, 74, 200, 88, '#28333a', '#4f5f68', '#c6cac9', 4); g.fillStyle = '#eeede9'; g.fillRect(0, 0, w, 40); g.fillStyle = 'rgba(0,0,0,.32)'; g.fillRect(0, 40, w, 10); return [[28, 74, 200, 88]]; },
+  h(g, w, h) { noise(g, w, h, '#d7d6d0', .05, 700); pane(g, 10, 20, 236, 110, '#141d21', '#2f3d42', '#a9aca6', 6); g.fillStyle = 'rgba(0,0,0,.58)'; g.fillRect(10, 20, 236, 30); return [[10, 40, 236, 90]]; },
+  // 明衡大樓：洗石子灰牆加深雨痕與窗下遮雨陰影，貼合對照圖 10
+  H(g, w, h) { noise(g, w, h, '#9f9a91', .11, 2800, 3); stain(g, w, h); stain(g, w, h); g.fillStyle = 'rgba(20,24,28,.36)'; g.fillRect(22, 46, 212, 10); pane(g, 26, 52, 204, 104, '#366866', '#6da19d', '#c3c6c0', 4, 2); g.fillStyle = 'rgba(20,22,24,.34)'; g.fillRect(22, 158, 212, 10); g.fillStyle = '#858078'; g.fillRect(26, 162, 204, 46); return [[26, 52, 204, 104]]; },
+  // 明謹大樓弧翼：強化白色百葉格柵立體陰影，對照圖 06
+  L(g, w, h) { noise(g, w, h, '#a8a397', .06, 900); pane(g, 14, 40, 228, 130, '#2a3a3e', '#586e72', '#c1c0b9', 4, 2); for (let y = 4; y < h; y += 16) { g.fillStyle = '#dcDAD2'; g.fillRect(0, y, w, 6.5); g.fillStyle = 'rgba(0,0,0,.48)'; g.fillRect(0, y + 6.5, w, 4); } return [[14, 40, 228, 130]]; },
+  // 明遠大樓：強化白格柵浮出感與青綠玻璃反光，對照圖 07
+  G(g, w, h) { noise(g, w, h, '#e6dfcd', .04, 700); g.fillStyle = 'rgba(20,26,34,.32)'; for (const y of [4, 76, 204]) g.fillRect(0, y, w, 7); g.strokeStyle = '#fbf9f2'; g.lineWidth = 10; for (const x of [0, 85, 171, 256]) { g.beginPath(); g.moveTo(x, 0); g.lineTo(x, h); g.stroke(); } for (const y of [0, 72, 200]) { g.beginPath(); g.moveTo(0, y); g.lineTo(w, y); g.stroke(); } for (const x of [22, 107, 193]) pane(g, x, 88, 42, 92, '#174d68', '#469ab8', '#687b84', 2); return [[22, 88, 42, 92], [107, 88, 42, 92], [193, 88, 42, 92]]; },
+  // 明謹玻璃塔：降低彩度，改為真實冷灰藍青反光玻璃與細鋁框，對照圖 06
+  g(g, w, h) { const C = ['#4f656d', '#5c7278', '#83917f', '#6b8082', '#646f7d', '#8e9682', '#56706d', '#475c65']; for (let y = 0; y < 4; y++) for (let x = 0; x < 5; x++) { g.fillStyle = C[(R() * 8) | 0]; g.fillRect(x * 52, y * 64, 52, 64); g.fillStyle = 'rgba(225,240,248,.18)'; g.fillRect(x * 52, y * 64, 52, 24); } g.fillStyle = '#c2c7ca'; for (let x = 0; x <= 5; x++) g.fillRect(x * 51.2 - 2, 0, 4, h); for (let y = 0; y <= 4; y++) g.fillRect(0, y * 64 - 2, w, 4); return [[0, 0, w, h]]; },
   k(g, w, h) { g.fillStyle = '#152029'; g.fillRect(0, 0, w, h); for (let y = 0; y < 4; y++) for (let x = 0; x < 3; x++) { g.fillStyle = `hsl(205 ${22 + R() * 14}% ${17 + R() * 12}%)`; g.fillRect(x * 85 + 3, y * 64 + 3, 80, 58); } return [[0, 0, w, h]]; },
   B(g, w, h) { noise(g, w, h, '#ece4d3', .04, 800); g.fillStyle = '#c0a884'; g.fillRect(0, 150, w, 44); g.fillStyle = 'rgba(0,0,0,.08)'; g.fillRect(0, 194, w, 4); return []; },
   D(g, w, h) { g.fillStyle = '#f4f4f1'; g.fillRect(0, 0, w, h); pane(g, 0, 14, 256, 128, '#141b22', '#35434e', '#59636b', 6); g.fillStyle = '#2a333b'; for (let x = 10; x < 256; x += 43) g.fillRect(x, 162, 24, 18); return [[0, 14, 256, 128]]; },
@@ -133,7 +139,7 @@ function relief(c, w, h, lit, key) {
     }
   });
   const src = heightCanvas.getContext('2d').getImageData(0, 0, w, h).data;
-  const strength = 'gkeDG'.includes(key) ? 1.8 : 'aLBm'.includes(key) ? 3.4 : 2.5;
+  const strength = 'gkeDG'.includes(key) ? 2.1 : 'aLBmH'.includes(key) ? 4.0 : 2.8;
   const normCanvas = cv(w, h, g => {
     const out = g.createImageData(w, h);
     const dst = out.data;
@@ -310,7 +316,7 @@ export function makeMaterials() {
   const wallHeavy = ['gray', 'tan', 'concrete', 'aged', 'neutral', 'H', 'H*', 'L', 'L*', 'm', 'm*', 'stagefloor', 'terrace', 'granite', 'darkstone'];
   const wallBrick = ['brick', 'whitebrick', 'a', 'a*', 'ac', 'ac*', 'ad', 'ad*', 'creamtile'];
   for (const k of wallLight) if (M[k]) applyWorldNoise(M[k], { tag: 'wl', mode: 'wall', macro: 0.085, streak: 0.13, grime: 0.28 });
-  for (const k of wallHeavy) if (M[k]) applyWorldNoise(M[k], { tag: 'wh', mode: 'wall', macro: 0.13, streak: 0.19, grime: 0.34 });
+  for (const k of wallHeavy) if (M[k]) applyWorldNoise(M[k], { tag: 'wh', mode: 'wall', macro: 0.14, streak: 0.25, grime: 0.36 });
   for (const k of wallBrick) if (M[k]) applyWorldNoise(M[k], { tag: 'wb', mode: 'wall', macro: 0.11, streak: 0.12, grime: 0.26 });
   return { M, night };
 }

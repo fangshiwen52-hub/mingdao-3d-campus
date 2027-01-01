@@ -316,7 +316,15 @@ export class CampusEngine {
     }
     if (!isTouch) {
       this.usePost = true;
-      this.composer = new EffectComposer(this.renderer);
+      // 使用 HalfFloat + 4x MSAA 繪圖緩衝，消除電腦版建築斜邊鋸齒與道路白線虛線
+      const drawSize = new THREE.Vector2();
+      this.renderer.getDrawingBufferSize(drawSize);
+      const msaaTarget = new THREE.WebGLRenderTarget(
+        Math.max(1, drawSize.x),
+        Math.max(1, drawSize.y),
+        { type: THREE.HalfFloatType, samples: 4 },
+      );
+      this.composer = new EffectComposer(this.renderer, msaaTarget);
       this.composer.setPixelRatio(this.renderer.getPixelRatio());
       this.composer.setSize(w, h);
       this.composer.addPass(new RenderPass(this.scene, this.camera));
@@ -507,8 +515,12 @@ void main(){
     this.camera.updateProjectionMatrix();
     this.renderer.setSize(w, h);
     if (this.composer) {
+      const drawSize = new THREE.Vector2();
+      this.renderer.getDrawingBufferSize(drawSize);
       this.composer.setPixelRatio(this.renderer.getPixelRatio());
       this.composer.setSize(w, h);
+      this.composer.renderTarget1.setSize(Math.max(1, drawSize.x), Math.max(1, drawSize.y));
+      this.composer.renderTarget2.setSize(Math.max(1, drawSize.x), Math.max(1, drawSize.y));
     }
   };
 
