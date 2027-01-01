@@ -1,15 +1,18 @@
 # Antigravity 任務：讓樓和人物更真實（PR 18 之後分 7 批）
 
-【明道城：擬真任務補充指揮，2027-01-01 下午 3 點 20 分版】
+【明道城：擬真任務補充指揮，2027-01-01 下午 3 點 40 分版】
 我先前給你的 12 項擬真技術照做，這一份補充起點、順序、限制和驗收。兩邊不一致時以這份為準，更早的指令作廢。你直接改程式，Claude 負責規劃和檢查你的 PR。
 
-一、先完成 PR 18
-1. 執行 git fetch，讀 origin/claude/new-character 的 docs/SYNC_BOARD.md 三節：「使用者第四輪試玩回報」、「Claude 檢查紀錄：PR 18」、「擬真優化交接給 Antigravity」。
-2. 在 feat/threejs-visual-upgrade 執行 git merge origin/claude/new-character，要包含 60bc89b（重做的藍天舞台和操場護欄）。有衝突時保留對方的舞台、護欄、動線、碰撞和資料，只接上你的外觀改動。不要強制推送，也不要整檔覆蓋。
-3. 確認 PR 18 檢查紀錄的各點都修好，推到同一個 PR，附改前改後截圖。
-4. 接著從 PR 18 的分支做第 1 批。PR 18 已經做過的項目只補不足的部分。
-5. 每次開工前都重讀 SYNC_BOARD.md。Claude 的意見寫在那裡，不會寫在 PR 留言。
-6. 不要直接推 main。
+一、每次開工前先做
+1. 執行 git fetch，重讀 origin/claude/project-thread-p7x1r7 的這份任務檔，以及 origin/claude/new-character 的 docs/SYNC_BOARD.md。Claude 的檢查意見寫在那裡，不會寫在 PR 留言。
+2. 把最新的 origin/claude/new-character 合併進你還沒合併的分支，由 PR 18 開始依序往後併，並推上 GitHub。目前最新是 5b1b434（如意舞台、明仁樓北側門廳、明誠樓中段通道與兩側樓梯、校歌牆、樓梯寬度）。有衝突時保留對方的舞台、護欄、校歌牆、樓梯、動線、碰撞和資料，只接上你的外觀改動。不要強制推送，也不要整檔覆蓋。
+3. 先修檢查紀錄和下面「待修」列出的問題，再做下一批。
+4. 不要直接推 main。
+
+待修
+- PR 18：EffectComposer 的畫布沒有多重取樣，電腦版邊緣有鋸齒，路面白線變成虛線。請改成：
+  new EffectComposer(renderer, new WebGLRenderTarget(w, h, { type: HalfFloatType, samples: 4 }))
+  w、h 用實際繪圖尺寸，視窗改變大小時也要跟著更新。修好後依序併到 PR 19 和之後的分支。
 
 二、分 7 批慢慢加，每批一個 PR
 使用者試玩後說：臉型和身體不自然，建築細節看不出變好。所以先做最看得出來的。
@@ -55,7 +58,7 @@
 
 四、檔案範圍
 - 可以改：src/game/ 的 bodyMesh.ts、character.ts、students.ts、environment.ts、engine.ts 的繪圖設定，src/game/world/kit.js 的材質，src/game/world/world.js 的樹、材質與立面外觀零件。
-- 不要改：gen.py、src/data/、world.js 裡的藍天舞台和 trackRail、campusBuilder.ts、pathfinding.ts、directions.ts、房間與地點資料、tests/、world.js 的 solid()、surface()、slabs 碰撞與樓板、__MINGDAO_DEBUG__ 和 __MINGDAO_TEST__。
+- 不要改：gen.py、src/data/、world.js 裡的藍天舞台、如意舞台、校歌牆、樓梯和 trackRail、campusBuilder.ts、pathfinding.ts、directions.ts、房間與地點資料、tests/、world.js 的 solid()、surface()、slabs 碰撞與樓板、__MINGDAO_DEBUG__ 和 __MINGDAO_TEST__。
 - 招牌、門牌和路線光點不可以被任何效果遮住。
 
 五、素材規則
