@@ -128,7 +128,8 @@ const FACADES = {
   s(g, w, h) { noise(g, w, h, '#f1f1ee', .035, 700); pane(g, 0, 66, 256, 104, '#1b2b3d', '#426180', '#cfd3d6', 4); g.fillStyle = '#fafaf8'; for (let i = 0; i <= 4; i++) g.fillRect(i * 64 - 8, 52, 16, 128); g.fillStyle = 'rgba(0,0,0,.28)'; g.fillRect(0, 52, w, 12); g.fillStyle = 'rgba(0,0,0,.1)'; g.fillRect(0, 180, w, 6); return [[8, 66, 48, 104], [72, 66, 48, 104], [136, 66, 48, 104], [200, 66, 48, 104]]; },
   // 弘道大樓：加深直柱間的窗帶陰影，貼合對照圖 09
   n(g, w, h) { noise(g, w, h, '#dcdbd6', .045, 700); pane(g, 28, 74, 200, 88, '#28333a', '#4f5f68', '#c6cac9', 4); g.fillStyle = '#eeede9'; g.fillRect(0, 0, w, 40); g.fillStyle = 'rgba(0,0,0,.32)'; g.fillRect(0, 40, w, 10); return [[28, 74, 200, 88]]; },
-  h(g, w, h) { noise(g, w, h, '#d7d6d0', .05, 700); pane(g, 10, 20, 236, 110, '#141d21', '#2f3d42', '#a9aca6', 6); g.fillStyle = 'rgba(0,0,0,.58)'; g.fillRect(10, 20, 236, 30); return [[10, 40, 236, 90]]; },
+  // 弘道大樓（對照圖 09）：直柱間的深色窗帶極深、幾乎全暗，突出白色窗台板與外推遮陽板
+  h(g, w, h) { noise(g, w, h, '#d7d6d0', .05, 700); g.fillStyle = '#0c1114'; g.fillRect(6, 12, 244, 132); pane(g, 10, 22, 236, 114, '#0c1418', '#1e2a30', '#7e8382', 6); g.fillStyle = 'rgba(0,0,0,.78)'; g.fillRect(6, 12, 244, 46); g.fillStyle = 'rgba(0,0,0,.5)'; g.fillRect(6, 12, 18, 132); g.fillRect(232, 12, 18, 132); return [[10, 46, 236, 86]]; },
   // 明衡大樓：洗石子灰牆加深雨痕與窗下遮雨陰影，貼合對照圖 10
   H(g, w, h) { noise(g, w, h, '#9f9a91', .11, 2800, 3); stain(g, w, h); stain(g, w, h); g.fillStyle = 'rgba(20,24,28,.36)'; g.fillRect(22, 46, 212, 10); pane(g, 26, 52, 204, 104, '#366866', '#6da19d', '#c3c6c0', 4, 2); g.fillStyle = 'rgba(20,22,24,.34)'; g.fillRect(22, 158, 212, 10); g.fillStyle = '#858078'; g.fillRect(26, 162, 204, 46); return [[26, 52, 204, 104]]; },
   // 明謹大樓弧翼：強化白色百葉格柵立體陰影，對照圖 06
