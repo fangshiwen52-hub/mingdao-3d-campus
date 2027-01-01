@@ -19,29 +19,100 @@ const MODEL_URL: Record<PlayerGender, string> = {
 };
 
 /**
- * 依性別各自量測過的 UpperChest 碰撞球尺寸建立書包（原點對齊胸骨，所有距離皆以 VRM 原始公尺計算，避免男女共用造成浮空或穿模）
- * - male:   backZ=-0.090, frontZ=+0.106, shoulderX=0.096, shoulderTopY=0.136, botY=-0.150
- * - female: backZ=-0.076, frontZ=+0.091, shoulderX=0.082, shoulderTopY=0.120, botY=-0.130
+ * 建立貼合曲線表面的扁平寬肩帶幾何（非細圓管），無扭轉地繞過前胸、肩頂、背部與腋下肋側
+ */
+function buildFlatStrapGeometry(points: THREE.Vector3[], sideSign: number, halfW: number, halfT: number, anchorX: number): THREE.BufferGeometry {
+  const curve = new THREE.CatmullRomCurve3(points, false, 'centripetal', 0.45);
+  const segs = 28;
+  // 略帶倒角的扁平寬帶剖面（寬度遠大於厚度，邊緣柔順反光）
+  const profile: Array<[number, number]> = [
+    [-halfW, 0],
+    [-halfW * 0.82, halfT],
+    [halfW * 0.82, halfT],
+    [halfW, 0],
+    [halfW * 0.82, -halfT],
+    [-halfW * 0.82, -halfT],
+  ];
+  const pn = profile.length;
+  const pos: number[] = [];
+  const idx: number[] = [];
+  const tang = new THREE.Vector3();
+  const out = new THREE.Vector3();
+  const side = new THREE.Vector3();
+  const nrm = new THREE.Vector3();
+
+  for (let i = 0; i <= segs; i++) {
+    const t = i / segs;
+    const p = curve.getPointAt(t);
+    curve.getTangentAt(t, tang).normalize();
+    // 以脊椎至肩峰中線作為外法線基準，前胸朝 +Z、肩頂朝 +Y、背後朝 -Z、腋側朝 ±X，避免整圈旋轉扭結
+    const ay = THREE.MathUtils.clamp(p.y, -0.16, 0.08);
+    out.set(p.x - sideSign * anchorX, p.y - ay, p.z).normalize();
+    side.crossVectors(tang, out);
+    if (side.lengthSq() < 1e-6) side.set(1, 0, 0);
+    side.normalize();
+    nrm.crossVectors(side, tang).normalize();
+    if (nrm.dot(out) < 0) nrm.negate();
+    for (const [u, v] of profile) {
+      pos.push(
+        p.x + side.x * u + nrm.x * v,
+        p.y + side.y * u + nrm.y * v,
+        p.z + side.z * u + nrm.z * v,
+      );
+    }
+  }
+  for (let i = 0; i < segs; i++) {
+    const r0 = i * pn;
+    const r1 = (i + 1) * pn;
+    for (let j = 0; j < pn; j++) {
+      const jn = (j + 1) % pn;
+      const a = r0 + j;
+      const b = r0 + jn;
+      const c = r1 + jn;
+      const d = r1 + j;
+      idx.push(a, c, b, a, d, c);
+    }
+  }
+  const geo = new THREE.BufferGeometry();
+  geo.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+  geo.setIndex(idx);
+  geo.computeVertexNormals();
+  return geo;
+}
+
+/**
+ * 依性別實測壓縮後 VRM（含父骨骼 rest 旋轉修正後的真實 upperChest 世界原點，並排除手臂權重）的純軀幹表面建立書包：
+ * - male (uc=[0, 1.2561, 0.0066], s=0.9978, leftUpperArm X=0.146):
+ *     |x|=0.082 backZ=-0.101..-0.104 (spine center -0.114),
+ *     frontZ: y=0.150→0.017, y=0.125→0.028, y=0.100→0.043, y=0.075→0.061, y=0.050→0.080,
+ *             y=0.025→0.087, y=0.000→0.093, y=-0.050→0.096, y=-0.100→0.099, y=-0.150→0.101
+ *     rib y=-0.14: ang30(0.073,0.101) ang60(0.133,0.054) ang90(0.144,0.001) ang120(0.128,-0.049) ang150(0.069,-0.101)
+ * - female (uc=[0, 1.2135, 0.0046], s=1.0426, leftUpperArm X=0.0932):
+ *     |x|=0.066 backZ=-0.078..-0.084 (spine center -0.097),
+ *     frontZ: y=0.125→0.027, y=0.100→0.033, y=0.075→0.076, y=0.050→0.098, y=0.025→0.113,
+ *             y=-0.025→0.123, y=-0.075→0.112, y=-0.125→0.104, y=-0.150→0.103
+ *     rib y=-0.14: ang30(0.060,0.104) ang60(0.112,0.058) ang90(0.120,0.009) ang120(0.095,-0.056) ang150(0.059,-0.084)
  */
 function createBackpack(gender: PlayerGender, scaleFactor: number): THREE.Group {
   const g = new THREE.Group();
   const bagMat = new THREE.MeshStandardMaterial({ color: '#1a2333', roughness: 0.72 });
-  const trimMat = new THREE.MeshStandardMaterial({ color: '#0f1622', roughness: 0.6 });
+  const trimMat = new THREE.MeshStandardMaterial({ color: '#141c2b', roughness: 0.65, side: THREE.DoubleSide });
   const accentMat = new THREE.MeshStandardMaterial({ color: '#d8b24c', roughness: 0.45, metalness: 0.25 });
 
-  // 以世界公尺轉回胸骨區域座標，確保不論模型縮放比 s 為何，書包內側面都精準貼在背部表面
+  // 書包主體依世界公尺反算，保持尺寸比例一致
   const k = scaleFactor > 0.01 ? 1 / scaleFactor : 1;
-  const spec =
-    gender === 'female'
-      ? { w: 0.215 * k, h: 0.285 * k, d: 0.092 * k, backZ: -0.072, frontZ: 0.068, shX: 0.076, shTopY: 0.114, botY: -0.124, packY: -0.015 }
-      : { w: 0.24 * k, h: 0.31 * k, d: 0.105 * k, backZ: -0.088, frontZ: 0.066, shX: 0.092, shTopY: 0.124, botY: -0.142, packY: -0.02 };
+  const isF = gender === 'female';
+  const spec = isF
+    ? { w: 0.215 * k, h: 0.285 * k, d: 0.092 * k, backZ: -0.084, packY: -0.018 }
+    : { w: 0.24 * k, h: 0.31 * k, d: 0.105 * k, backZ: -0.106, packY: -0.022 };
 
-  // 書包主體：內側面（+Z 面）貼齊 spec.backZ + 0.008（微嵌衣料 8mm，杜絕視覺浮空與跑步甩離）
-  const packCenterZ = spec.backZ + 0.008 - spec.d * 0.5;
+  // 書包內側面（+Z 面）貼齊背部實測表面（微嵌 4mm，絕不浮空也絕不埋入胸腔）
+  const packCenterZ = spec.backZ + 0.004 - spec.d * 0.5;
   const pack = new THREE.Mesh(new THREE.BoxGeometry(spec.w, spec.h, spec.d), bagMat);
   pack.position.set(0, spec.packY, packCenterZ);
   pack.castShadow = true;
   pack.receiveShadow = true;
+  pack.frustumCulled = false;
   g.add(pack);
 
   const pocketD = 0.028 * k;
@@ -49,28 +120,63 @@ function createBackpack(gender: PlayerGender, scaleFactor: number): THREE.Group 
   const pocket = new THREE.Mesh(new THREE.BoxGeometry(spec.w * 0.78, spec.h * 0.42, pocketD), trimMat);
   pocket.position.set(0, spec.packY - spec.h * 0.2, pocketZ);
   pocket.castShadow = true;
+  pocket.frustumCulled = false;
   g.add(pocket);
 
   const zip = new THREE.Mesh(new THREE.BoxGeometry(spec.w * 0.7, 0.011 * k, 0.01 * k), accentMat);
   zip.position.set(0, spec.packY - spec.h * 0.02, pocketZ - pocketD * 0.55);
+  zip.frustumCulled = false;
   g.add(zip);
 
   const tag = new THREE.Mesh(new THREE.BoxGeometry(0.048 * k, 0.022 * k, 0.008 * k), new THREE.MeshStandardMaterial({ color: '#e9ecef', roughness: 0.5 }));
   tag.position.set(spec.w * 0.21, spec.packY - spec.h * 0.27, pocketZ - pocketD * 0.55);
+  tag.frustumCulled = false;
   g.add(tag);
 
-  // 左右肩帶依男女各自肩寬與胸廓厚度貼合肩膀與前胸
-  const strapR = (gender === 'female' ? 0.0115 : 0.013) * k;
+  // 扁平寬肩帶：控制點貼合實測純軀幹輪廓（+3~4mm 中心外移，搭配半厚 4mm 讓內側正好緊貼布料表面）
+  const halfW = isF ? 0.016 : 0.018; // 女生寬 3.2cm、男生寬 3.6cm
+  const halfT = 0.004;               // 厚度 0.8cm
+  const anchorX = isF ? 0.046 : 0.055;
   for (const s of [-1, 1]) {
-    const curve = new THREE.CatmullRomCurve3([
-      new THREE.Vector3(s * spec.shX * 0.88, spec.packY + spec.h * 0.44, spec.backZ + 0.004),
-      new THREE.Vector3(s * spec.shX * 0.98, spec.shTopY, 0.002),
-      new THREE.Vector3(s * spec.shX, spec.shTopY * 0.28, spec.frontZ),
-      new THREE.Vector3(s * spec.shX, spec.botY * 0.72, spec.frontZ * 0.82),
-      new THREE.Vector3(s * spec.shX * 0.94, spec.packY - spec.h * 0.44, spec.backZ + 0.004),
-    ]);
-    const strap = new THREE.Mesh(new THREE.TubeGeometry(curve, 16, strapR, 6, false), trimMat);
+    const pts = isF
+      ? [
+          new THREE.Vector3(s * 0.065, 0.104, -0.088),
+          new THREE.Vector3(s * 0.066, 0.126, -0.064),
+          new THREE.Vector3(s * 0.066, 0.136, -0.022),
+          new THREE.Vector3(s * 0.066, 0.122, 0.030),
+          new THREE.Vector3(s * 0.066, 0.100, 0.038),
+          new THREE.Vector3(s * 0.066, 0.075, 0.080),
+          new THREE.Vector3(s * 0.066, 0.050, 0.102),
+          new THREE.Vector3(s * 0.066, 0.025, 0.117),
+          new THREE.Vector3(s * 0.066, -0.025, 0.127),
+          new THREE.Vector3(s * 0.066, -0.075, 0.116),
+          new THREE.Vector3(s * 0.066, -0.125, 0.108),
+          new THREE.Vector3(s * 0.116, -0.140, 0.060),
+          new THREE.Vector3(s * 0.124, -0.142, 0.009),
+          new THREE.Vector3(s * 0.099, -0.142, -0.058),
+          new THREE.Vector3(s * 0.066, -0.140, -0.088),
+        ]
+      : [
+          new THREE.Vector3(s * 0.080, 0.118, -0.110),
+          new THREE.Vector3(s * 0.082, 0.150, -0.094),
+          new THREE.Vector3(s * 0.082, 0.159, -0.028),
+          new THREE.Vector3(s * 0.082, 0.126, 0.031),
+          new THREE.Vector3(s * 0.082, 0.100, 0.047),
+          new THREE.Vector3(s * 0.082, 0.075, 0.065),
+          new THREE.Vector3(s * 0.082, 0.050, 0.084),
+          new THREE.Vector3(s * 0.082, 0.025, 0.091),
+          new THREE.Vector3(s * 0.082, 0.000, 0.097),
+          new THREE.Vector3(s * 0.082, -0.050, 0.100),
+          new THREE.Vector3(s * 0.082, -0.100, 0.103),
+          new THREE.Vector3(s * 0.078, -0.136, 0.104),
+          new THREE.Vector3(s * 0.136, -0.140, 0.056),
+          new THREE.Vector3(s * 0.148, -0.142, 0.001),
+          new THREE.Vector3(s * 0.132, -0.142, -0.052),
+          new THREE.Vector3(s * 0.076, -0.140, -0.108),
+        ];
+    const strap = new THREE.Mesh(buildFlatStrapGeometry(pts, s, halfW, halfT, anchorX), trimMat);
     strap.castShadow = true;
+    strap.frustumCulled = false;
     g.add(strap);
   }
   return g;
