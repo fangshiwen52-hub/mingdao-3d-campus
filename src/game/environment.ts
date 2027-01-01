@@ -34,7 +34,7 @@ const LOOK: Record<Weather, {
     dir: HIGH_SUN, top: '#2474cf', hor: '#c3dff2', cloud: [1.8, 1.8, 1.8], cover: 0, glow: 1, sun: 3.5, sunColor: '#fff0d6',
     hemi: 1.55, hemiSky: '#e3eeff', hemiGround: '#b7a88f', env: 0.34, near: 260, far: 980, wet: 0, lit: 0,
     exposure: 0.9, dust: 0.52, beams: 0.14, sss: 0.38,
-    grade: { contrast: 1.1, saturation: 1.06, shadowTint: [0.96, 0.99, 1.05], highlightTint: [1.03, 1.01, 0.97] },
+    grade: { contrast: 1.1, saturation: 1.06, shadowTint: [0.96, 0.985, 1.045], highlightTint: [1.015, 1.008, 0.99] },
   },
   cloudy: {
     dir: HIGH_SUN, top: '#8d9cab', hor: '#cfd7dd', cloud: [1.02, 1.02, 1.02], cover: 0.62, glow: 0.05, sun: 1.05, sunColor: '#f1f4f8',
@@ -261,14 +261,22 @@ export function buildEnvironment(scene: THREE.Scene, renderer: THREE.WebGLRender
   scene.add(sun, sun.target);
 
   const sky = buildSky();
+  sky.mesh.userData.noAO = true;
   scene.add(sky.mesh);
   const rain = buildRain(touch ? 700 : 2200);
+  rain.mesh.userData.noAO = true;
   scene.add(rain.mesh);
   const calm = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
   const dust = !touch && !calm ? buildDustMotes(110) : null;
-  if (dust) scene.add(dust.mesh);
+  if (dust) {
+    dust.mesh.userData.noAO = true;
+    scene.add(dust.mesh);
+  }
   const beams = !touch ? buildLightBeams() : null;
-  if (beams) scene.add(beams.group);
+  if (beams) {
+    beams.group.userData.noAO = true;
+    scene.add(beams.group);
+  }
 
   // 地面材質（在 world.js 裡用負的 renderOrder 先畫），下雨時變深、變亮面
   const wetMats = new Map<THREE.MeshStandardMaterial, { color: THREE.Color; roughness: number }>();
@@ -294,6 +302,7 @@ export function buildEnvironment(scene: THREE.Scene, renderer: THREE.WebGLRender
   );
   const spot = new THREE.Matrix4();
   world.lamps.forEach(([x, z], i) => glow.setMatrixAt(i, spot.makeTranslation(x + 0.75, 0.05, z)));
+  glow.userData.noAO = true;
   glow.frustumCulled = false;
   scene.add(glow);
 
@@ -349,12 +358,15 @@ if (sssStrength > 0.0) {
     m.needsUpdate = true;
   });
 
+  const forceHQ = new URLSearchParams(window.location.search).get('hq') === '1';
   const SPEED_KEY = 'mingdao-speed-level';
   let level = 0;
-  try {
-    level = Math.min(2, Math.max(0, (Number(localStorage.getItem(SPEED_KEY)) || 0) - 1));
-  } catch {
-    // 讀不到就從原畫質開始
+  if (!forceHQ) {
+    try {
+      level = Math.min(2, Math.max(0, (Number(localStorage.getItem(SPEED_KEY)) || 0) - 1));
+    } catch {
+      // 讀不到就從原畫質開始
+    }
   }
   const syncExtraEffects = () => {
     const L = LOOK[weather];
@@ -440,12 +452,13 @@ if (sssStrength > 0.0) {
     }
   };
   applyLevel();
-  remember();
+  if (!forceHQ) remember();
   let slow = 0;
   let last = performance.now();
   const born = last;
   let stalled = false;
   const watchSpeed = () => {
+    if (forceHQ) return;
     const now = performance.now();
     const ms = now - last;
     last = now;
