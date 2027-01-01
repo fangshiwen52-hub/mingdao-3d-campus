@@ -35,7 +35,7 @@ export function buildWorld(D, scene) {
   const curbKinds = { grass: ['granite', .16], water: ['granite', .45] };
   for (const g of D.ground.layers) {
     const p = orient(g.footprint), b = new Buckets(); b.cap(g.kind, p, 0, true, 1); layer(b);
-    const c = curbKinds[g.kind], onTrack = (a, b) => D.ground.layers.some(t => t.kind === 'track' && [.02, .25, .5, .75, .98].some(k => inside(a[0] + (b[0] - a[0]) * k, a[1] + (b[1] - a[1]) * k, t.footprint)));
+    const c = g.flush ? null : curbKinds[g.kind], onTrack = (a, b) => D.ground.layers.some(t => t.kind === 'track' && [.02, .25, .5, .75, .98].some(k => inside(a[0] + (b[0] - a[0]) * k, a[1] + (b[1] - a[1]) * k, t.footprint)));
     if (c && g.id !== 'g46') p.forEach((a, i) => { const b = p[(i + 1) % p.length], m = Math.max(1, Math.ceil(Math.hypot(b[0] - a[0], b[1] - a[1]) / 2)), f = k => [a[0] + (b[0] - a[0]) * k / m, a[1] + (b[1] - a[1]) * k / m]; let s0 = -1; for (let k = 0; k <= m; k++) { const ok = k < m && !onTrack(f(k), f(k + 1)); if (ok && s0 < 0) s0 = k; if (!ok && s0 >= 0) { S.strip(c[0], [f(s0), f(k)], .22, 0, c[1]); s0 = -1; } } }); // 路緣石不畫在跑道上
     if (g.kind === 'water') solid(p, -1, .8);
     if (g.kind === 'parking') parking(p);
@@ -174,7 +174,7 @@ export function buildWorld(D, scene) {
     // 架空層柱
     if (pt.gate) { for (const i of [0, 2]) { for (const t of i === 0 ? [.035, .4, .965] : [.035, .6, .965]) { const c = at(i, t, -.75); block('white', c[0], c[1], 1.15, 1.3, 0, solidFrom, ...dir(i)); } const c = at(i, .5, -.2); S.box('white', c[0], c[1], len(i), .7, solidFrom - 1.55, solidFrom, ...dir(i)); }
       const c0 = at(0, .5), c2 = at(2, .5), u = dir(0); for (let k = 1; k < 8; k++) { const x = c0[0] + (c2[0] - c0[0]) * k / 8, z = c0[1] + (c2[1] - c0[1]) * k / 8; S.box('white', x, z, len(0) - .6, .22, solidFrom - .6, solidFrom, ...u); } for (let k = 1; k < 9; k++) { const x = c0[0] + (c2[0] - c0[0]) / 2 + u[0] * (k / 9 - .5) * len(0), z = c0[1] + (c2[1] - c0[1]) / 2 + u[1] * (k / 9 - .5) * len(0); S.box('white', x, z, .22, 15.2, solidFrom - .6, solidFrom, ...u); } }
-    else if (V) for (let i = 0; i < n; i++) if (len(i) > 4) { const k = Math.round(len(i) / 6) || 1; for (let j = 0; j < k; j++) { const c = at(i, (j + .15) / k, -.8); block(W, c[0], c[1], .8, .8, 0, solidFrom, ...dir(i)); } }
+    else if (V && !pt.pillars) for (let i = 0; i < n; i++) if (len(i) > 4) { const k = Math.round(len(i) / 6) || 1; for (let j = 0; j < k; j++) { const c = at(i, (j + .15) / k, -.8); block(W, c[0], c[1], .8, .8, 0, solidFrom, ...dir(i)); } }
     for (const c of pt.pillars ?? []) { S.cyl('white', c[0], c[1], .5, 0, y(B), 18); solid(rect(c[0], c[1], .9, .9), 0, y(B)); }
     // 屋頂
     const parapet = (h, m = W) => { for (let i = 0; i < n; i++) band(i, top - .05, top + h, m); }, rf = pt.roof;
@@ -301,7 +301,7 @@ export function buildWorld(D, scene) {
     for (let i = 0; i < 14; i++) { const g = A + (i - 6) * .42; S.box('e', x + 5 * Math.cos(g), z + 5 * Math.sin(g), .12, .9, y + 2.4, y + 3.5, Math.cos(g), Math.sin(g)); }
   }
   { // 觀測圓頂：照片 10、11、27 都在校歌牆後方的明仁樓屋頂上
-    const q = byId.mingren.model.parts.find(p => p.label === '北側突出樓梯間').footprint, x = (q[0][0] + q[1][0]) / 2, z = (q[1][1] + q[2][1]) / 2, d = new THREE.Mesh(new THREE.SphereGeometry(2.6, 24, 12, 0, 6.2832, 0, 1.5708), M.metal); d.position.set(x, 19.9, z); d.castShadow = true; scene.add(d); S.cyl('metal', x, z, 2.7, 18, 19.9, 24);
+    const x = 3.3, z = 80.2, /* 天文圓頂：2024 正射影像在主屋頂上 */ d = new THREE.Mesh(new THREE.SphereGeometry(2.6, 24, 12, 0, 6.2832, 0, 1.5708), M.metal); d.position.set(x, 19.9, z); d.castShadow = true; scene.add(d); S.cyl('metal', x, z, 2.7, 18, 19.9, 24);
   }
   { // 明道樓：大樓梯
     const l = LM.grandstair, P = l.path, cum = [0]; for (let i = 1; i < P.length; i++) cum.push(cum[i - 1] + Math.hypot(P[i][0] - P[i - 1][0], P[i][1] - P[i - 1][1]));
@@ -339,9 +339,9 @@ export function buildWorld(D, scene) {
       for (const t of [.12, .8]) for (const s of [-1, 1]) { const x = a[0] + (b[0] - a[0]) * t - u[1] * s * (w / 2 + .3), z = a[1] + (b[1] - a[1]) * t + u[0] * s * (w / 2 + .3); S.cyl('white', x, z, .32, 0, (l.levels.at(-1) + t) * l.riseM, 14); solid(rect(x, z, .6, .6), 0, 22); }
     }
     if (l.type === 'stairwell') { // 雙跑樓梯，每層一折；frame 是斜向大樓的局部座標，inner 表示在大樓內部（不另做屋頂）
-      const [x0, z0, x1, z1] = l.rect, m = (x0 + x1) / 2, w = m - x0 - .12, T = z0 + 1.7, h = l.riseM, F = l.frame ?? { o: [0, 0], u: [1, 0] }, fu = F.u, P = (x, z) => [F.o[0] + fu[0] * x - fu[1] * z, F.o[1] + fu[1] * x + fu[0] * z];
+      const [x0, z0, x1, z1] = l.rect, m = (x0 + x1) / 2, w = m - x0 - .2, T = z0 + 1.7, h = l.riseM, F = l.frame ?? { o: [0, 0], u: [1, 0] }, fu = F.u, P = (x, z) => [F.o[0] + fu[0] * x - fu[1] * z, F.o[1] + fu[1] * x + fu[0] * z];
       const bx = (M, x, z, W, d, y0, y1, hard = [y0, y1]) => { const c = P(x, z); S.box(M, c[0], c[1], W, d, y0, y1, ...fu); solid(rect(c[0], c[1], W, Math.max(d, .18), ...fu), ...hard); };
-      const kb = l.base ?? 0; for (let k = kb; k < l.levels - 1; k++) { flight(P(m + .12 + w / 2, z1), P(m + .12 + w / 2, T), w, k * h, (k + .5) * h, 10, false); const y = (k + .5) * h, p = [P(x0, z0), P(x1, z0), P(x1, T), P(x0, T)]; S.prism(p, y - .3, y, 'white', 'granite', 'slabUnder'); surface(p, y); flight(P(x0 + w / 2, T), P(x0 + w / 2, z1), w, y, (k + 1) * h, 10, false); }
+      const kb = l.base ?? 0; for (let k = kb; k < l.levels - 1; k++) { flight(P(m + .12 + w / 2, z1), P(m + .12 + w / 2, T), w, k * h, (k + .5) * h, 10, false); const y = (k + .5) * h, p = [P(x0, z0), P(x1, z0), P(x1, T), P(x0, T)]; S.prism(p, y - .3, y, 'white', 'granite', 'slabUnder'); surface(p, y); flight(P(x0 + .08 + w / 2, T), P(x0 + .08 + w / 2, z1), w, y, (k + 1) * h, 10, false); }
       // 沒有地下室的樓梯，一樓上行梯段底下封起來，免得留一個用途不明的空洞
       if (kb === 0) bx('white', (x0 + m) / 2, z1 - .12, m - x0, .1, 0, h - .3);
       // 地下室往上梯段底下的低矮處封起來，人才不會鑽進梯底
@@ -488,8 +488,13 @@ export function buildWorld(D, scene) {
   const mesh = (g, m, x, y, z, sx = 1, sy = 1, sz = 1, rx = 0, ry = 0, rz = 0) => { const o = new THREE.Mesh(g, typeof m === 'string' ? M[m] : m); o.position.set(x, y, z); o.scale.set(sx, sy, sz); o.rotation.set(rx, ry, rz); o.castShadow = o.receiveShadow = true; scene.add(o); return o; };
   for (const l of D.landmarks) {
     const [x, z] = l.position ?? [0, 0];
-    if (l.type === 'flag-terrace') { const p = orient(l.footprint); [[1.2, .16], [.7, .32], [0, .48]].forEach(([o, h]) => { const q = offset(p, o); S.prism(q, 0, h, 'granite', 'floor'); surface(q, h); }); const w = 6.9, cx = 7.85 * U, zf = 86.95 * U; S.box('black', cx - 5.05, zf - .8, .35, .3, .5, 20); S.box('black', cx + 5.05, zf - .8, .35, .3, .5, 20); S.box('white', cx, zf - 1.4, 11.8, 3.3, 20.6, 21.3); sign({ text: '校歌', x: cx + 4, z: zf - .1, y: 16.6, nx: 0, nz: 1, h: 1, color: '#b3201f', vertical: true });
-      const g = new THREE.Mesh(new THREE.PlaneGeometry(6.6, 11.6), new THREE.MeshStandardMaterial({ transparent: true, map: tex(cv(396, 696, q => { q.fillStyle = 'rgba(172,40,36,.62)'; for (let c = 0; c < 5; c++) for (let r = 0; r < 14; r++) { const X = 30 + c * 72, Y = 10 + r * 48; if (c === 0 && r > 9) continue; for (let k = 0; k < 4; k++) q.fillRect(X + 2, Y + 3 + k * 7, 24, 3); q.fillRect(X + 12, Y, 4, 29); } }), false) })); g.position.set(cx - .5, 9.6, zf - .1); scene.add(g); // 歌詞以筆畫色塊示意，不重現文字
+    if (l.type === 'flag-terrace') { const p = orient(l.footprint); [[1.2, .16], [.7, .32], [0, .48]].forEach(([o, h]) => { const q = offset(p, o); S.prism(q, 0, h, 'granite', 'floor'); surface(q, h); }); const w = 6.9, cx = 7.85 * U, zf = 86.95 * U; S.box('black', cx - 5.05, zf - .8, .35, .3, .5, 20); S.box('black', cx + 5.05, zf - .8, .35, .3, .5, 20); S.box('white', cx, zf - 1.4, 11.8, 3.3, 20.6, 21.3); for (const [t, y] of [['校', 14.1], ['歌', 11.5]]) sign({ text: t, x: cx + 3.55, z: zf - .1, y, nx: 0, nz: 1, h: .95, color: '#b3201f' });
+      // 歌詞有著作權，不重現：每格用兩個常用字的左半與右半拼成筆畫，只當立體刻字的紋理，取得學校同意後再換
+      const pool = '根針梅松柏棋枝桃村杭秋和種稻話語調講請論設計記詩堆城境地場培組織紅綠線級細絲終給經緯結鋼鐵銅鏡錦鈴鋒拍接推持排打招指挑披晴時映晚昨暖', rr = rng(77), H2 = new THREE.PlaneGeometry(5.6, 11.4);
+      const carve = cv(560, 1140, q => { q.font = 'bold 50px "LXGW WenKai TC","DFKai-SB","BiauKai","Kaiti TC",KaiTi,"Noto Serif TC",serif'; q.textAlign = 'center'; q.textBaseline = 'middle'; const pick = () => pool[Math.floor(rr() * pool.length)];
+        for (let c = 0; c < 4; c++) for (let r = 0; r < 17; r++) { const X = 490 - c * 140, Y = 34 + r * 67, L = pick(), R = pick(); for (const [o, col] of [[3, 'rgba(60,40,40,.35)'], [0, '#a8262a']]) for (const [ch, x0] of [[L, -30], [R, -4]]) { q.save(); q.beginPath(); q.rect(X + x0 + o, Y - 32 + o, x0 < -9 ? 26 : 34, 64); q.clip(); q.fillStyle = col; q.fillText(ch, X + o, Y + o); q.restore(); } }
+        q.globalCompositeOperation = 'destination-out'; for (let i = 0; i < 1500; i++) { q.fillStyle = `rgba(0,0,0,${.15 + rr() * .4})`; q.fillRect(rr() * 560, rr() * 1140, 1 + rr() * 2, 1 + rr() * 3); } });
+      const g = new THREE.Mesh(H2, new THREE.MeshStandardMaterial({ transparent: true, roughness: .7, map: tex(carve, false) })); g.position.set(cx - .55, 9.5, zf - .1); scene.add(g);
       for (const s of [-1, 1]) { const X = cx + s * 5.62; S.prism([[X - .28, zf - 3], [X + .28, zf - 3], [X + .28, zf + .32], [X - .28, zf + .32]], 0, 21.3, 'aged'); } S.box('aged', cx, zf + .05, 11.8, .5, 20.2, 21.35);
       for (let k = 0; k < 6; k++) { const d = .5 + (5 - k) * .42, w = 11 + (5 - k) * .9; S.box('granite', cx, zf + d / 2 + .3, w, d, .48, .48 + .15 * (k + 1), 1, 0, 'concrete'); surface(rect(cx, zf + d / 2 + .3, w, d), .48 + .15 * (k + 1)); }
       [['#2456a8', -3.2], ['#c8202f', 0], ['#2b4f8f', 3.2]].forEach(([c, dx], i) => { S.cyl('metal', cx + dx, zf - 1.6, .06, 21.3, 26, 6); mesh(new THREE.PlaneGeometry(1.8, 1.2), new THREE.MeshStandardMaterial({ color: c, side: THREE.DoubleSide }), cx + dx + .95, 25.2, zf - 1.6).userData.flag = i + 1; }); }
@@ -507,6 +512,9 @@ export function buildWorld(D, scene) {
       for (const [d, h] of [[.4, .3], [.8, .15]]) { const q = R4(-W + .15, W - .15, Dp - .02, Dp + d); S.prism(q, 0, h, 'concrete', 'granite'); surface(q, h); const e = R4(-W + .15, W - .15, Dp + d - .07, Dp + d - .02); S.prism(e, h, h + .004, 'darkstone', 'darkstone'); }
       const back = R4(-W + 1.95, W - 1.95, -Dp - .4, -Dp + .02); S.prism(back, 0, .22, 'concrete', 'granite'); surface(back, .22);
       for (const s of [-1, 1]) { const N = LOW ? 10 : 20, arc = r => orient(Array.from({ length: N + 1 }, (_, i) => { const t = -Math.PI / 2 + Math.PI * i / N; return P(s * (W + .06 + r * .85 * Math.cos(t)), .3 + r * Math.sin(t)); })); const o = arc(1.9); S.prism(o, 0, .55, 'granite', 'granite'); S.prism(arc(1.66), .55, .98, 'hedge', 'hedge'); solid(o, 0, 1.2); } }
+    if (l.type === 'plaza-stage') { // 如意舞台：圓弧量體下方的大平台，前緣降一階接圓形前台
+      const [dx, dz] = l.drum, R = l.drumRadiusM, N = LOW ? 28 : 48, ring = (cx, cz, r) => orient(Array.from({ length: N }, (_, i) => [cx + r * Math.cos(i / N * 6.2832), cz + r * Math.sin(i / N * 6.2832)]));
+      for (const [P, h] of [[ring(x, z, l.radiusM), .16], [ring(dx, dz, R + .45), .3], [ring(dx, dz, R), .45]]) { S.prism(P, 0, h - .05, 'concrete', null); S.prism(offset(P, .04), h - .05, h, 'granite', 'stagefloor', 'granite'); surface(P, h); } }
     if (l.type === 'round-stage') { S.cyl('granite', x, z, l.radiusM, 0, .45, 36, 'floor'); surface(Array.from({ length: 24 }, (_, i) => [x + l.radiusM * Math.cos(i / 24 * 6.2832), z + l.radiusM * Math.sin(i / 24 * 6.2832)]), .45); }
     if (l.type === 'letters') { const a = l.headingDeg * Math.PI / 180, N = [Math.sin(a), -Math.cos(a)]; for (let k = 0; k < 4; k++) { const o = sign({ text: l.text, x: x - N[0] * k * .07, z: z - N[1] * k * .07, y: 1.15, nx: N[0], nz: N[1], h: 2.1, color: k ? '#c9c9c4' : '#ffffff' }); o.castShadow = true; } solid(rect(x, z, .5, 14), 0, 1.2); }
     if (l.type === 'pylon') { const a = l.headingDeg * Math.PI / 180, N = [Math.sin(a), -Math.cos(a)]; block('concrete', x, z, .8, 1.7, 0, 8.6, ...N); sign({ text: l.text, x: x + N[0] * .45, z: z + N[1] * .45, y: 5.6, nx: N[0], nz: N[1], h: .95, color: '#b3201f', vertical: true }); }
