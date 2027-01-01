@@ -235,24 +235,36 @@ const FACADES = {
   },
   k(g, w, h) { g.fillStyle = '#152029'; g.fillRect(0, 0, w, h); for (let y = 0; y < 4; y++) for (let x = 0; x < 3; x++) { g.fillStyle = `hsl(205 ${22 + R() * 14}% ${17 + R() * 12}%)`; g.fillRect(x * 85 + 3, y * 64 + 3, 80, 58); } return [[0, 0, w, h]]; },
   B(g, w, h) { noise(g, w, h, '#e8e0cf', .045, 800); g.fillStyle = '#b49c78'; g.fillRect(0, 148, w, 48); g.fillStyle = 'rgba(0,0,0,.16)'; g.fillRect(0, 146, w, 3); g.fillRect(0, 196, w, 4); return []; },
-  // 明道樓圓樓（對照圖 02）：深藍灰長條窗加清晰鋁框與直向分隔、玻璃反光感，以及下方整齊的小方孔通風窗帶
+  // 明道樓圓樓（對照圖 02）：連續深色反射玻璃帶、黑褐色細框、上緣厚板陰影，下方白牆整齊小方窗
   D(g, w, h) {
     g.fillStyle = '#f2f2ee'; g.fillRect(0, 0, w, h);
-    g.fillStyle = '#20262c'; g.fillRect(0, 10, w, 134);
-    pane(g, 2, 14, 252, 126, '#1f2b35', '#4b6172', '#b9c0c6', 6, 1);
-    // 上下窗框壓條與橫向分割，避免遠看變成整片死黑
-    g.fillStyle = 'rgba(205,214,222,.55)'; g.fillRect(0, 44, w, 3);
-    g.fillStyle = '#c8cdd1'; for (let x = 0; x <= 256; x += 42.66) g.fillRect(x - 2, 12, 4, 130);
-    g.fillStyle = 'rgba(0,0,0,.38)'; g.fillRect(0, 144, w, 8);
-    g.fillStyle = '#d4d6d1'; g.fillRect(0, 152, w, 12);
-    // 小方孔灰框凹洞（立體感增強）
-    for (let x = 8; x < 252; x += 31) {
-      g.fillStyle = '#b4b8b5'; g.fillRect(x - 2, 170, 22, 22);
-      g.fillStyle = '#1f262c'; g.fillRect(x + 1, 173, 16, 16);
-      g.fillStyle = 'rgba(255,255,255,.16)'; g.fillRect(x - 2, 192, 22, 2);
+    // 連續深藍黑玻璃帶（拿掉突兀灰藍直片）
+    const gr = g.createLinearGradient(0, 8, 0, 146);
+    gr.addColorStop(0, '#0f171e');
+    gr.addColorStop(.2, '#1d2b36');
+    gr.addColorStop(.55, '#2b3d4a');
+    gr.addColorStop(1, '#18242e');
+    g.fillStyle = gr; g.fillRect(0, 8, w, 138);
+    // 斜向柔和天空反光帶
+    g.fillStyle = 'rgba(205,228,244,.12)';
+    for (const x of [18, 128, 210]) { g.beginPath(); g.moveTo(x, 8); g.lineTo(x + 34, 8); g.lineTo(x - 10, 146); g.lineTo(x - 44, 146); g.fill(); }
+    // 上緣白色外挑厚板投下的深色陰影帶
+    const sh = g.createLinearGradient(0, 6, 0, 44);
+    sh.addColorStop(0, 'rgba(0,0,0,.68)'); sh.addColorStop(1, 'rgba(0,0,0,0)');
+    g.fillStyle = sh; g.fillRect(0, 6, w, 38);
+    // 黑褐色細鋁框分隔（連續感）
+    g.fillStyle = '#27211e';
+    for (let x = 0; x <= 256; x += 32) g.fillRect(x - 1.5, 8, 3, 138);
+    for (const y of [8, 56, 142]) g.fillRect(0, y, w, 4);
+    // 下緣白牆與一排小方窗（窗與窗之間為乾淨白牆）
+    g.fillStyle = '#f3f3ef'; g.fillRect(0, 146, w, 110);
+    g.fillStyle = 'rgba(0,0,0,.22)'; g.fillRect(0, 146, w, 6);
+    for (let x = 10; x < 248; x += 42) {
+      g.fillStyle = '#b9bdbb'; g.fillRect(x - 2, 168, 26, 28);
+      g.fillStyle = '#1b242c'; g.fillRect(x + 1, 171, 20, 22);
+      g.fillStyle = 'rgba(180,210,225,.16)'; g.fillRect(x + 1, 171, 20, 9);
     }
-    g.fillStyle = 'rgba(0,0,0,.18)'; g.fillRect(0, 238, w, 18);
-    return [[2, 14, 252, 126]];
+    return [[0, 10, w, 134]];
   },
   // 明遠大樓（對照圖 07）：加深正面青綠反光玻璃帷幕與細鋁框對比
   e(g, w, h) { pane(g, 0, 0, 256, 256, '#1a5f7a', '#64b6c6', '#c8ced0', 4, 3); g.fillStyle = 'rgba(18,28,36,.3)'; g.fillRect(0, 0, w, 10); g.fillStyle = '#b4aca0'; g.fillRect(0, 224, w, 32); return [[0, 0, 256, 220]]; },
@@ -525,6 +537,19 @@ export function makeMaterials() {
     poolwater: std({ color: 0x39a9d6, roughness: .12, metalness: .1, emissive: 0x0b4a66, emissiveIntensity: .35 }),
     terrace: std({ map: tex(cv(256, 128, g => { g.fillStyle = '#5d564b'; g.fillRect(0, 0, 256, 128); for (let y = 0; y < 3; y++) for (let x = -1; x < 5; x++) { const v = 128 + R() * 46 | 0; g.fillStyle = `rgb(${v},${v - 9},${v - 24})`; g.fillRect(x * 64 + (y % 2) * 32 + 2, y * 43 + 2, 60, 39); } for (let i = 0; i < 1500; i++) { g.fillStyle = `rgba(30,28,20,${R() * .22})`; g.fillRect(R() * 256, R() * 128, 3, 2); } })), roughness: .95 }),
     darkstone: std({ map: grain('#5b544d', .16, 256, 5000), roughness: .6 }), granite: std({ map: grain('#c3beb4', .16, 256, 6000) }), ceillight: std({ color: 0xffffff, emissive: 0xf4f7ff, emissiveIntensity: .9 }), redtile: std({ map: tex(cv(128, 128, g => { g.fillStyle = '#b4543f'; g.fillRect(0, 0, 128, 128); for (let y = 0; y < 8; y++) for (let x = 0; x < 8; x++) { g.fillStyle = `rgba(${x % 2 ? '60,15,10' : '255,190,160'},.12)`; g.fillRect(x * 16, y * 16, 15, 14); } })), roughness: .8, side: THREE.DoubleSide }), greenglass: new THREE.MeshStandardMaterial({ color: 0x4fae97, transparent: true, opacity: .55, roughness: .2, depthWrite: false, side: THREE.DoubleSide }), glassrail: new THREE.MeshStandardMaterial({ color: 0x8fc0bc, transparent: true, opacity: .42, roughness: .15, depthWrite: false }),
+    mdtealglass: new THREE.MeshStandardMaterial({ color: 0x3b9e8d, transparent: true, opacity: .62, roughness: .16, metalness: .15, envMapIntensity: 1.5, depthWrite: false, side: THREE.DoubleSide }),
+    mdgblock: new THREE.MeshStandardMaterial({
+      map: tex(cv(128, 128, g => {
+        // 明道樓圓樓與走廊交接處弧形玻璃磚牆（對照圖 02）
+        g.fillStyle = '#eef2f3'; g.fillRect(0, 0, 128, 128);
+        for (let y = 0; y < 8; y++) for (let x = 0; x < 8; x++) {
+          const gr = g.createLinearGradient(x * 16, y * 16, x * 16 + 14, y * 16 + 14);
+          gr.addColorStop(0, '#cfe2e8'); gr.addColorStop(.5, '#a8c6cf'); gr.addColorStop(1, '#dcebef');
+          g.fillStyle = gr; g.fillRect(x * 16 + 1.5, y * 16 + 1.5, 13, 13);
+        }
+      })),
+      transparent: true, opacity: .88, roughness: .22, metalness: .12, envMapIntensity: 1.4, side: THREE.DoubleSide,
+    }),
     clearglass: new THREE.MeshStandardMaterial({ color: 0xbcd4dc, transparent: true, opacity: .2, roughness: .05, metalness: .2, depthWrite: false, side: THREE.DoubleSide }),
     awning: new THREE.MeshStandardMaterial({ color: 0xc678b4, transparent: true, opacity: .62, roughness: .4, depthWrite: false, side: THREE.DoubleSide }),
     hedge: std({ map: tex(cv(256, 256, g => { g.fillStyle = '#2f5a26'; g.fillRect(0, 0, 256, 256); for (let i = 0; i < 2600; i++) { g.fillStyle = `hsl(${85 + R() * 30} ${35 + R() * 25}% ${16 + R() * 26}%)`; g.fillRect(R() * 256, R() * 256, 5, 4); } })) }),
