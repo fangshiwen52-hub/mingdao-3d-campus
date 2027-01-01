@@ -161,6 +161,75 @@ function stain(g, w, h) { for (let i = 0; i < 26; i++) { g.fillStyle = `rgba(50,
 function brick(g, w, h) { g.fillStyle = '#b9674f'; g.fillRect(0, 0, w, h); for (let y = 0, r = 0; y < h; y += 8, r++) for (let x = (r % 2) * -9; x < w; x += 18) { g.fillStyle = `hsl(${12 + R() * 5} ${58 + R() * 9}% ${47 + R() * 7}%)`; g.fillRect(x, y, 16.6, 6.8); } }
 
 const LOW = typeof matchMedia === 'function' && matchMedia('(pointer:coarse)').matches, HD = LOW ? 1 : 2;
+// 以世界座標產生程序化噪點：打散重複貼圖、加入白牆大範圍深淺不均、窗台/女兒牆下微雨痕與牆腳 0.55 m 髒污
+// 僅套用在牆面與地面材質，絕不覆蓋 environment.ts 的樹葉擺動與 SSS onBeforeCompile
+function applyWorldNoise(mat, { tag, mode = 'wall', macro = 0.09, streak = 0.1, grime = 0.22 }) {
+  if (!mat || mat.alphaTest > 0 || mat.transparent || mat.userData?.worldNoise) return mat;
+  mat.userData.worldNoise = tag;
+  const prevCompile = mat.onBeforeCompile;
+  mat.customProgramCacheKey = () => `md-wn-${tag}`;
+  mat.onBeforeCompile = (shader, renderer) => {
+    if (prevCompile) prevCompile(shader, renderer);
+    shader.uniforms.uWnMacro = { value: macro };
+    shader.uniforms.uWnStreak = { value: streak };
+    shader.uniforms.uWnGrime = { value: grime };
+    shader.vertexShader = shader.vertexShader
+      .replace('#include <common>', '#include <common>\nvarying vec3 vWNPos;\nvarying vec3 vWNorm;')
+      .replace(
+        '#include <worldpos_vertex>',
+        `#include <worldpos_vertex>
+vec4 wnWp = vec4(transformed, 1.0);
+#ifdef USE_INSTANCING
+  wnWp = instanceMatrix * wnWp;
+#endif
+vWNPos = (modelMatrix * wnWp).xyz;
+vWNorm = normalize(mat3(modelMatrix) * objectNormal);`,
+      );
+    const fn = `
+float wnHash(vec2 p){ return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
+float wnNoise(vec2 p){
+  vec2 i = floor(p), f = fract(p);
+  f = f * f * (3.0 - 2.0 * f);
+  return mix(
+    mix(wnHash(i), wnHash(i + vec2(1.0, 0.0)), f.x),
+    mix(wnHash(i + vec2(0.0, 1.0)), wnHash(i + vec2(1.0, 1.0)), f.x),
+    f.y
+  );
+}
+float wnFbm(vec2 p){
+  float a = 0.55 * wnNoise(p);
+  p = p * 2.07 + vec2(13.1, 7.7);
+  return a + 0.45 * wnNoise(p);
+}`;
+    const body = mode === 'ground'
+      ? `
+  float gBig = wnFbm(vWNPos.xz * 0.075) - 0.5;
+  float gMid = wnNoise(vWNPos.xz * 0.36) - 0.5;
+  float gMod = clamp(1.0 + gBig * uWnMacro * 2.1 + gMid * uWnMacro * 0.9, 0.78, 1.14);
+  diffuseColor.rgb *= gMod;`
+      : `
+  float isWall = 1.0 - smoothstep(0.32, 0.62, abs(vWNorm.y));
+  vec2 wUv = vec2(vWNPos.x + vWNPos.z, vWNPos.y);
+  // 大範圍深淺不均（消除白色積木感）
+  float wBig = wnFbm(wUv * 0.13) - 0.5;
+  float wMod = 1.0 + wBig * uWnMacro * 1.9;
+  // 垂直雨痕（強化於女兒牆下緣與樓層窗台下方）
+  float sBand = wnFbm(vec2(wUv.x * 0.92, wUv.y * 0.14));
+  float sThin = wnNoise(vec2(wUv.x * 2.6, wUv.y * 0.22));
+  float underLedge = smoothstep(0.15, 0.98, fract(vWNPos.y / 3.4));
+  float rainStreak = smoothstep(0.46, 0.88, sBand * 0.7 + sThin * 0.3) * (0.45 + 0.55 * underLedge) * isWall;
+  wMod *= (1.0 - rainStreak * uWnStreak);
+  // 牆腳 0.55 m 地面泥塵髒污（地下室 y < -0.2 不套用）
+  float baseH = smoothstep(0.58, 0.0, vWNPos.y) * smoothstep(-0.25, -0.02, vWNPos.y) * isWall;
+  float baseNoise = 0.65 + 0.35 * wnNoise(vec2(wUv.x * 1.4, vWNPos.y * 2.0));
+  vec3 grimeTint = mix(vec3(1.0), vec3(0.76, 0.73, 0.68), baseH * baseNoise * uWnGrime);
+  diffuseColor.rgb *= clamp(wMod, 0.74, 1.1) * grimeTint;`;
+    shader.fragmentShader = shader.fragmentShader
+      .replace('#include <common>', `#include <common>\nvarying vec3 vWNPos;\nvarying vec3 vWNorm;\nuniform float uWnMacro, uWnStreak, uWnGrime;\n${fn}`)
+      .replace('#include <color_fragment>', `#include <color_fragment>\n${body}`);
+  };
+  return mat;
+}
 export function makeMaterials() {
   const M = {}, night = [], std = o => new THREE.MeshStandardMaterial({ roughness: .85, metalness: 0, ...o });
   // 同一種立面橫向排四格不同的樣子（窗簾、教室內景、公告欄），牆面依序取用，長走廊才不會每格都一樣
@@ -216,6 +285,13 @@ export function makeMaterials() {
     lamp: std({ color: 0xffffff, emissive: 0xffd9a0, emissiveIntensity: 0 }), rail: new THREE.MeshStandardMaterial({ alphaTest: .5, side: THREE.DoubleSide, roughness: .5, map: tex(cv(128, 128, g => { g.clearRect(0, 0, 128, 128); g.fillStyle = '#2f3436'; for (let i = 0; i < 8; i++) g.fillRect(i * 16 + 5, 0, 5, 128); g.fillRect(0, 4, 128, 8); g.fillRect(0, 112, 128, 8); })) }),
   });
   M.lampGlow = M.lamp; night.push(M.lamp);
+  // 套用世界座標程序化噪點（保留招牌紅、玻璃反射、水池與發光材質純淨）
+  const wallLight = ['white', 's', 's*', 'p', 'p*', 'D', 'D*', 'B', 'B*', 'w', 'w*', 'n', 'n*', 'c', 'c*', 'h', 'h*', 'G', 'G*', 'd', 'd*'];
+  const wallHeavy = ['gray', 'tan', 'concrete', 'aged', 'neutral', 'H', 'H*', 'L', 'L*', 'm', 'm*', 'stagefloor', 'terrace', 'granite', 'darkstone'];
+  const wallBrick = ['brick', 'whitebrick', 'a', 'a*', 'ac', 'ac*', 'ad', 'ad*', 'creamtile'];
+  for (const k of wallLight) if (M[k]) applyWorldNoise(M[k], { tag: 'wl', mode: 'wall', macro: 0.085, streak: 0.13, grime: 0.28 });
+  for (const k of wallHeavy) if (M[k]) applyWorldNoise(M[k], { tag: 'wh', mode: 'wall', macro: 0.13, streak: 0.19, grime: 0.34 });
+  for (const k of wallBrick) if (M[k]) applyWorldNoise(M[k], { tag: 'wb', mode: 'wall', macro: 0.11, streak: 0.12, grime: 0.26 });
   return { M, night };
 }
 
@@ -232,6 +308,13 @@ export function groundMaterials() {
   const grass = (a, b) => tex(cv(512, 512, g => { g.fillStyle = a; g.fillRect(0, 0, 512, 512); for (let i = 0; i < 22000; i++) { g.strokeStyle = `hsl(${80 + R() * 28} ${38 + R() * 22}% ${b + R() * 20}%)`; const x = R() * 512, y = R() * 512; g.beginPath(); g.moveTo(x, y); g.lineTo(x + R() * 6 - 3, y - 3 - R() * 5); g.stroke(); } }));
   put('grass', grass('#55803a', 24), 5); put('pitch', grass('#5f9440', 29), 7);
   out.water = flat({ color: 0x3b8fb0, roughness: .08, metalness: .1 }); out.line = flat({ color: 0xf4f6f6 }); out.yellow = flat({ color: 0xe3b23a });
+  // 地面世界座標噪點：打散鋪面、柏油與草地重複方格感；藍色跑道與球場只加極淡變化避免偏色
+  for (const k of ['cityblock', 'paver', 'concrete', 'parking', 'lane', 'asphalt', 'street', 'trail', 'brick', 'grass', 'pitch']) {
+    if (out[k]) applyWorldNoise(out[k], { tag: 'gm', mode: 'ground', macro: k === 'grass' || k === 'pitch' ? 0.15 : 0.12, streak: 0, grime: 0 });
+  }
+  for (const k of ['track', 'courtgray', 'courtgreen']) {
+    if (out[k]) applyWorldNoise(out[k], { tag: 'gt', mode: 'ground', macro: 0.045, streak: 0, grime: 0 });
+  }
   return out;
 }
 
