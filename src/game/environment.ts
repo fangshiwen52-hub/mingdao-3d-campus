@@ -32,25 +32,25 @@ const LOOK: Record<Weather, {
   // 晴天曝光維持 0.9（避免白牆過曝）；對比與冷暖分離由後製 ColorGrade 處理，維持純白牆、招牌紅、跑道藍不偏色
   sunny: {
     dir: HIGH_SUN, top: '#2474cf', hor: '#c3dff2', cloud: [1.8, 1.8, 1.8], cover: 0, glow: 1, sun: 3.5, sunColor: '#fff0d6',
-    hemi: 1.55, hemiSky: '#e3eeff', hemiGround: '#b7a88f', env: 0.34, near: 260, far: 980, wet: 0, lit: 0,
-    exposure: 0.9, dust: 0.52, beams: 0.14, sss: 0.38,
-    grade: { contrast: 1.1, saturation: 1.06, shadowTint: [0.96, 0.99, 1.05], highlightTint: [1.03, 1.01, 0.97] },
+    hemi: 1.55, hemiSky: '#e3eeff', hemiGround: '#b7a88f', env: 0.56, near: 260, far: 980, wet: 0, lit: 0,
+    exposure: 0.9, dust: 0.52, beams: 0.14, sss: 0.44,
+    grade: { contrast: 1.1, saturation: 1.06, shadowTint: [0.96, 0.985, 1.045], highlightTint: [1.015, 1.008, 0.99] },
   },
   cloudy: {
     dir: HIGH_SUN, top: '#8d9cab', hor: '#cfd7dd', cloud: [1.02, 1.02, 1.02], cover: 0.62, glow: 0.05, sun: 1.05, sunColor: '#f1f4f8',
-    hemi: 2.35, hemiSky: '#e6ecf2', hemiGround: '#aaa59c', env: 0.42, near: 180, far: 820, wet: 0, lit: 0,
+    hemi: 2.35, hemiSky: '#e6ecf2', hemiGround: '#aaa59c', env: 0.62, near: 180, far: 820, wet: 0, lit: 0,
     exposure: 0.9, dust: 0, beams: 0, sss: 0,
     grade: { contrast: 1.05, saturation: 0.96, shadowTint: [0.97, 0.99, 1.03], highlightTint: [1.0, 1.0, 1.0] },
   },
   rain: {
     dir: HIGH_SUN, top: '#6b7884', hor: '#aeb8c0', cloud: [0.72, 0.72, 0.72], cover: 0.8, glow: 0, sun: 0.5, sunColor: '#e4ebf2',
-    hemi: 2.0, hemiSky: '#d7e0e8', hemiGround: '#8e8c88', env: 0.45, near: 60, far: 520, wet: 1, lit: 0.25,
+    hemi: 2.0, hemiSky: '#d7e0e8', hemiGround: '#8e8c88', env: 0.66, near: 60, far: 520, wet: 1, lit: 0.25,
     exposure: 0.86, dust: 0, beams: 0, sss: 0,
     grade: { contrast: 1.08, saturation: 0.92, shadowTint: [0.93, 0.98, 1.06], highlightTint: [0.98, 1.0, 1.02] },
   },
   dusk: {
     dir: [-0.86, 0.3, 0.32], top: '#3f5f9c', hor: '#f0b88f', cloud: [1.5, 1.02, 0.8], cover: 0.12, glow: 0.8, sun: 2.7, sunColor: '#ffae6b',
-    hemi: 1.15, hemiSky: '#b9c3e6', hemiGround: '#a38a78', env: 0.36, near: 240, far: 900, wet: 0, lit: 0.9,
+    hemi: 1.15, hemiSky: '#b9c3e6', hemiGround: '#a38a78', env: 0.58, near: 240, far: 900, wet: 0, lit: 0.9,
     exposure: 0.92, dust: 0.82, beams: 0.24, sss: 0.52,
     grade: { contrast: 1.12, saturation: 1.09, shadowTint: [0.94, 0.96, 1.08], highlightTint: [1.06, 1.0, 0.93] },
   },
@@ -252,23 +252,32 @@ export function buildEnvironment(scene: THREE.Scene, renderer: THREE.WebGLRender
   const sun = new THREE.DirectionalLight();
   sun.castShadow = true;
   sun.shadow.mapSize.setScalar(touch ? 1024 : 2048);
-  // 陰影不必每格重畫：每三格一次，角色的影子最多慢 0.05 秒
+  // 陰影維持每三格重畫一次，微調柔和半徑與 bias 讓影子邊緣自然不鋸齒、不脫離牆腳
   renderer.shadowMap.autoUpdate = false;
-  sun.shadow.bias = -0.0004;
-  sun.shadow.normalBias = 0.06;
+  sun.shadow.bias = -0.00035;
+  sun.shadow.normalBias = 0.045;
+  sun.shadow.radius = 2.6;
   Object.assign(sun.shadow.camera, { left: -reach, right: reach, top: reach, bottom: -reach, near: 20, far: 520 });
   sun.shadow.camera.updateProjectionMatrix();
   scene.add(sun, sun.target);
 
   const sky = buildSky();
+  sky.mesh.userData.noAO = true;
   scene.add(sky.mesh);
   const rain = buildRain(touch ? 700 : 2200);
+  rain.mesh.userData.noAO = true;
   scene.add(rain.mesh);
   const calm = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
   const dust = !touch && !calm ? buildDustMotes(110) : null;
-  if (dust) scene.add(dust.mesh);
+  if (dust) {
+    dust.mesh.userData.noAO = true;
+    scene.add(dust.mesh);
+  }
   const beams = !touch ? buildLightBeams() : null;
-  if (beams) scene.add(beams.group);
+  if (beams) {
+    beams.group.userData.noAO = true;
+    scene.add(beams.group);
+  }
 
   // 地面材質（在 world.js 裡用負的 renderOrder 先畫），下雨時變深、變亮面
   const wetMats = new Map<THREE.MeshStandardMaterial, { color: THREE.Color; roughness: number }>();
@@ -294,6 +303,7 @@ export function buildEnvironment(scene: THREE.Scene, renderer: THREE.WebGLRender
   );
   const spot = new THREE.Matrix4();
   world.lamps.forEach(([x, z], i) => glow.setMatrixAt(i, spot.makeTranslation(x + 0.75, 0.05, z)));
+  glow.userData.noAO = true;
   glow.frustumCulled = false;
   scene.add(glow);
 
@@ -349,12 +359,15 @@ if (sssStrength > 0.0) {
     m.needsUpdate = true;
   });
 
+  const forceHQ = new URLSearchParams(window.location.search).get('hq') === '1';
   const SPEED_KEY = 'mingdao-speed-level';
   let level = 0;
-  try {
-    level = Math.min(2, Math.max(0, (Number(localStorage.getItem(SPEED_KEY)) || 0) - 1));
-  } catch {
-    // 讀不到就從原畫質開始
+  if (!forceHQ) {
+    try {
+      level = Math.min(2, Math.max(0, (Number(localStorage.getItem(SPEED_KEY)) || 0) - 1));
+    } catch {
+      // 讀不到就從原畫質開始
+    }
   }
   const syncExtraEffects = () => {
     const L = LOOK[weather];
@@ -404,14 +417,53 @@ if (sssStrength > 0.0) {
       m.color.copy(dry.color).multiplyScalar(L.wet ? 0.68 : 1);
       m.roughness = L.wet ? 0.32 : dry.roughness;
     }
-    // 反射用的環境貼圖跟著天空重做一次
+    // 反射用的 HDRI 環境貼圖：天空＋地平線下的地面與周邊建築／綠帶輪廓，玻璃才反射得到天空與對面的樓（四種天氣同步）
     const skyScene = new THREE.Scene();
     const at = sky.mesh.position.clone();
     sky.mesh.position.set(0, 0, 0);
     skyScene.add(sky.mesh);
+    const groundMat = new THREE.MeshBasicMaterial({ color: w === 'dusk' ? '#7b6c5f' : w === 'rain' ? '#586066' : w === 'cloudy' ? '#8c9094' : '#a8a296' });
+    const groundGeo = new THREE.CircleGeometry(900, 32).rotateX(-Math.PI / 2);
+    const envGround = new THREE.Mesh(groundGeo, groundMat);
+    envGround.position.y = -4;
+    skyScene.add(envGround);
+    const treeMat = new THREE.MeshBasicMaterial({ color: w === 'dusk' ? '#2e3c2a' : w === 'rain' ? '#2a392d' : '#3d5e30' });
+    const bldgPalette = w === 'dusk'
+      ? ['#c4a98f', '#8d8b96', '#b89678']
+      : w === 'rain'
+        ? ['#6e767d', '#5c646b', '#7b838a']
+        : w === 'cloudy'
+          ? ['#adb3b8', '#99a1a8', '#c0c4c7']
+          : ['#e4e2dc', '#c6c9cc', '#d4cabd'];
+    const bldgMats = bldgPalette.map((c) => new THREE.MeshBasicMaterial({ color: c }));
+    const envBoxGeo = new THREE.BoxGeometry(1, 1, 1);
+    const envProxies: THREE.Mesh[] = [];
+    for (let i = 0; i < 20; i++) {
+      const a = (i / 20) * Math.PI * 2;
+      const dist = 160 + (i % 3) * 45;
+      const bw = 32 + (i % 4) * 14;
+      const bh = i % 5 === 0 ? 48 : 16 + (i % 3) * 12;
+      const bm = new THREE.Mesh(envBoxGeo, bldgMats[i % bldgMats.length]);
+      bm.position.set(Math.cos(a) * dist, bh * 0.5 - 4, Math.sin(a) * dist);
+      bm.scale.set(bw, bh, 22);
+      bm.rotation.y = -a + Math.PI / 2;
+      skyScene.add(bm);
+      envProxies.push(bm);
+      const tm = new THREE.Mesh(envBoxGeo, treeMat);
+      tm.position.set(Math.cos(a + 0.14) * (dist - 30), 4, Math.sin(a + 0.14) * (dist - 30));
+      tm.scale.set(28, 12, 14);
+      tm.rotation.y = -a;
+      skyScene.add(tm);
+      envProxies.push(tm);
+    }
     const pmrem = new THREE.PMREMGenerator(renderer);
     const next = pmrem.fromScene(skyScene, 0, 1, 3000);
     pmrem.dispose();
+    groundGeo.dispose();
+    groundMat.dispose();
+    envBoxGeo.dispose();
+    treeMat.dispose();
+    for (const m of bldgMats) m.dispose();
     scene.environment = next.texture;
     scene.environmentIntensity = L.env;
     envTarget?.dispose();
@@ -440,12 +492,13 @@ if (sssStrength > 0.0) {
     }
   };
   applyLevel();
-  remember();
+  if (!forceHQ) remember();
   let slow = 0;
   let last = performance.now();
   const born = last;
   let stalled = false;
   const watchSpeed = () => {
+    if (forceHQ) return;
     const now = performance.now();
     const ms = now - last;
     last = now;

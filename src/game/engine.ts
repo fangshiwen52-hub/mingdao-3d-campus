@@ -1,6 +1,7 @@
 import campusLayout from '../data/mingdao-campus.json';
 import * as THREE from 'three';
 import { EffectComposer } from 'three/examples/jsm/postprocessing/EffectComposer.js';
+import { GTAOPass } from 'three/examples/jsm/postprocessing/GTAOPass.js';
 import { OutputPass } from 'three/examples/jsm/postprocessing/OutputPass.js';
 import { RenderPass } from 'three/examples/jsm/postprocessing/RenderPass.js';
 import { ShaderPass } from 'three/examples/jsm/postprocessing/ShaderPass.js';
@@ -159,8 +160,10 @@ export class CampusEngine {
   private camera: THREE.PerspectiveCamera;
   private renderer: THREE.WebGLRenderer;
   private composer: EffectComposer | null = null;
+  private gtaoPass: GTAOPass | null = null;
   private colorGradePass: ShaderPass | null = null;
   private usePost = false;
+  private aoEnabled = true;
   private world!: CampusWorld;
   private nav!: CampusNav;
   private goals = new Map<string, { x: number; y: number; z: number }>();
@@ -303,21 +306,79 @@ export class CampusEngine {
     this.world = campus.world;
     this.environment = buildEnvironment(this.scene, this.renderer, this.world);
 
-    // 桌面版啟用輕量後製色彩分級（觸控手機與自動降畫質時跳過直接渲染）
+    // 桌面版啟用輕量後製（GTAOPass 自帶法線／深度＋色彩分級）；觸控手機與自動降畫質時關閉直接渲染
     const isTouch = window.matchMedia('(pointer: coarse)').matches;
+    const qsAo = new URLSearchParams(window.location.search).get('ao');
+    try {
+      this.aoEnabled = qsAo !== null ? qsAo !== '0' : localStorage.getItem('mingdao-ao') !== '0';
+    } catch {
+      this.aoEnabled = qsAo !== '0';
+    }
     if (!isTouch) {
       this.usePost = true;
-      this.composer = new EffectComposer(this.renderer);
+      // 使用 HalfFloat + 4x MSAA 繪圖緩衝，消除電腦版建築斜邊鋸齒與道路白線虛線
+      const drawSize = new THREE.Vector2();
+      this.renderer.getDrawingBufferSize(drawSize);
+      const msaaTarget = new THREE.WebGLRenderTarget(
+        Math.max(1, drawSize.x),
+        Math.max(1, drawSize.y),
+        { type: THREE.HalfFloatType, samples: 4 },
+      );
+      this.composer = new EffectComposer(this.renderer, msaaTarget);
       this.composer.setPixelRatio(this.renderer.getPixelRatio());
       this.composer.setSize(w, h);
       this.composer.addPass(new RenderPass(this.scene, this.camera));
+
+      // GTAOPass 使用自己的法線與深度緩衝，因此 depthWrite:false 的地面材質仍能寫入深度與 (0,1,0) 法線產生牆腳接觸陰影
+      const gtao = new GTAOPass(this.scene, this.camera, w, h);
+      gtao.output = GTAOPass.OUTPUT.Default;
+      gtao.blendIntensity = 0.85;
+      gtao.updateGtaoMaterial({
+        radius: 2.8,
+        distanceExponent: 1.05,
+        thickness: 2.2,
+        scale: 1.12,
+        samples: 14,
+        distanceFallOff: 0.78,
+        screenSpaceRadius: false,
+      });
+      // 加強 Poisson 去噪，消除暗處門窗上的黑色顆粒
+      gtao.updatePdMaterial({
+        lumaPhi: 8,
+        depthPhi: 1.5,
+        normalPhi: 2.2,
+        radius: 10,
+        radiusExponent: 1,
+        rings: 3,
+        samples: 16,
+      });
+      // 排除天空、粒子、樹葉卡片（alphaTest）、透明物（玻璃護欄／光柱／光束／招牌透明層）
+      const shouldExcludeFromAO = (obj: THREE.Object3D): boolean => {
+        if ((obj as THREE.Points).isPoints || (obj as THREE.Line).isLine) return true;
+        if (obj.renderOrder <= -200 || obj.userData?.noAO === true) return true;
+        const m = (obj as THREE.Mesh).material;
+        if (!m) return false;
+        const mats = Array.isArray(m) ? m : [m];
+        return mats.some((mat) => mat.transparent || (mat as THREE.MeshStandardMaterial).alphaTest > 0);
+      };
+      gtao.overrideVisibility = function () {
+        const cache = (this as unknown as { _visibilityCache: Map<THREE.Object3D, boolean> })._visibilityCache;
+        this.scene.traverse((object: THREE.Object3D) => {
+          cache.set(object, object.visible);
+          if (shouldExcludeFromAO(object)) object.visible = false;
+        });
+      };
+      gtao.enabled = this.aoEnabled;
+      this.gtaoPass = gtao;
+      this.composer.addPass(gtao);
+
       this.colorGradePass = new ShaderPass({
         uniforms: {
           tDiffuse: { value: null },
           uContrast: { value: 1.1 },
           uSaturation: { value: 1.06 },
-          uShadowTint: { value: new THREE.Vector3(0.96, 0.99, 1.05) },
-          uHighlightTint: { value: new THREE.Vector3(1.03, 1.01, 0.97) },
+          uShadowTint: { value: new THREE.Vector3(0.96, 0.985, 1.045) },
+          uHighlightTint: { value: new THREE.Vector3(1.015, 1.008, 0.99) },
         },
         vertexShader:
           'varying vec2 vUv; void main(){ vUv = uv; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.); }',
@@ -328,7 +389,7 @@ void main(){
   // 線性空間以中性灰 0.18 做輕微對比，保留白牆純淨不死白
   c = max(vec3(0.0), 0.18 + (c - 0.18) * uContrast);
   float lum = dot(c, vec3(0.2126, 0.7152, 0.0722));
-  // 陰影微冷、亮部微暖分離，且不破壞紅招牌與藍跑道色相
+  // 陰影微冷、亮部極微暖分離，維持白牆純白、招牌紅與跑道藍不偏色
   float hi = smoothstep(0.08, 0.65, lum);
   vec3 tint = mix(uShadowTint, uHighlightTint, hi);
   c *= tint;
@@ -352,6 +413,7 @@ void main(){
     this.scene.add(this.playerRig.root);
     this.updateStudents = buildStudents(this.scene);
 
+    this.routeGroup.userData.noAO = true;
     this.scene.add(this.routeGroup);
     this.initBeacon();
 
@@ -454,8 +516,12 @@ void main(){
     this.camera.updateProjectionMatrix();
     this.renderer.setSize(w, h);
     if (this.composer) {
+      const drawSize = new THREE.Vector2();
+      this.renderer.getDrawingBufferSize(drawSize);
       this.composer.setPixelRatio(this.renderer.getPixelRatio());
       this.composer.setSize(w, h);
+      this.composer.renderTarget1.setSize(Math.max(1, drawSize.x), Math.max(1, drawSize.y));
+      this.composer.renderTarget2.setSize(Math.max(1, drawSize.x), Math.max(1, drawSize.y));
     }
   };
 
@@ -885,6 +951,20 @@ void main(){
 
   public setWeather(w: Weather) {
     this.environment.setWeather(w);
+  }
+
+  public setAOEnabled(enabled: boolean) {
+    this.aoEnabled = enabled;
+    if (this.gtaoPass) this.gtaoPass.enabled = enabled && this.environment.getQualityLevel() === 0;
+    try {
+      localStorage.setItem('mingdao-ao', enabled ? '1' : '0');
+    } catch {
+      // 無痕模式等不能存就算了
+    }
+  }
+
+  public isAOEnabled(): boolean {
+    return this.aoEnabled;
   }
 
   public getWeather(): Weather {
@@ -1344,6 +1424,7 @@ void main(){
     }
 
     if (this.usePost && this.composer && this.colorGradePass && this.environment.getQualityLevel() === 0) {
+      if (this.gtaoPass) this.gtaoPass.enabled = this.aoEnabled;
       const g = this.environment.getColorGrade();
       this.colorGradePass.uniforms.uContrast.value = g.contrast;
       this.colorGradePass.uniforms.uSaturation.value = g.saturation;
@@ -1351,6 +1432,7 @@ void main(){
       this.colorGradePass.uniforms.uHighlightTint.value.set(...g.highlightTint);
       this.composer.render();
     } else {
+      if (this.gtaoPass) this.gtaoPass.enabled = false;
       this.renderer.render(this.scene, this.camera);
     }
   };
@@ -1572,6 +1654,7 @@ void main(){
     window.removeEventListener('keyup', this.handleKeyUp);
     this.routeMesh.geometry.dispose();
     (this.routeMesh.material as THREE.Material).dispose();
+    this.gtaoPass?.dispose();
     this.composer?.dispose();
     this.renderer.dispose();
   }

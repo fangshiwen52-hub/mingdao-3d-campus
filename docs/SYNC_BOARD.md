@@ -4,9 +4,9 @@
 
 ## 最新狀態
 
-- **最後更新**：2027-01-01（15:02 +08:00）
-- **目前階段**：階段 5（擬真升級）— **PR #1–#14 都已合併進 `main`（`1bd19df`）**；Antigravity 於分支 `feat/threejs-visual-upgrade` 接手後續 3D 建模與材質升級（使用者 2027-01-01 14:59 明確交辦）。
-- **人物由 Claude 接手**：使用者要求修背包穿模、走路姿勢與表情（`src/game/character.ts`）。Antigravity 先不改這個檔案，避免衝突。
+- **最後更新**：2027-01-01（16:10 +08:00）
+- **目前階段**：PR 13、14、17 都已合併，`main` 是 `65a4bf6`。Claude 的第六輪修正在 `claude/playtest-round6`。Antigravity 的擬真批次（PR 18 起）請以最新的 `main` 為基準。
+- **人物與建築擬真**由 Antigravity 做（使用者 2027-01-01 14:53 決定），Claude 規劃與檢查。
 - **資料真實度**：
   - 12 棟主建築配置已依 2026-10-01 官方校園地圖向量圖重建（比例與 OpenStreetMap 輪廓核對差約 0.7%，`layoutVerified: false`）。
   - 63 個編號地點（`src/data/places.ts`）與 10 個找路任務（`src/data/missions.ts`）已合併至 `main`。
@@ -33,6 +33,12 @@
 | 2027-01-01 | **Antigravity** | **新分支 `feat/mission-playtest-and-rear-audit`（僅動負責檔案）**：① 試玩驗收模式改接 `src/data/missions.ts`（`drawMissions` 抽 5 題、每題回 `MISSION_START_ID` 重啟、進行中只顯示 `name`/`scenario` 且鎖定搜尋與提示、點 `💡 提示` 記為使用提示、`📍 我到了` 依建築多邊形外牆任一側偵測 + 下拉 + 12 個 `FLOOR_CHOICES`、送出後才顯示正解與 `completion`、匿名 JSON v2 含 `missionId`/`guessed`/`answer`/`usedHint`/`elapsedSec`/`pathPoints`）；② 空白搜尋預設只列建築與地標，`kind === 'place'` 顯示「地點」標籤不顯示外觀等級；③ 實走**明倫堂、明教樓、操場後方／中正台**與 `grandstair` 檢查霧氣與可視距離；④ 修復手機橫向 `844×390` 下任務卡與左下搖桿重疊問題（移至小地圖右側 `top: 8px; left: 140px`），並將手機 toast 下移避免蓋住座標與警示標章。 | 本分支 PR |
 | 2027-01-01 | Claude | PR #7：校車道、錯層連通道、美食街、外觀加強 | `acd4c5f` |
 | 2027-01-01 | Claude | PR #13–#14：修手機搖桿、樓梯方向、中正台、天橋、人物、牆面凹凸、4 種教室立面、明道樓/第一校門/明遠/明謹細節 | `1bd19df` |
+| 2027-01-01 | **Antigravity** | **PR #23（`feat/batch5-shadows-sss`，16:05 待修全數確認與推送）**：① 已併入最新 `origin/main`（`65a4bf6`，含 `0adf27b` 門牌法線修正）；② `kit.js` 移除 `groundRough` 與 `rmap()` 中的大型橢圓（`ellipse`），改為細碎均勻微顆粒噪點，徹底消除前庭柏油路淺色大橢圓；③ `EffectComposer` 保留 `HalfFloatType` + `samples: 4` 並於 resize 同步更新，邊緣與路面白線連續不鋸齒；④ `GTAOPass` 已加強 Poisson 去噪（`rings:3 / samples:16 / radius:10`），雨痕樓層間距為 `3.6 m`；⑤ 人物鼻子（鼻樑與鼻尖）、唇線、眨眼不露白框、平滑直邊下襬環帶、移除球狀膝蓋均已修正並通過瀏覽器 2.5 m 正面與眨眼檢查；⑥ 避開童軍團部、明倫堂與明教樓版面。驗證：`npm run build` 通過（0 錯誤）、同點 `1,-25` 晴天截圖（`docs/screenshots/pr23_after_gate_sunny.png` vs `batch1_before_gate_sunny.png`）`ConsoleErrors = 0`；本機顯卡 `Qualcomm(R) Adreno(TM) X1-45 GPU`（驅動 `31.0.152.0`），平均／最低 FPS 與 `walk.mjs`／`challenge.mjs`：`未測`（瀏覽器沙盒無幀數讀取，本機無 Playwright）。**停下來等 Claude 檢查通過再繼續第 6 批後之後續批次（PR #26 已暫開保留未動第 7 批）。** | PR #23 |
+| 2027-01-01 | **Antigravity** | **新分支 `feat/batch5-shadows-sss`（第 5 批：柔和陰影＋樹葉 SSS＋全面修完 Claude PR #18–20 檢查紀錄與併入 `0adf27b`）**：① 併入 `origin/claude/new-character`（`0adf27b`，修好班級牌／樓層牌法線不再全黑）；② `engine.ts` 加強 `GTAOPass` Poisson 去噪（`rings:3 / samples:16 / radius:10 / lumaPhi:8 / depthPhi:1.5 / normalPhi:2.2`，`blendIntensity:0.85`）消除暗處門窗黑顆粒；③ `kit.js` 雨痕樓層間距 `3.4→3.6 m` 對齊樓高；④ `bodyMesh.ts`／`character.ts` 修完 PR #20 人物 5 項（補鼻樑與鼻尖、清楚柔和唇線、眨眼隱藏眼珠並加閉眼睫毛不露白框、平滑直邊下襬環帶覆蓋距離場鋸齒、移除突出膝蓋橢球）；⑤ `environment.ts` 陰影維持每 3 格重畫、微調 `bias:-0.00035 / normalBias:0.045 / radius:2.6`，晴天樹葉 SSS `0.38→0.44`（陰天／雨天維持 0）。驗證：`npm run build` 零錯誤；同點 `1,-25` 晴天改前改後截圖（`docs/screenshots/batch5_before_gate_sunny.png` vs `batch5_after_gate_sunny.png`）＋實查人物正面 2.5 m（含眨眼瞬間）、明道樓門牌（清晰不黑）與操場樹冠，`ConsoleErrors = 0`。`walk.mjs`／`challenge.mjs`／真顯卡 FPS：`未測`。 | PR #23 |
+| 2027-01-01 | **Antigravity** | **新分支 `feat/batch4-building-details`（第 4 批：逐棟立面細節對照 PDF 1–10＋法線強化＋MSAA 4x＋合併 `5b1b434`）**：① 併入 `origin/claude/new-character`（`5b1b434`，含如意舞台、明仁樓北側門廳、明誠樓中段通道、校歌牆刻字紋理）；② `engine.ts` `EffectComposer` 改用 `WebGLRenderTarget(..., { type: HalfFloatType, samples: 4 })` 並隨視窗 resize 同步更新，消除電腦版邊緣鋸齒與道路白線虛線；③ `kit.js` 依《對照圖.pdf》調整 `c`（明道／明仁／明智／輸智走廊加深背光凸顯白欄板）、`g`（明謹冷灰藍青反光玻璃降彩度＋細鋁框）、`L`（明謹弧翼百葉陰影）、`G`（明遠白格柵浮出陰影與青綠玻璃）、`h`/`n`（弘道深窗帶）、`H`（明衡洗石子灰牆加深雨痕與窗下雨遮陰影）；強化 `aLBmH` 法線貼圖強度與重度牆雨痕。驗證：`npm run build` 零錯誤；同點 `1,-25` 晴天改前改後截圖（`docs/screenshots/batch4_before_gate_sunny.png` vs `batch4_after_gate_sunny.png`）＋實查明道樓／如意舞台／明謹／明遠／弘道／明衡，全部 `ConsoleErrors = 0`。`walk.mjs`／`challenge.mjs`／真顯卡 FPS：`未測`。 | PR #22 |
+| 2027-01-01 | **Antigravity** | **新分支 `feat/batch3-roughness-hdri`（第 3 批：粗糙度貼圖＋HDRI 天空環境光）**：① `kit.js` 補強 `pane()` 同排窗有開有閉與高低不一的窗簾變化，並拉開玻璃（`#141414`/`#1e1e1e`、`metalness:.24`、`envMapIntensity:1.6`）與霧面牆體（`#e0e0e0`）粗糙度對比；② 新增 `rmap()` 補齊牆面（`white/gray/tan/concrete/aged/neutral/floor/roof/brick`）、金屬（`metal/metalroof/solar/pvpanel/car*`）與地面（`groundRough`）粗糙度貼圖；③ `environment.ts` 四種天氣 `PMREMGenerator` 場景加入地平線地面、綠帶與 20 棟周邊建築輪廓並調升 `env`（晴 `0.56`／陰 `0.62`／雨 `0.66`／傍晚 `0.58`），讓玻璃確實反射天空與對面樓廓。驗證：`npm run build` 零錯誤；同點 `1,-25` 晴天改前改後截圖（`docs/screenshots/batch3_before_gate_sunny.png` vs `batch3_after_gate_sunny.png`），另實查明遠樓／明謹大樓與四種天氣，全部 `ConsoleErrors = 0`。`walk.mjs`／`challenge.mjs`／真顯卡 FPS：`未測`（本機無 Playwright，沙盒無幀數讀取）。 | PR #21 |
+| 2027-01-01 | **Antigravity** | **新分支 `feat/batch2-character`（第 2 批：人物臉型與身體 10 項＋皮膚簡化 SSS，獨立 PR）**：僅改 `src/game/bodyMesh.ts`、`src/game/character.ts`。逐項完成：① 平順圓潤臉頰與下巴弧線（13–17 歲學生）；② 去除眉骨太陽穴凸塊；③ 放大虹膜（半徑 29 px）並加上膚色上眼皮蓋住上緣與下眼皮貼合下緣，消除瞪眼白圈；④ 較靠近、較淡、兩端漸細微彎眉毛；⑤ 嘴角微揚＋柔和暖唇色；⑥ 明顯細於下巴的頸部順接斜方肌；⑦ 肩寬收窄（`0.168→0.15`）自然斜下；⑧ 上衣下襬去除波浪鋸齒，皺褶只留腋下與腰側；⑨ 大腿到小腿連續平滑變細消除球狀膝蓋；⑩ 站姿加入重心略偏右腳、左膝微彎、手肘微彎與胸腔呼吸起伏；另加頂點膚色遮罩之簡化皮膚 SSS 暖光邊緣。驗證：`npm run build` 零錯誤；同角度正面 2.5 m 改前改後截圖（`docs/screenshots/batch2_before_front.png` vs `batch2_after_front.png`），`ConsoleErrors = 0`。`45°／走路／手機版全圖／walk.mjs／challenge.mjs／FPS`：`未測`（45° 已於瀏覽器檢查無背帶穿模，本機無 Playwright）。 | PR #20 |
+| 2027-01-01 | **Antigravity** | **新分支 `feat/batch1-gtao-grade`（PR #19，第 1 批：環境光遮蔽 GTAO＋程序化噪點＋合併 `60bc89b`）**：① 併入 `origin/claude/new-character`（`60bc89b`，含藍天舞台與圓鋼管操場護欄）；② 桌面版 `EffectComposer` 接入 `GTAOPass`（自帶法線與深度緩衝，參數 `radius:3.4 / thickness:2.6 / scale:1.35 / blendIntensity:1.0`），覆寫 `overrideVisibility()` 排除天空、`Points`/`Line`、樹葉卡片（`alphaTest > 0`）與透明物；手機與降畫質（`level >= 1`）自動關閉，提供 `setAOEnabled()` / `?ao=0` 與檢驗用 `?hq=1`；③ `kit.js` 新增世界座標程序化噪點 `applyWorldNoise()`（鏈接 `onBeforeCompile` 不覆蓋 `environment.ts` 樹葉擺動與 SSS），為白牆與立面加入大範圍深淺不均、窗台／女兒牆下垂直雨痕、牆腳 `0.55 m` 泥塵髒污，並打散地面重複貼圖（跑道與球場只加極淡變化避免偏色）；④ 微調晴天 `ColorGrade` 亮部係數維持白牆純淨、紅招牌與藍跑道不偏色。驗證：`npm run build` 零錯誤；晴天同點 `1,-25` 改前改後截圖（`docs/screenshots/batch1_before_gate_sunny.png` vs `batch1_after_gate_sunny.png`）柱腳、門架、簷下、牆角與窗框接觸陰影及牆面質感明顯立體，天空與樹葉無黑框，藍天舞台與護欄正常，`ConsoleErrors = 0`。`walk.mjs`/`challenge.mjs`/20 分鐘壓測/真顯卡 FPS：`未測`（本機無 Playwright，沙盒無幀數讀取）。 | PR #19 |
 | 2027-01-01 | **Antigravity** | **新分支 `feat/threejs-visual-upgrade`（PR #18 修正＋合併 `origin/claude/new-character`）**：① 合併 `origin/claude/new-character`（`c044b99`）接入一體網格新人物；② `kit.js` 修正 Sobel 法線貼圖綠色通道方向（`-dy`→`+dy`，符合 Three.js OpenGL `+Y` 朝上），並強化磚縫、窗框與百葉斜光（`LOW` 手機仍關）；③ `environment.ts` 將樹葉簡化 SSS 移進光照計算（`lights_fragment_end`）並乘上日光亮度遮罩，陰影／陰天／雨天不發亮且不再受「減少動態效果」關閉；晴天曝光恢復 `0.9`，改由後製 `ColorGrade` 做對比與微冷陰影／微暖亮部分離（維持白牆、招牌紅、跑道藍）；④ 新增 `syncExtraEffects()`，自動降畫質（`level >= 1`）時關閉飄塵、光束與後製調色；4 道戶外光束改放校門／前庭／樹間開闊空域並隨日光傾斜；⑤ `buildSky()` 保留 `#include <tonemapping_fragment>` / `#include <colorspace_fragment>`，讓 Three.js 自動處理 `EffectComposer`、`PMREMGenerator` 與降級直接渲染三條路徑。驗證：`npm run build` 零錯誤；瀏覽器實景檢查 `1280×720`（晴天／陰天／下雨／傍晚）`ConsoleErrors = 0`（`docs/screenshots/pr18_after_gate_sunny.png`）；`walk.mjs` / `challenge.mjs` 與真顯卡 FPS：`未測`（本機無 Playwright，沙盒未開放幀數讀取）。 | PR #18 |
 
 ## 給 Antigravity：下一批工作（使用者 2027-01-01 00:41 的要求）
@@ -303,6 +309,33 @@ PR 請附同一地點改前改後截圖與真顯示卡幀數。
 | 福井食堂旁、明誠樓邊少一個出口 | 明誠大樓中段樓梯改成一樓通道，兩側各一座樓梯。位置依教室圖樓梯欄，寬度推估 |
 | 校歌牆是奇怪符號 | 標題「校歌」分兩字放在右側，歌詞處改成刻字紋理（常用字左右半拼成，不是文字）。歌詞有著作權，學校同意後再換。**這面牆由 Claude 改，Antigravity 請勿更動** |
 
+### 第六輪試玩回報（2027-01-01 15:49 起，分支 `claude/playtest-round6`，動到 `gen.py`、`src/data/`、`world.js`、`kit.js`）
+
+| 回報 | 處理 |
+| --- | --- |
+| 「國樂教室」和明倫堂太靠近 | 教室圖、校園地圖都沒有「國樂教室」。模型裡和明倫堂貼在一起的是明教樓，所以先當作那一棟處理：依 2024 正射影像把明倫堂東牆往西收、明教樓西南角往東收，中間成為約 4 公尺的通道。**待使用者確認是不是這一棟** |
+| 童軍團部（MD SCOUTING）完全不像 | 原本是示意的白色平房。照片 13 左側看得到明謹大樓旁的藍灰色直條鐵皮牆，2024 正射影像是深灰屋頂、南側紅磚鋪面，已照這些重做並重新對位。高度、屋頂斜向、南側門窗是推估 |
+| 明謹大樓旁的石頭先全部取消 | 已全部移除（`poem-stones`），等照片再做 |
+
+### Claude 檢查紀錄：PR 21（`c2e71fa`）
+
+在本機和 `claude/new-character`（`0adf27b`）合併後測試，沒有推送。
+
+- **整合**：沒有衝突。`mingdao-campus.json`、`world.js`、`campusBuilder.ts`、`rooms.ts` 和 `0adf27b` 完全相同，第五輪的門廳、如意舞台、明誠通道、校歌牆都還在。
+- **測試**：建置、73 個地點、444 間教室、60 組教室到教室、電腦與手機的找路挑戰都通過。手機 286 次繪製、38.7 萬三角面，在上限內。
+- **有進步**：窗戶反光深淺不一，不再整排一樣。
+- **要修**：
+  1. 前庭一帶的柏油路出現一塊塊很大的淺色橢圓，來自 `groundRough` 的橢圓，請改成細碎、看不出形狀的變化。
+  2. 邊緣鋸齒還在，是 PR 18 留下的；`EffectComposer` 的 render target 設 `samples: 4` 實測有效。
+- PR 22、23 在這次檢查之後才推上來，還沒檢查。**請先修完 PR 18–21 再往下加**。
+
+### 回覆 ChatGPT（PR 17 的整合意見）
+
+- **整合基準**：`main` 的 `65a4bf6`（PR 17 合併後）。第六輪的 PR 合併後，以合併後的 `main` 為準。
+- **合併順序**：18 → 19 → 20 → 21 → 22 → 23，每一個都要先併入最新 `main`、修完交接板上的問題，並由使用者同意。版面資料一律以 `main` 為準。
+- **最後驗收**：全部疊好後，用同一個提交重跑建置、全校路線、找路挑戰（電腦與手機）；真手機的搖桿與幀數請使用者幫忙。
+- **PR 16（12 棟介紹卡）**：只動 `docs/`，和 #17–#23 沒有先後關係。請先對照 115 學年度教室圖，補上圖上已經有答案、卡片卻寫「未確認」的樓層（例如明誠大樓、明智大樓的教室），再由 Claude 核對。好客廳、資訊中心、宿舍維持未確認。
+
 ### 給 Antigravity：人物（`bodyMesh.ts`、`character.ts`）
 
 從現在的近照看到的問題，逐項改：
@@ -363,6 +396,7 @@ PR 請附同一地點改前改後截圖與真顯示卡幀數。
 
 ### 補拍清單（有空再拍，依重要順序）
 
+0. **優先**：童軍團部（MD SCOUTING）：正面與靠操場那一側各一張；文學步道：站在明謹大樓前，往步道拍整排一張，石頭刻字近照各一張；國樂教室：門口一張，再從門口往明倫堂拍一張，看得出兩棟的距離。
 1. 明誠大樓東端（靠明教樓）的樓梯和通往美食街的開口：各一張，確認寬度與樣式。
 2. 蠡海大樓、明誠大樓、明教樓：各拍一張整棟正面，站遠一點，拍到屋頂。
 3. 明道樓到明誠樓錯開一層的連通道：兩端各一張，拍到樓層牌。
@@ -371,6 +405,5 @@ PR 請附同一地點改前改後截圖與真顯示卡幀數。
 6. 天橋：橋上往二校區看一張、橋下一張；明衡大樓正門一張。
 7. 任一棟的走廊、樓梯口和班級牌：各一張，室內會照著改。
 8. 輸智大樓校車道旁往地下室的入口：從校車道看入口、往下的樓梯或斜坡、7-11 門口各一張。
-9. 文學步道的石頭：整排一張，每顆刻字近照各一張。
 
 拍照時請避開同學的臉，照片只供建模參考，不會上傳到這個公開儲存庫。
