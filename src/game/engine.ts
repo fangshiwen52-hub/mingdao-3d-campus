@@ -1027,10 +1027,38 @@ export class CampusEngine {
         x: THREE.MathUtils.clamp(this.playerPos.x + dx / n, minX, maxX),
         z: THREE.MathUtils.clamp(this.playerPos.z + dz / n, minZ, maxZ),
       };
-      if (this.world.collide(p, this.playerPos.y)) this.lastCollisionId = 'obstacle';
+      if (this.world.collide(p, this.playerPos.y)) {
+        this.lastCollisionId = 'obstacle';
+        const step = Math.hypot(dx, dz) / n;
+        const gone = (p.x - this.playerPos.x) * dx + (p.z - this.playerPos.z) * dz;
+        if (!this.autoPath && step > 0.01 && gone < step * step * n * 0.3) this.slipAround(p, dx / n / step, dz / n / step, step);
+      }
       this.playerPos.x = p.x;
       this.playerPos.z = p.z;
       this.followGround();
+    }
+  }
+
+  /** 正面撞上柱子、樹幹或牆角時，往較近的空側滑開；正對一整面牆則停住 */
+  private slipAround(p: { x: number; z: number }, fx: number, fz: number, step: number) {
+    const free = (x: number, z: number) => {
+      const q = { x, z };
+      this.world.collide(q, this.playerPos.y);
+      return Math.hypot(q.x - x, q.z - z) < 0.02;
+    };
+    const { x, z } = this.playerPos;
+    for (let side = 0.15; side <= 0.9; side += 0.15) {
+      for (const sign of [1, -1]) {
+        const sx = -fz * sign;
+        const sz = fx * sign;
+        const ax = x + sx * side - fx * 0.03;
+        const az = z + sz * side - fz * 0.03;
+        if (!free(ax, az) || !free(ax + fx * 0.5, az + fz * 0.5) || !free(ax + fx, az + fz)) continue;
+        p.x = x + sx * step - fx * 0.01;
+        p.z = z + sz * step - fz * 0.01;
+        this.world.collide(p, this.playerPos.y);
+        return;
+      }
     }
   }
 
