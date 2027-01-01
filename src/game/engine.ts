@@ -1691,6 +1691,7 @@ void main(){
         wander: (id, steps) => this.wander(id, steps),
         look: (x, y, z, yaw) => {
           this.playerPos.set(x, y, z);
+          this.isGrounded = true;
           this.smoothCamY = this.smoothPlayerY = y;
           this.camYaw = this.playerYaw = yaw;
           this.camPitch = 0.02;
