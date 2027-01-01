@@ -22,6 +22,7 @@ const walk = async () => {
   await page.waitForSelector('[data-act="next"]', { timeout: 20000 });
 };
 
+await page.click('#btn-menu');
 await page.click('#btn-challenge');
 await shot('menu');
 await page.click(`[data-level="${LEVEL}"]`);

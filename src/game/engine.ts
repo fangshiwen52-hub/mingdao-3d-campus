@@ -247,7 +247,11 @@ export class CampusEngine {
   private snapshotAccum = 0;
   private callbacks: EngineCallbacks;
   private routeMesh: THREE.InstancedMesh;
-  private routeDotPositions: Array<{ x: number; y: number; z: number }> = [];
+  private routeShader: THREE.ShaderMaterial;
+  private routeOrderAttr: THREE.InstancedBufferAttribute;
+  private routeDistAttr: THREE.InstancedBufferAttribute;
+  private routeTurnAttr: THREE.InstancedBufferAttribute;
+  private routeDotPositions: Array<{ x: number; y: number; z: number; dist: number; turn: number }> = [];
   private routeDummy = new THREE.Object3D();
   private maxRouteDots = 260;
   private lastRouteSignature = '';
@@ -285,15 +289,75 @@ export class CampusEngine {
       this.origConsoleError(...args);
     };
 
-    const dotGeo = new THREE.SphereGeometry(0.2, 10, 10);
-    const dotMat = new THREE.MeshBasicMaterial({
-      color: '#ffe066',
+    // 單次繪製的細緻引導光點（面向鏡頭的小菱形光珠＋淡暈＋深琥珀細邊，白牆／灰磚／雨天皆清楚，轉彎與樓梯稍亮）
+    const dotGeo = new THREE.PlaneGeometry(0.42, 0.42);
+    this.routeOrderAttr = new THREE.InstancedBufferAttribute(new Float32Array(this.maxRouteDots), 1);
+    this.routeDistAttr = new THREE.InstancedBufferAttribute(new Float32Array(this.maxRouteDots), 1);
+    this.routeTurnAttr = new THREE.InstancedBufferAttribute(new Float32Array(this.maxRouteDots), 1);
+    dotGeo.setAttribute('aOrder', this.routeOrderAttr);
+    dotGeo.setAttribute('aDist', this.routeDistAttr);
+    dotGeo.setAttribute('aTurn', this.routeTurnAttr);
+    this.routeShader = new THREE.ShaderMaterial({
+      uniforms: {
+        uTime: { value: 0 },
+      },
       transparent: true,
-      opacity: 0.92,
+      depthWrite: false,
+      depthTest: true,
+      vertexShader: `
+        attribute float aOrder;
+        attribute float aDist;
+        attribute float aTurn;
+        uniform float uTime;
+        varying vec2 vUv;
+        varying float vDist;
+        varying float vTurn;
+        varying float vPulse;
+        void main() {
+          vUv = uv;
+          vDist = aDist;
+          vTurn = aTurn;
+          float wave = 0.5 + 0.5 * sin(uTime * 3.4 - aOrder * 0.62);
+          vPulse = pow(wave, 2.2);
+          vec4 mvCenter = modelViewMatrix * instanceMatrix * vec4(0.0, 0.0, 0.0, 1.0);
+          mvCenter.y += sin(uTime * 2.8 - aOrder * 0.5) * 0.055;
+          float nearFade = mix(1.0, 0.52, smoothstep(14.0, 68.0, aDist));
+          float sz = (0.9 + 0.34 * aTurn + 0.14 * vPulse) * nearFade;
+          mvCenter.xy += position.xy * sz;
+          gl_Position = projectionMatrix * mvCenter;
+        }
+      `,
+      fragmentShader: `
+        varying vec2 vUv;
+        varying float vDist;
+        varying float vTurn;
+        varying float vPulse;
+        void main() {
+          vec2 p = (vUv - 0.5) * 2.0; // [-1, 1]，實寸約 0.42m 寬
+          float diamond = abs(p.x) * 1.15 + abs(p.y) * 0.92;
+          float rad = length(p);
+          // 8–12cm 的細小菱形主體（約佔貼圖半寬 0.24–0.28）＋深琥珀描邊＋淡柔外暈
+          float core = 1.0 - smoothstep(0.18, 0.27, diamond);
+          float innerHot = 1.0 - smoothstep(0.0, 0.16, diamond);
+          float rim = smoothstep(0.18, 0.26, diamond) * (1.0 - smoothstep(0.28, 0.44, diamond));
+          float halo = exp(-rad * rad * 7.2) * (0.28 + 0.22 * vPulse + 0.16 * vTurn);
+          vec3 colRim = vec3(0.76, 0.40, 0.02);
+          vec3 colCore = mix(vec3(1.0, 0.72, 0.16), vec3(1.0, 0.88, 0.42), vTurn * 0.55);
+          vec3 colHot = vec3(1.0, 0.98, 0.84);
+          vec3 colHalo = mix(vec3(1.0, 0.76, 0.26), vec3(0.58, 0.92, 1.0), vTurn * 0.38);
+          vec3 col = colHalo * halo + colRim * rim * 0.9 + colCore * core + colHot * innerHot * 0.65;
+          float a = clamp(halo * 0.72 + rim * 0.62 + core * (0.86 + 0.14 * vPulse), 0.0, 1.0);
+          float distFade = smoothstep(92.0, 26.0, vDist) * smoothstep(0.55, 1.6, vDist);
+          a *= distFade;
+          if (a < 0.015) discard;
+          gl_FragColor = vec4(col / max(a, 0.2), a);
+        }
+      `,
     });
-    this.routeMesh = new THREE.InstancedMesh(dotGeo, dotMat, this.maxRouteDots);
+    this.routeMesh = new THREE.InstancedMesh(dotGeo, this.routeShader, this.maxRouteDots);
     this.routeMesh.count = 0;
     this.routeMesh.frustumCulled = false;
+    this.routeMesh.renderOrder = 10;
     this.routeGroup.add(this.routeMesh);
 
     this.scene = new THREE.Scene();
@@ -535,24 +599,24 @@ void main(){
 
   private initBeacon() {
     this.beaconBeam = new THREE.Mesh(
-      new THREE.CylinderGeometry(0.28, 0.5, 68, 16, 1, true),
+      new THREE.CylinderGeometry(0.08, 0.16, 22, 12, 1, true),
       new THREE.MeshBasicMaterial({
         color: '#ffd95e',
         transparent: true,
-        opacity: 0.28,
+        opacity: 0.12,
         side: THREE.DoubleSide,
         depthWrite: false,
       }),
     );
-    this.beaconBeam.position.y = 34;
+    this.beaconBeam.position.y = 11;
     this.beaconGroup.add(this.beaconBeam);
 
     this.beaconRing = new THREE.Mesh(
-      new THREE.TorusGeometry(2.6, 0.22, 10, 32),
-      new THREE.MeshBasicMaterial({ color: '#ffdf6b', transparent: true, opacity: 0.9 }),
+      new THREE.TorusGeometry(0.88, 0.045, 8, 28),
+      new THREE.MeshBasicMaterial({ color: '#ffcf54', transparent: true, opacity: 0.62, depthWrite: false }),
     );
     this.beaconRing.rotation.x = Math.PI / 2;
-    this.beaconRing.position.y = 0.25;
+    this.beaconRing.position.y = 0.12;
     this.beaconGroup.add(this.beaconRing);
 
     this.beaconGroup.visible = false;
@@ -1305,35 +1369,69 @@ void main(){
 
   private rebuildRouteVisual() {
     this.routeDotPositions = [];
-    if (this.currentRoute.points.length < 2) {
+    const pts = this.currentRoute.points;
+    if (pts.length < 2) {
       this.routeMesh.count = 0;
       return;
     }
 
-    for (let i = 1; i < this.currentRoute.points.length; i++) {
-      const a = this.currentRoute.points[i - 1];
-      const b = this.currentRoute.points[i];
+    let accumDist = 0;
+    for (let i = 1; i < pts.length; i++) {
+      const a = pts[i - 1];
+      const b = pts[i];
       const segLen = Math.hypot(b.x - a.x, b.z - a.z);
-      const count = Math.max(1, Math.floor(segLen / 2.2));
-      // 第一顆不畫在角色腳下
+      const dy = Math.abs(b.y - a.y);
+      const isStair = dy > 0.25;
+      // 偵測轉角：前後段水平方向夾角大於約 25° 處標亮
+      let turnStart = 0;
+      let turnEnd = 0;
+      if (i > 1 && segLen > 0.05) {
+        const p0 = pts[i - 2];
+        const pl = Math.hypot(a.x - p0.x, a.z - p0.z);
+        if (pl > 0.05) {
+          const dot = ((a.x - p0.x) * (b.x - a.x) + (a.z - p0.z) * (b.z - a.z)) / (pl * segLen);
+          if (dot < 0.9) turnStart = 1;
+        }
+      }
+      if (i < pts.length - 1 && segLen > 0.05) {
+        const p2 = pts[i + 1];
+        const nl = Math.hypot(p2.x - b.x, p2.z - b.z);
+        if (nl > 0.05) {
+          const dot = ((b.x - a.x) * (p2.x - b.x) + (b.z - a.z) * (p2.z - b.z)) / (segLen * nl);
+          if (dot < 0.9) turnEnd = 1;
+        }
+      }
+      const stepLen = isStair ? 1.45 : 1.9;
+      const count = Math.max(1, Math.floor(Math.hypot(segLen, dy) / stepLen));
       for (let s = i === 1 ? 1 : 0; s < count; s++) {
         if (this.routeDotPositions.length >= this.maxRouteDots) break;
         const t = s / count;
+        const nearTurn = (turnStart && t < 0.28) || (turnEnd && t > 0.72) ? 1 : 0;
+        const turn = isStair ? 1 : nearTurn;
         this.routeDotPositions.push({
           x: THREE.MathUtils.lerp(a.x, b.x, t),
           y: THREE.MathUtils.lerp(a.y, b.y, t),
           z: THREE.MathUtils.lerp(a.z, b.z, t),
+          dist: accumDist + Math.hypot(segLen, dy) * t,
+          turn,
         });
       }
+      accumDist += Math.hypot(segLen, dy);
     }
     this.routeMesh.count = this.routeDotPositions.length;
     for (let i = 0; i < this.routeDotPositions.length; i++) {
       const p = this.routeDotPositions[i];
-      this.routeDummy.position.set(p.x, p.y + 0.45, p.z);
+      this.routeDummy.position.set(p.x, p.y + (p.turn ? 0.56 : 0.44), p.z);
       this.routeDummy.updateMatrix();
       this.routeMesh.setMatrixAt(i, this.routeDummy.matrix);
+      this.routeOrderAttr.setX(i, i);
+      this.routeDistAttr.setX(i, p.dist);
+      this.routeTurnAttr.setX(i, p.turn);
     }
     this.routeMesh.instanceMatrix.needsUpdate = true;
+    this.routeOrderAttr.needsUpdate = true;
+    this.routeDistAttr.needsUpdate = true;
+    this.routeTurnAttr.needsUpdate = true;
   }
 
   private burstWaypoint(id: string) {
@@ -1545,27 +1643,19 @@ void main(){
     // Animate waypoints & beacon (fade beam when camera is close so it never splits the screen)
     this.updateWaypoints(elapsed, dt, this.unlockedWaypointIds, this.camera.position);
     if (this.beaconGroup.visible) {
-      const pulse = 1 + Math.sin(elapsed * 3.5) * 0.14;
+      const pulse = 1 + Math.sin(elapsed * 3.0) * 0.1;
       this.beaconRing.scale.set(pulse, pulse, 1);
       const camToBeacon = Math.hypot(
         this.camera.position.x - this.beaconGroup.position.x,
         this.camera.position.z - this.beaconGroup.position.z,
       );
-      const fade = THREE.MathUtils.clamp((camToBeacon - 4) / 10, 0, 1);
+      const fade = THREE.MathUtils.clamp((camToBeacon - 3.5) / 8, 0, 1);
       (this.beaconBeam.material as THREE.MeshBasicMaterial).opacity =
-        (0.22 + Math.sin(elapsed * 2.4) * 0.08) * fade;
+        (0.11 + Math.sin(elapsed * 2.2) * 0.035) * fade;
+      (this.beaconRing.material as THREE.MeshBasicMaterial).opacity = 0.58 * fade;
     }
     if (this.routeDotPositions.length > 0) {
-      for (let i = 0; i < this.routeDotPositions.length; i++) {
-        this.routeDummy.position.set(
-          this.routeDotPositions[i].x,
-          this.routeDotPositions[i].y + 0.45 + Math.sin(elapsed * 4.5 - i * 0.45) * 0.16,
-          this.routeDotPositions[i].z,
-        );
-        this.routeDummy.updateMatrix();
-        this.routeMesh.setMatrixAt(i, this.routeDummy.matrix);
-      }
-      this.routeMesh.instanceMatrix.needsUpdate = true;
+      this.routeShader.uniforms.uTime.value = elapsed;
     }
 
     // Check waypoint unlocks & arrival

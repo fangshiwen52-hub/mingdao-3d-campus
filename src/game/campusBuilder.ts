@@ -90,31 +90,31 @@ function beamTexture(): THREE.CanvasTexture {
   return new THREE.CanvasTexture(cv);
 }
 
-const SPARKS = 14;
+const SPARKS = 10;
 
-/** 傳送錨點：地上徽章、懸浮晶體、光柱與上升光點。沒有碰撞，不會擋路 */
+/** 傳送錨點：縮小變淡的地上徽章、懸浮晶體、柔光柱與上升微塵，不遮擋人物。沒有碰撞，不會擋路 */
 function buildWaypoint(id: string, x: number, z: number, scene: THREE.Scene, emblem: THREE.Texture, beamMap: THREE.Texture): WaypointVisual {
   const group = new THREE.Group();
   group.position.set(x, 0, z);
   const glow = (map: THREE.Texture | null, opacity: number) =>
     new THREE.MeshBasicMaterial({ map, transparent: true, opacity, depthWrite: false, side: THREE.DoubleSide });
 
-  const ring = new THREE.Mesh(new THREE.PlaneGeometry(3.4, 3.4).rotateX(-Math.PI / 2), glow(emblem, 0.9));
-  ring.position.y = 0.06;
-  const pulse = new THREE.Mesh(new THREE.RingGeometry(0.94, 1, 48).rotateX(-Math.PI / 2), glow(null, 0));
-  pulse.position.y = 0.07;
-  const beam = new THREE.Mesh(new THREE.CylinderGeometry(1.25, 1.42, 3.4, 32, 1, true).translate(0, 1.7, 0), glow(beamMap, 0.5));
+  const ring = new THREE.Mesh(new THREE.PlaneGeometry(1.85, 1.85).rotateX(-Math.PI / 2), glow(emblem, 0.52));
+  ring.position.y = 0.05;
+  const pulse = new THREE.Mesh(new THREE.RingGeometry(0.92, 1, 40).rotateX(-Math.PI / 2), glow(null, 0));
+  pulse.position.y = 0.06;
+  const beam = new THREE.Mesh(new THREE.CylinderGeometry(0.46, 0.56, 2.0, 24, 1, true).translate(0, 1.0, 0), glow(beamMap, 0.22));
 
-  // 晶體：外層半透明切面，裡面一顆亮核；切面用平面著色，遠看才有立體感
-  const shellMat = new THREE.MeshStandardMaterial({ flatShading: true, roughness: 0.15, metalness: 0.1, transparent: true, opacity: 0.82, emissiveIntensity: 0.55 });
-  const crystal = new THREE.Mesh(new THREE.OctahedronGeometry(0.36, 0).scale(0.72, 1.5, 0.72), shellMat);
-  const core = new THREE.Mesh(new THREE.OctahedronGeometry(0.17, 0).scale(0.7, 1.5, 0.7), new THREE.MeshBasicMaterial({ color: '#ffffff' }));
+  // 晶體：縮小並半透明柔光
+  const shellMat = new THREE.MeshStandardMaterial({ flatShading: true, roughness: 0.18, metalness: 0.1, transparent: true, opacity: 0.58, emissiveIntensity: 0.35 });
+  const crystal = new THREE.Mesh(new THREE.OctahedronGeometry(0.2, 0).scale(0.68, 1.45, 0.68), shellMat);
+  const core = new THREE.Mesh(new THREE.OctahedronGeometry(0.09, 0).scale(0.68, 1.45, 0.68), new THREE.MeshBasicMaterial({ color: '#ffffff' }));
   crystal.add(core);
 
   const sparkGeo = new THREE.BufferGeometry();
   sparkGeo.setAttribute('position', new THREE.BufferAttribute(new Float32Array(SPARKS * 3), 3));
-  sparkGeo.boundingSphere = new THREE.Sphere(new THREE.Vector3(0, 1.6, 0), 3);
-  const sparks = new THREE.Points(sparkGeo, new THREE.PointsMaterial({ size: 0.075, transparent: true, opacity: 0.9, depthWrite: false }));
+  sparkGeo.boundingSphere = new THREE.Sphere(new THREE.Vector3(0, 1.2, 0), 2);
+  const sparks = new THREE.Points(sparkGeo, new THREE.PointsMaterial({ size: 0.045, transparent: true, opacity: 0.52, depthWrite: false }));
 
   group.add(ring, pulse, beam, crystal, sparks);
   scene.add(group);
@@ -277,38 +277,38 @@ export function buildCampus(scene: THREE.Scene): CampusBuildResult {
       const pop = wp.burst;
       const color = on ? UNLOCKED : LOCKED;
       const t = elapsed + wp.x;
-      // 鏡頭靠近時光柱和晶體淡出，才不會擋住視線
-      const clear = THREE.MathUtils.smoothstep(away, 4, 9);
+      // 鏡頭靠近時光圈、光柱和晶體柔順淡出，絕不蓋住人物
+      const clear = THREE.MathUtils.smoothstep(away, 3.2, 7.8);
       wp.ring.material.color.copy(color);
-      wp.ring.material.opacity = on ? 0.95 : 0.6;
-      wp.ring.rotation.y = on ? elapsed * 0.25 : 0;
-      // 已解鎖的每隔一段時間往外送一圈光，解鎖當下那一圈比較大
+      wp.ring.material.opacity = (on ? 0.52 : 0.34) * THREE.MathUtils.clamp(clear + 0.25, 0, 1);
+      wp.ring.rotation.y = on ? elapsed * 0.22 : 0;
+      // 已解鎖的每隔一段時間往外送一圈淡光，解鎖當下稍大
       const cycle = pop > 0 ? 1 - pop : (t * 0.45) % 1;
       wp.pulse.material.color.copy(color);
-      wp.pulse.scale.setScalar(pop > 0 ? 0.6 + cycle * 4.5 : 1.3 + cycle * 0.9);
-      wp.pulse.material.opacity = on ? (1 - cycle) * (pop > 0 ? 0.95 : 0.4) : 0;
+      wp.pulse.scale.setScalar(pop > 0 ? 0.5 + cycle * 2.1 : 0.9 + cycle * 0.45);
+      wp.pulse.material.opacity = on ? (1 - cycle) * (pop > 0 ? 0.55 : 0.22) * clear : 0;
       wp.beam.material.color.copy(color);
-      wp.beam.material.opacity = ((on ? 0.42 + Math.sin(t * 1.8) * 0.06 : 0.12) + pop * 0.5) * clear;
-      wp.beam.scale.y = 1 + pop * 1.2;
-      wp.crystal.position.y = 2.75 + Math.sin(t * 1.6) * 0.12 + pop * 0.5;
-      wp.crystal.rotation.y = elapsed * (on ? 0.9 : 0.25) + pop * 6;
+      wp.beam.material.opacity = ((on ? 0.18 + Math.sin(t * 1.8) * 0.04 : 0.06) + pop * 0.25) * clear;
+      wp.beam.scale.y = 1 + pop * 0.6;
+      wp.crystal.position.y = 2.05 + Math.sin(t * 1.6) * 0.08 + pop * 0.32;
+      wp.crystal.rotation.y = elapsed * (on ? 0.85 : 0.22) + pop * 5;
       wp.crystal.material.color.copy(color);
       wp.crystal.material.emissive.copy(color);
-      wp.crystal.material.emissiveIntensity = on ? 0.55 : 0.18;
-      wp.crystal.material.opacity = 0.82 * clear;
+      wp.crystal.material.emissiveIntensity = on ? 0.36 : 0.12;
+      wp.crystal.material.opacity = 0.56 * clear;
       wp.crystal.visible = clear > 0.05;
-      wp.core.visible = on && clear > 0.6;
-      wp.sparks.visible = on;
+      wp.core.visible = on && clear > 0.65;
+      wp.sparks.visible = on && clear > 0.2;
       wp.sparks.material.color.copy(color);
       const pos = wp.sparks.geometry.getAttribute('position') as THREE.BufferAttribute;
       for (let k = 0; k < SPARKS; k++) {
-        const h = (elapsed * (0.16 + (k % 4) * 0.03) * (1 + pop * 3) + k * 0.37) % 1;
-        const a = k * 2.4 + elapsed * 0.35;
-        const rad = 1.05 + Math.sin(k * 5.1) * 0.3 + pop * 0.8;
-        pos.setXYZ(k, Math.cos(a) * rad, 0.1 + h * 3, Math.sin(a) * rad);
+        const h = (elapsed * (0.14 + (k % 4) * 0.03) * (1 + pop * 2.5) + k * 0.37) % 1;
+        const a = k * 2.4 + elapsed * 0.32;
+        const rad = 0.58 + Math.sin(k * 5.1) * 0.16 + pop * 0.45;
+        pos.setXYZ(k, Math.cos(a) * rad, 0.1 + h * 2.0, Math.sin(a) * rad);
       }
       pos.needsUpdate = true;
-      wp.sparks.material.opacity = 0.9 * clear;
+      wp.sparks.material.opacity = 0.52 * clear;
     }
   };
 

@@ -41,15 +41,46 @@ const QUICK_PLACES: Array<[string, string]> = [
   ['place-46', '學生餐廳'],
 ];
 
+/** 自製統一線條圖示（取代 emoji） */
+const ICONS = {
+  search: '<circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/>',
+  menu: '<path d="M4 7h16M4 12h16M4 17h16"/>',
+  close: '<path d="M6 6l12 12M18 6L6 18"/>',
+  compass: '<circle cx="12" cy="12" r="9"/><polygon points="15.5,8.5 13.5,13.5 8.5,15.5 10.5,10.5"/>',
+  flag: '<path d="M5 21V4m0 1h12l-2.5 4.5L17 14H5"/>',
+  eyeOff: '<path d="M3 3l18 18M10.6 10.6a2 2 0 0 0 2.8 2.8M6.5 6.6C4.4 8 3 10.2 3 12c1.8 4.2 5.4 6.5 9 6.5 1.8 0 3.5-.6 5-1.6M9.9 5.3A9 9 0 0 1 12 5c3.6 0 7.2 2.3 9 7-.5 1.2-1.2 2.3-2 3.2"/>',
+  eye: '<path d="M2.5 12s3.5-7 9.5-7 9.5 7 9.5 7-3.5 7-9.5 7-9.5-7-9.5-7Z"/><circle cx="12" cy="12" r="3"/>',
+  sun: '<circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M2 12h2M20 12h2M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4"/>',
+  home: '<path d="M3 12l9-8 9 8M5 10.5V20h14v-9.5"/>',
+  play: '<polygon points="7,5 19,12 7,19"/>',
+  pause: '<rect x="6" y="5" width="4" height="14" rx="1"/><rect x="14" y="5" width="4" height="14" rx="1"/>',
+  list: '<path d="M8 6h12M8 12h12M8 18h12M4 6h.01M4 12h.01M4 18h.01"/>',
+  flask: '<path d="M9 3h6M10 3v6l-5 9a1.5 1.5 0 0 0 1.3 2h11.4a1.5 1.5 0 0 0 1.3-2l-5-9V3"/>',
+  user: '<circle cx="12" cy="8" r="3.5"/><path d="M5 20c.8-3.8 3.6-6 7-6s6.2 2.2 7 6"/>',
+  pin: '<path d="M12 21s7-6.2 7-11a7 7 0 1 0-14 0c0 4.8 7 11 7 11Z"/><circle cx="12" cy="10" r="2.5"/>',
+  bulb: '<path d="M9 18h6M10 21h4M12 3a6 6 0 0 0-3.5 10.9c.7.5 1 1.3 1 2.1h5c0-.8.3-1.6 1-2.1A6 6 0 0 0 12 3Z"/>',
+  check: '<path d="m5 12.5 4.5 4.5L19 7.5"/>',
+  download: '<path d="M12 4v12m0 0-4.5-4.5M12 16l4.5-4.5M5 20h14"/>',
+} as const;
+
+function ico(name: keyof typeof ICONS, size = 16): string {
+  return `<svg class="hud-ico" width="${size}" height="${size}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${ICONS[name]}</svg>`;
+}
+
 export class CampusHUD {
   public readonly challenge: WayfindingChallenge;
   private root: HTMLElement;
   private engine: CampusEngine;
+  private buildTime: string;
   private destinations: DestinationItem[];
   private questHtml = '';
+  private questOpen = false;
+  private nearExpanded = false;
+  private nearTimer = 0;
   private minimapCanvas!: HTMLCanvasElement;
   private minimapCtx!: CanvasRenderingContext2D;
   private drawerEl!: HTMLElement;
+  private menuEl!: HTMLElement;
   private destListEl!: HTMLElement;
   private searchInput!: HTMLInputElement;
   private infoCardEl!: HTMLElement;
@@ -65,9 +96,10 @@ export class CampusHUD {
   private selectedBuildingId = '';
   private selectedFloor = '';
 
-  constructor(root: HTMLElement, engine: CampusEngine) {
+  constructor(root: HTMLElement, engine: CampusEngine, buildTime = '') {
     this.root = root;
     this.engine = engine;
+    this.buildTime = buildTime;
     this.destinations = engine.getDestinations();
     this.buildDOM();
     this.challenge = new WayfindingChallenge(root, engine, (msg) => this.showToast(msg));
@@ -76,13 +108,30 @@ export class CampusHUD {
     if (!new URLSearchParams(window.location.search).has('test')) this.showWelcome();
   }
 
+  /** 同一時間最多展開一張卡片：開啟其中一張就收起其餘 */
+  private closeOverlays(except?: 'drawer' | 'menu' | 'info' | 'quest' | 'near') {
+    if (except !== 'drawer') this.drawerEl.classList.add('hidden');
+    if (except !== 'menu') {
+      this.menuEl.classList.add('hidden');
+      this.root.querySelector('#btn-menu')?.setAttribute('aria-expanded', 'false');
+    }
+    if (except !== 'info') this.infoCardEl.classList.add('hidden');
+    if (except !== 'quest' && this.questOpen) {
+      this.questOpen = false;
+      this.questEl.classList.remove('expanded');
+    }
+    if (except !== 'near' && this.nearExpanded) {
+      this.nearExpanded = false;
+      this.root.querySelector('#near-tip')?.classList.remove('expanded');
+    }
+  }
+
   private openChallenge() {
     if (this.latestPlaytest?.active) {
-      this.showToast('🧪 試玩驗收結束後再玩挑戰');
+      this.showToast('試玩驗收結束後再玩挑戰');
       return;
     }
-    this.drawerEl.classList.add('hidden');
-    this.infoCardEl.classList.add('hidden');
+    this.closeOverlays();
     this.challenge.openMenu();
   }
 
@@ -98,15 +147,15 @@ export class CampusHUD {
         <h1 id="welcome-title">你要找明道中學的哪裡？</h1>
         <p class="welcome-step">先選你的學生角色（進入後也能隨時切換）：</p>
         <div class="welcome-gender" role="group" aria-label="選擇角色性別">
-          <button type="button" class="gender-btn ${current === 'male' ? 'active' : ''}" data-gender="male">👦 男同學</button>
-          <button type="button" class="gender-btn ${current === 'female' ? 'active' : ''}" data-gender="female">👧 女同學</button>
+          <button type="button" class="gender-btn ${current === 'male' ? 'active' : ''}" data-gender="male">${ico('user', 16)} 男同學</button>
+          <button type="button" class="gender-btn ${current === 'female' ? 'active' : ''}" data-gender="female">${ico('user', 16)} 女同學</button>
         </div>
         <button class="welcome-search" id="welcome-search">輸入班級、教室或處室，例如 國三8</button>
         <div class="welcome-quick">
           ${quick.map((q) => `<button data-id="${q.id}"><strong>${q.label}</strong><span>${q.dest!.floorsLabel ?? ''}</span></button>`).join('')}
         </div>
         <div class="welcome-more">
-          <button class="welcome-free" id="welcome-game">🎮 玩找路挑戰</button>
+          <button class="welcome-free" id="welcome-game">玩找路挑戰</button>
           <button class="welcome-free" id="welcome-free">開始逛校園</button>
         </div>
         <p class="welcome-help">${
@@ -130,6 +179,7 @@ export class CampusHUD {
     });
     el.querySelector('#welcome-search')!.addEventListener('click', () => {
       close();
+      this.closeOverlays('drawer');
       this.drawerEl.classList.remove('hidden');
       this.searchInput.focus();
     });
@@ -144,13 +194,11 @@ export class CampusHUD {
 
   private buildDOM() {
     const spawnLabel = LANDMARKS.find((l) => l.isSpawn)?.name ?? '起點';
+    const verText = this.buildTime ? `版本 ${this.buildTime}` : '開發版';
     this.root.innerHTML = `
       <div class="hud-card minimap-wrap">
-        <canvas class="minimap-canvas" width="220" height="186" title="點擊開啟建築清單"></canvas>
-        <div class="minimap-label">
-          <span>${CAMPUS_META.name.replace('臺中市私立', '').replace('高級', '')}（北↑）</span>
-          <span id="coord-readout">${Math.round(CAMPUS_META.spawn.x)}, ${Math.round(CAMPUS_META.spawn.z)}</span>
-        </div>
+        <canvas class="minimap-canvas" width="220" height="186" title="點擊搜尋地方"></canvas>
+        <div class="minimap-note" title="${CAMPUS_META.layoutNote}">位置依官方地圖推估，非實測</div>
       </div>
 
       <div class="hud-card quest-card" id="quest-card"></div>
@@ -158,30 +206,44 @@ export class CampusHUD {
       <div class="hud-card playtest-result hidden" id="playtest-result"></div>
 
       <div class="top-right">
-        <div class="btn-row">
-          <button class="hud-btn primary" id="btn-search">🔍 找處室 / 建築</button>
-          <button class="hud-btn" id="btn-challenge">🎮 找路挑戰</button>
-          <button class="hud-btn" id="btn-playtest">🧪 試玩驗收</button>
-          <button class="hud-btn" id="btn-hints">🙈 關閉提示</button>
-          <button class="hud-btn" id="btn-weather" title="切換晴天、陰天、下雨、傍晚">☀️ 晴天</button>
-          <button class="hud-btn" id="btn-gate" title="回到 ${spawnLabel}">⟲ 回校門</button>
-        </div>
-        <div class="status-badge" title="${CAMPUS_META.layoutNote}">⚠ 位置依官方地圖推估，非實測</div>
+        <button class="hud-btn primary" id="btn-search" aria-label="找地方">${ico('search', 16)}<span>找地方</span></button>
+        <button class="hud-btn icon-pill" id="btn-menu" aria-label="選單" aria-expanded="false" aria-controls="menu-panel">${ico('menu', 18)}<span>選單</span></button>
       </div>
 
-      <div class="hud-card drawer hidden" id="search-drawer">
-        <input class="search-input" id="search-input" type="text" placeholder="搜尋：國三8、第五電腦教室、學務處、廁所…" />
-        <div class="dest-list" id="dest-list"></div>
+      <div class="hud-card menu-panel hidden" id="menu-panel" role="dialog" aria-label="功能選單">
+        <div class="menu-head">
+          <span>功能選單</span>
+          <span class="menu-coord" id="coord-readout">${Math.round(CAMPUS_META.spawn.x)}, ${Math.round(CAMPUS_META.spawn.z)}</span>
+        </div>
+        <div class="menu-grid">
+          <button class="menu-item" id="btn-challenge">${ico('compass', 16)}<span>找路挑戰</span></button>
+          <button class="menu-item" id="btn-playtest">${ico('flask', 16)}<span>試玩驗收</span></button>
+          <button class="menu-item" id="btn-hints">${ico('eyeOff', 16)}<span>關閉提示</span></button>
+          <button class="menu-item" id="btn-weather" title="切換晴天、陰天、下雨、傍晚">${ico('sun', 16)}<span>晴天</span></button>
+          <button class="menu-item" id="btn-gate" title="回到 ${spawnLabel}">${ico('home', 16)}<span>回校門</span></button>
+        </div>
         <div class="drawer-gender">
           <span>角色</span>
-          <button type="button" class="drawer-gbtn" data-gender="male">👦 男同學</button>
-          <button type="button" class="drawer-gbtn" data-gender="female">👧 女同學</button>
+          <button type="button" class="drawer-gbtn" data-gender="male">${ico('user', 14)} 男同學</button>
+          <button type="button" class="drawer-gbtn" data-gender="female">${ico('user', 14)} 女同學</button>
         </div>
         <label class="drawer-opt" title="轉動視角時加上輕微殘影（預設關閉，僅電腦版）">
           <input type="checkbox" id="opt-mblur" />
           <span>動態模糊（預設關閉）</span>
         </label>
-        <div class="drawer-opt" style="color:#dbe4ef;opacity:.92;font-size:12px;pointer-events:none">人物模型：fang</div>
+        <div class="menu-meta">
+          <div>位置依官方地圖推估，非實測</div>
+          <div class="menu-controls">WASD 移動 · Shift 衝刺 · Space 跳躍 · 拖曳/Q/E 轉視角 · 滾輪縮放</div>
+          <div>${verText} · 人物模型：fang</div>
+        </div>
+      </div>
+
+      <div class="hud-card drawer hidden" id="search-drawer">
+        <div class="drawer-head">
+          <input class="search-input" id="search-input" type="text" placeholder="搜尋：國三8、學務處、圖書館、廁所…" />
+          <button type="button" class="hud-btn drawer-close" id="btn-drawer-close" aria-label="關閉搜尋">${ico('close', 16)}</button>
+        </div>
+        <div class="dest-list" id="dest-list"></div>
       </div>
 
       <div class="hud-card info-card hidden" id="info-card"></div>
@@ -190,18 +252,14 @@ export class CampusHUD {
 
       <div class="hud-card nav-banner" id="nav-banner">
         <span class="dot" id="nav-dot"></span>
-        <span class="nav-name"><span class="nav-label">導航中：</span><strong>--</strong></span>
+        <span class="nav-name"><span class="nav-label">前往：</span><strong>--</strong></span>
         <span id="nav-dist">-- m</span>
-        <button id="btn-auto" class="nav-auto">🚶 帶我走</button>
-        <button id="btn-steps">怎麼走</button>
-        <button id="btn-clear-nav">取消</button>
+        <button id="btn-auto" class="nav-auto">${ico('play', 14)}<span>帶我走</span></button>
+        <button id="btn-steps">${ico('list', 14)}<span>怎麼走</span></button>
+        <button id="btn-clear-nav">${ico('close', 14)}<span>取消</span></button>
       </div>
 
       <div class="hud-card toast" id="toast"></div>
-
-      <div class="hud-card controls-hint">
-        WASD 移動 · Shift 衝刺 · Space 跳躍 · 拖曳/Q/E 轉視角 · 滾輪縮放
-      </div>
 
       <div class="joy-pad" id="joy-pad">
         <div class="joy-tip" id="joy-tip">按住圓盤往前推，就能走路</div>
@@ -213,6 +271,7 @@ export class CampusHUD {
     this.minimapCanvas = this.root.querySelector('.minimap-canvas')!;
     this.minimapCtx = this.minimapCanvas.getContext('2d')!;
     this.drawerEl = this.root.querySelector('#search-drawer')!;
+    this.menuEl = this.root.querySelector('#menu-panel')!;
     this.destListEl = this.root.querySelector('#dest-list')!;
     this.searchInput = this.root.querySelector('#search-input')!;
     this.infoCardEl = this.root.querySelector('#info-card')!;
@@ -224,54 +283,70 @@ export class CampusHUD {
 
     this.root.querySelector('#btn-search')!.addEventListener('click', () => {
       if (this.latestPlaytest?.active) {
-        this.showToast('🧪 試玩驗收中已停用搜尋提示');
+        this.showToast('試玩驗收中已停用搜尋提示');
         return;
       }
-      this.drawerEl.classList.toggle('hidden');
-      if (!this.drawerEl.classList.contains('hidden')) this.searchInput.focus();
+      const willOpen = this.drawerEl.classList.contains('hidden');
+      this.closeOverlays(willOpen ? 'drawer' : undefined);
+      this.drawerEl.classList.toggle('hidden', !willOpen);
+      if (willOpen) this.searchInput.focus();
+    });
+    this.root.querySelector('#btn-drawer-close')!.addEventListener('click', () => {
+      this.drawerEl.classList.add('hidden');
+    });
+    this.root.querySelector('#btn-menu')!.addEventListener('click', (e) => {
+      const willOpen = this.menuEl.classList.contains('hidden');
+      this.closeOverlays(willOpen ? 'menu' : undefined);
+      this.menuEl.classList.toggle('hidden', !willOpen);
+      (e.currentTarget as HTMLElement).setAttribute('aria-expanded', willOpen ? 'true' : 'false');
     });
     this.root.querySelector('#btn-weather')!.addEventListener('click', (e) => {
       const all = Object.keys(WEATHER_LABEL) as Weather[];
       const next = all[(all.indexOf(this.engine.getWeather()) + 1) % all.length];
       this.engine.setWeather(next);
-      (e.currentTarget as HTMLElement).textContent = WEATHER_LABEL[next];
+      const label = WEATHER_LABEL[next].replace(/^\S+\s*/, '');
+      (e.currentTarget as HTMLElement).innerHTML = `${ico('sun', 16)}<span>${label}</span>`;
     });
     this.root.querySelector('#btn-playtest')!.addEventListener('click', () => {
       if (this.latestPlaytest?.active) {
+        this.closeOverlays();
         this.engine.finishPlaytestEarly();
         return;
       }
       const ok = this.engine.startPlaytest(5);
       if (ok) {
-        this.drawerEl.classList.add('hidden');
-        this.infoCardEl.classList.add('hidden');
-        this.showToast('🧪 試玩驗收開始：已關閉提示，請依序走到 5 個目的地');
+        this.closeOverlays();
+        this.showToast('試玩驗收開始：已關閉提示，請依序走到 5 個目的地');
       }
     });
     this.minimapCanvas.addEventListener('click', () => {
       if (this.challenge.active) return;
       if (this.latestPlaytest?.active) {
-        this.showToast('🧪 試玩驗收中已停用建築清單');
+        this.showToast('試玩驗收中已停用建築清單');
         return;
       }
-      this.drawerEl.classList.toggle('hidden');
+      const willOpen = this.drawerEl.classList.contains('hidden');
+      this.closeOverlays(willOpen ? 'drawer' : undefined);
+      this.drawerEl.classList.toggle('hidden', !willOpen);
+      if (willOpen) this.searchInput.focus();
     });
     this.root.querySelector('#btn-gate')!.addEventListener('click', () => {
       const spawnId = LANDMARKS.find((l) => l.isSpawn)?.id ?? this.destinations[0]?.id;
       if (spawnId) this.engine.teleportTo(spawnId);
+      this.closeOverlays();
     });
     this.root.querySelector('#btn-hints')!.addEventListener('click', () => {
       if (this.latestPlaytest?.active) {
-        this.showToast('🧪 試玩驗收期間無法開啟提示');
+        this.showToast('試玩驗收期間無法開啟提示');
         return;
       }
       const next = !this.engine.isHintsEnabled();
       this.engine.setHintsEnabled(next);
-      this.showToast(next ? '👁 已開啟導航提示' : '🙈 已關閉導航提示（記憶找路模式）');
+      this.showToast(next ? '已開啟導航提示' : '已關閉導航提示（記憶找路模式）');
     });
     this.root.querySelector('#btn-auto')!.addEventListener('click', () => {
       if (this.engine.toggleAutoWalk()) {
-        this.infoCardEl.classList.add('hidden');
+        this.closeOverlays();
         this.showToast('沿路線帶你走，想自己走就推搖桿或按方向鍵');
       }
     });
@@ -473,9 +548,10 @@ export class CampusHUD {
 
   public showInfoCard(dest: DestinationItem, arrived = false) {
     if (this.latestPlaytest?.active) {
-      this.showToast(`✅ 已抵達「${dest.name}」`);
+      this.showToast(`已抵達「${dest.name}」`);
       return;
     }
+    this.closeOverlays('info');
     const floorsHtml = dest.floorDirectory
       ? Object.entries(dest.floorDirectory)
           .map(([f, desc]) => `<div><strong>${f}</strong>：${desc}</div>`)
@@ -483,7 +559,7 @@ export class CampusHUD {
       : '';
     this.infoCardEl.innerHTML = `
       <div class="info-header">
-        <h3>${arrived ? '📍 到了，' : ''}${dest.name}</h3>
+        <h3>${arrived ? '已抵達：' : ''}${dest.name}</h3>
         <span class="grade-pill grade-${dest.dataGrade}">外觀資料 ${dest.dataGrade}</span>
       </div>
       <div style="font-size:12px;line-height:1.45">${dest.summary}</div>
@@ -493,9 +569,9 @@ export class CampusHUD {
         <button class="hud-btn" id="info-close">關閉</button>
         ${
           arrived
-            ? '<button class="hud-btn primary" id="info-next">🔍 找下一個地方</button>'
-            : `<button class="hud-btn" id="info-guide">🧭 設為導航</button>
-        <button class="hud-btn primary" id="info-tp">${dest.kind === 'room' ? '✦ 從這裡出發' : '✦ 傳送至此'}</button>`
+            ? `<button class="hud-btn primary" id="info-next">${ico('search', 14)}<span>找下一個地方</span></button>`
+            : `<button class="hud-btn" id="info-guide">${ico('compass', 14)}<span>設為導航</span></button>
+        <button class="hud-btn primary" id="info-tp">${dest.kind === 'room' ? '從這裡出發' : '傳送至此'}</button>`
         }
       </div>
     `;
@@ -511,6 +587,7 @@ export class CampusHUD {
     });
     this.infoCardEl.querySelector('#info-guide')?.addEventListener('click', () => {
       this.engine.setTarget(dest.id);
+      this.infoCardEl.classList.add('hidden'); // 收起卡片，才不會蓋住手機搖桿
     });
     this.infoCardEl.querySelector('#info-tp')?.addEventListener('click', () => {
       this.engine.teleportTo(dest.id);
@@ -528,6 +605,7 @@ export class CampusHUD {
   private showSteps() {
     const steps = this.engine.getRouteSteps();
     if (!steps.length) return;
+    this.closeOverlays('info');
     this.infoCardEl.innerHTML = `
       <div class="info-header"><h3>從這裡怎麼走</h3></div>
       <ol class="route-steps">${steps.map((s) => `<li>${s}</li>`).join('')}</ol>
@@ -616,7 +694,7 @@ export class CampusHUD {
     this.latestPlaytest = state;
     const playBtn = this.root.querySelector('#btn-playtest') as HTMLButtonElement | null;
     if (playBtn) {
-      playBtn.textContent = state.active ? '🧪 結束驗收' : '🧪 試玩驗收';
+      playBtn.innerHTML = `${ico('flask', 16)}<span>${state.active ? '結束驗收' : '試玩驗收'}</span>`;
       playBtn.classList.toggle('active-test', state.active);
     }
 
@@ -686,13 +764,13 @@ export class CampusHUD {
         <div class="pt-scenario">${cur?.scenario ?? ''}</div>
         ${
           cur?.hintRevealed
-            ? `<div class="pt-hint">💡 提示（已紀錄使用提示）：${cur.hint}</div>`
+            ? `<div class="pt-hint">${ico('bulb', 13)} 提示（已紀錄使用提示）：${cur.hint}</div>`
             : ''
         }
         <div class="pt-sub">每題從第一校門出發 · 僅存本機（不含姓名）</div>
         <div class="pt-actions">
-          <button class="hud-btn primary pt-btn" id="pt-arrived" ${state.awaitingNext ? 'disabled' : ''}>📍 我到了</button>
-          <button class="hud-btn pt-btn" id="pt-hint" ${cur?.hintRevealed || state.awaitingNext ? 'disabled' : ''}>💡 提示</button>
+          <button class="hud-btn primary pt-btn" id="pt-arrived" ${state.awaitingNext ? 'disabled' : ''}>${ico('pin', 14)}<span>我到了</span></button>
+          <button class="hud-btn pt-btn" id="pt-hint" ${cur?.hintRevealed || state.awaitingNext ? 'disabled' : ''}>${ico('bulb', 14)}<span>提示</span></button>
         </div>
         <div class="pt-actions">
           <button class="hud-btn pt-btn" id="pt-skip" ${state.awaitingNext ? 'disabled' : ''}>跳過</button>
@@ -756,7 +834,7 @@ export class CampusHUD {
         <div class="info-actions">
           <button class="hud-btn" id="pt-close">關閉</button>
           <button class="hud-btn" id="pt-retry">再測一次</button>
-          <button class="hud-btn primary" id="pt-download">⬇ 下載紀錄 JSON</button>
+          <button class="hud-btn primary" id="pt-download">${ico('download', 14)}<span>下載紀錄 JSON</span></button>
         </div>
       `;
       this.playtestResultEl.querySelector('#pt-close')!.addEventListener('click', () => {
@@ -815,7 +893,7 @@ export class CampusHUD {
     a.download = `mingdao-playtest-${ts}.json`;
     a.click();
     window.setTimeout(() => URL.revokeObjectURL(url), 1000);
-    this.showToast('⬇ 已下載匿名試玩紀錄（僅存本機）');
+    this.showToast('已下載匿名試玩紀錄（僅存本機）');
   }
 
   public showToast(msg: string) {
@@ -829,21 +907,45 @@ export class CampusHUD {
 
   private nearKey = '';
 
-  /** 走近大樓時跳出棟名和這一層有哪些教室，點開看各樓。場景裡不放立牌，免得擋路 */
+  /** 走進新的一棟／換樓層時出現約 4 秒再收成小標籤，點開看各樓或詳情 */
   private updateNearTip(snap: EngineSnapshot) {
     const tip = this.root.querySelector<HTMLElement>('#near-tip')!;
     const testing = this.latestPlaytest?.active || !!this.root.querySelector('.playtest-result:not(.hidden)');
-    const covered = [this.infoCardEl, this.drawerEl].some((e) => !e.classList.contains('hidden'));
+    const covered = [this.infoCardEl, this.drawerEl, this.menuEl].some((e) => !e.classList.contains('hidden')) || this.questOpen;
     const b = testing || covered ? null : this.engine.detectNearestBuilding(12);
     tip.classList.toggle('hidden', !b);
-    if (!b) return;
+    if (!b) {
+      this.nearKey = '';
+      this.nearExpanded = false;
+      tip.classList.remove('expanded');
+      window.clearTimeout(this.nearTimer);
+      return;
+    }
     const floor = floorAt(b.id, snap.player.y);
     const key = `${b.id}/${floor}`;
     if (key === this.nearKey) return;
     this.nearKey = key;
     const names = roomDirectory(b.id)[floor];
-    tip.innerHTML = `<strong>${b.name}</strong> ${floor}<span class="near-rooms">${names ? shortenNames(names.split('、')) : '這一層沒有標示教室'}</span><span class="near-more">看各樓 ›</span>`;
+    tip.innerHTML = `<div class="near-head"><strong>${b.name}</strong><span>${floor}</span><span class="near-caret">›</span></div><div class="near-body"><span class="near-rooms">${names ? shortenNames(names.split('、')) : '這一層沒有標示教室'}</span><span class="near-more">點一下看各樓</span></div>`;
+    this.nearExpanded = true;
+    tip.classList.add('expanded');
+    window.clearTimeout(this.nearTimer);
+    this.nearTimer = window.setTimeout(() => {
+      this.nearExpanded = false;
+      tip.classList.remove('expanded');
+    }, 4000);
     tip.onclick = () => {
+      if (!this.nearExpanded) {
+        this.closeOverlays('near');
+        this.nearExpanded = true;
+        tip.classList.add('expanded');
+        window.clearTimeout(this.nearTimer);
+        this.nearTimer = window.setTimeout(() => {
+          this.nearExpanded = false;
+          tip.classList.remove('expanded');
+        }, 5000);
+        return;
+      }
       const dest = this.destinations.find((d) => d.id === b.id);
       if (dest) this.showInfoCard(dest);
     };
@@ -856,12 +958,12 @@ export class CampusHUD {
     coord.textContent = `${Math.round(snap.player.x)}, ${Math.round(snap.player.z)}`;
 
     const hintsBtn = this.root.querySelector('#btn-hints') as HTMLButtonElement;
-    hintsBtn.textContent = snap.hintsEnabled ? '🙈 關閉提示' : '👁 開啟提示';
+    hintsBtn.innerHTML = `${ico(snap.hintsEnabled ? 'eyeOff' : 'eye', 16)}<span>${snap.hintsEnabled ? '關閉提示' : '開啟提示'}</span>`;
     hintsBtn.classList.toggle('muted', !snap.hintsEnabled);
 
     const guideOff = this.latestPlaytest?.active || !snap.hintsEnabled || !snap.target || snap.target.routeDistance < 1.5;
     for (const id of ['#btn-steps', '#btn-auto']) this.root.querySelector<HTMLElement>(id)!.style.display = guideOff ? 'none' : '';
-    this.root.querySelector('#btn-auto')!.textContent = snap.autoWalking ? '⏸ 停下' : '🚶 帶我走';
+    this.root.querySelector('#btn-auto')!.innerHTML = `${ico(snap.autoWalking ? 'pause' : 'play', 14)}<span>${snap.autoWalking ? '停下' : '帶我走'}</span>`;
     if (this.latestPlaytest?.active) {
       const cur = this.latestPlaytest.stops[this.latestPlaytest.currentIndex];
       this.navBannerEl.style.display = 'flex';
@@ -874,7 +976,7 @@ export class CampusHUD {
       const distEl = this.navBannerEl.querySelector('#nav-dist')!;
       const dotEl = this.navBannerEl.querySelector('#nav-dot') as HTMLElement;
       const here = snap.target.routeDistance < 1.5;
-      this.navBannerEl.querySelector('.nav-label')!.textContent = here ? '已抵達：' : '導航中：';
+      this.navBannerEl.querySelector('.nav-label')!.textContent = here ? '已抵達：' : '前往：';
       if (here) {
         distEl.textContent = '';
         dotEl.style.visibility = 'hidden';
@@ -889,35 +991,47 @@ export class CampusHUD {
       this.navBannerEl.style.display = 'none';
     }
 
-    // Quest progress card (guarded against missing ids when layout changes)
+    // 打卡清單：預設收成一行進度，點開才展開
     const activeQuestIds = QUEST_ORDER.filter((id) => this.destinations.some((x) => x.id === id));
     const doneCount = activeQuestIds.filter((id) => snap.questCompletedIds.includes(id)).length;
     const canTp = !this.latestPlaytest?.active && !this.challenge.active;
     const html = `
-      <div class="quest-title">
-        <span>打卡路線</span>
-        <span>${doneCount}/${activeQuestIds.length}</span>
-      </div>
+      <button type="button" class="quest-title" id="quest-toggle" aria-expanded="${this.questOpen ? 'true' : 'false'}">
+        <span class="quest-label">${ico('flag', 13)} 打卡 ${doneCount}/${activeQuestIds.length}</span>
+        <span class="quest-caret">${this.questOpen ? '▾' : '▸'}</span>
+      </button>
+      <div class="quest-list">
       ${activeQuestIds
         .map((id) => {
           const d = this.destinations.find((x) => x.id === id)!;
           const done = snap.questCompletedIds.includes(id);
-          return `<div class="quest-item ${done ? 'done' : ''}" data-qid="${id}"><span class="quest-name">${done ? '✓' : '◇'} ${d.name}</span>${canTp && snap.unlockedWaypointIds.includes(id) ? `<button class="quest-tp" data-tp="${id}" title="傳送到${d.name}">✦ 傳送</button>` : ''}</div>`;
+          return `<div class="quest-item ${done ? 'done' : ''}" data-qid="${id}"><span class="quest-name">${done ? '✓' : '·'} ${d.name}</span>${canTp && snap.unlockedWaypointIds.includes(id) ? `<button class="quest-tp" data-tp="${id}" title="傳送到${d.name}">傳送</button>` : ''}</div>`;
         })
         .join('')}
+      </div>
     `;
     this.drawMinimap(snap);
     if (html === this.questHtml) return; // 內容沒變就不重建，按鈕才不會在按下的瞬間被換掉
     this.questHtml = html;
     this.questEl.innerHTML = html;
+    this.questEl.classList.toggle('expanded', this.questOpen);
+    this.questEl.querySelector('#quest-toggle')?.addEventListener('click', () => {
+      const willOpen = !this.questOpen;
+      this.closeOverlays(willOpen ? 'quest' : undefined);
+      this.questOpen = willOpen;
+      this.questEl.classList.toggle('expanded', willOpen);
+      this.questEl.querySelector('#quest-toggle')?.setAttribute('aria-expanded', willOpen ? 'true' : 'false');
+    });
     this.questEl.querySelectorAll<HTMLElement>('.quest-tp').forEach((el) => {
       el.addEventListener('click', (e) => {
         e.stopPropagation();
+        this.closeOverlays();
         this.warpTo(el.dataset.tp!);
       });
     });
     this.questEl.querySelectorAll('.quest-item').forEach((el) => {
       el.addEventListener('click', () => {
+        this.closeOverlays();
         this.engine.setTarget(el.getAttribute('data-qid')!);
       });
     });

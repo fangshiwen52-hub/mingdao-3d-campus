@@ -29,11 +29,6 @@ const engine = new CampusEngine(canvasRoot, {
   },
 });
 
-hud = new CampusHUD(hudRoot, engine);
+hud = new CampusHUD(hudRoot, engine, __BUILD_TIME__);
 hud.update(engine.getSnapshotPublic());
 hud.updatePlaytest(engine.getPlaytestState());
-
-const version = document.createElement('div');
-version.className = 'build-version';
-version.textContent = `版本 ${__BUILD_TIME__}`;
-document.body.append(version);
