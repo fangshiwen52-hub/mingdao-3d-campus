@@ -110,21 +110,21 @@ function weather(g, w, h, key) {
 function relief(c, w, h, lit, key) {
   const heightCanvas = cv(w, h, g => {
     g.fillStyle = '#9a9a9a'; g.fillRect(0, 0, w, h);
-    g.globalAlpha = 'aLBm'.includes(key) ? .75 : .28; // 壓低粉刷牆斑駁噪點，保留磚縫與格柵細節
-    g.filter = 'grayscale(1) contrast(1.35)';
+    g.globalAlpha = 'aLBm'.includes(key) ? .9 : .42; // 壓低粉刷牆斑駁噪點，強化磚縫、窗框與百葉斜光
+    g.filter = 'grayscale(1) contrast(1.5)';
     g.drawImage(c, 0, 0, w, h);
     g.filter = 'none'; g.globalAlpha = 1;
     if (key === 'L') return;
     for (const [x, y, W, H] of lit) {
-      g.fillStyle = '#ececec'; g.fillRect(x - 3, y - 3, W + 6, H + 6);
-      g.fillStyle = '#383838'; g.fillRect(x, y, W, H);
-      g.fillStyle = '#c0c0c0';
+      g.fillStyle = '#f2f2f2'; g.fillRect(x - 3, y - 3, W + 6, H + 6);
+      g.fillStyle = '#2c2c2c'; g.fillRect(x, y, W, H);
+      g.fillStyle = '#c8c8c8';
       const n = Math.max(1, Math.round(W / 50));
       for (let k = 1; k < n; k++) g.fillRect(x + W * k / n - 1.5, y, 3, H);
     }
   });
   const src = heightCanvas.getContext('2d').getImageData(0, 0, w, h).data;
-  const strength = 'gkeDG'.includes(key) ? 1.4 : 'aLBm'.includes(key) ? 2.6 : 1.8;
+  const strength = 'gkeDG'.includes(key) ? 1.8 : 'aLBm'.includes(key) ? 3.4 : 2.5;
   const normCanvas = cv(w, h, g => {
     const out = g.createImageData(w, h);
     const dst = out.data;
@@ -138,13 +138,14 @@ function relief(c, w, h, lit, key) {
         const tl = at(x - 1, y - 1), tc = at(x, y - 1), tr = at(x + 1, y - 1);
         const ml = at(x - 1, y),                         mr = at(x + 1, y);
         const bl = at(x - 1, y + 1), bc = at(x, y + 1), br = at(x + 1, y + 1);
+        // Three.js OpenGL 切線空間 +Y 朝上：dy = 下方減上方，綠色通道用 +dy 才不會上下顛倒
         const dx = ((tr + 2 * mr + br) - (tl + 2 * ml + bl)) * strength;
         const dy = ((bl + 2 * bc + br) - (tl + 2 * tc + tr)) * strength;
         const dz = 1.0;
         const inv = 1 / Math.hypot(dx, dy, dz);
         const idx = (y * w + x) * 4;
         dst[idx] = Math.round((-dx * inv * 0.5 + 0.5) * 255);
-        dst[idx + 1] = Math.round((-dy * inv * 0.5 + 0.5) * 255);
+        dst[idx + 1] = Math.round((dy * inv * 0.5 + 0.5) * 255);
         dst[idx + 2] = Math.round((dz * inv * 0.5 + 0.5) * 255);
         dst[idx + 3] = 255;
       }
@@ -171,7 +172,7 @@ export function makeMaterials() {
     const [a, lit] = draw(0), gloss = lit.length ? { roughness: 1, roughnessMap: sheet('#d9d9d9', glassy ? '#262626' : '#303030', lit, false, false) } : { roughness: .85 };
     // 切線空間法線貼圖：磚縫、窗框與百葉斜光更銳利；手機 LOW 檔自動關閉省記憶體與運算
     if (!LOW) {
-      const ns = glassy ? 0.55 : 0.9;
+      const ns = glassy ? 0.8 : 1.5;
       Object.assign(gloss, {
         normalMap: rep(relief(a, w * N, h, lit, key[0])),
         normalScale: new THREE.Vector2(ns, ns),
