@@ -1,5 +1,9 @@
 import campusLayout from '../data/mingdao-campus.json';
 import * as THREE from 'three';
+import { EffectComposer } from 'three/examples/jsm/postprocessing/EffectComposer.js';
+import { OutputPass } from 'three/examples/jsm/postprocessing/OutputPass.js';
+import { RenderPass } from 'three/examples/jsm/postprocessing/RenderPass.js';
+import { ShaderPass } from 'three/examples/jsm/postprocessing/ShaderPass.js';
 import {
   BUILDINGS,
   CAMPUS_META,
@@ -154,6 +158,9 @@ export class CampusEngine {
   private scene: THREE.Scene;
   private camera: THREE.PerspectiveCamera;
   private renderer: THREE.WebGLRenderer;
+  private composer: EffectComposer | null = null;
+  private colorGradePass: ShaderPass | null = null;
+  private usePost = false;
   private world!: CampusWorld;
   private nav!: CampusNav;
   private goals = new Map<string, { x: number; y: number; z: number }>();
@@ -295,6 +302,44 @@ export class CampusEngine {
     const campus = buildCampus(this.scene);
     this.world = campus.world;
     this.environment = buildEnvironment(this.scene, this.renderer, this.world);
+
+    // 桌面版啟用輕量後製色彩分級（觸控手機與自動降畫質時跳過直接渲染）
+    const isTouch = window.matchMedia('(pointer: coarse)').matches;
+    if (!isTouch) {
+      this.usePost = true;
+      this.composer = new EffectComposer(this.renderer);
+      this.composer.setPixelRatio(this.renderer.getPixelRatio());
+      this.composer.setSize(w, h);
+      this.composer.addPass(new RenderPass(this.scene, this.camera));
+      this.colorGradePass = new ShaderPass({
+        uniforms: {
+          tDiffuse: { value: null },
+          uContrast: { value: 1.1 },
+          uSaturation: { value: 1.06 },
+          uShadowTint: { value: new THREE.Vector3(0.96, 0.99, 1.05) },
+          uHighlightTint: { value: new THREE.Vector3(1.03, 1.01, 0.97) },
+        },
+        vertexShader:
+          'varying vec2 vUv; void main(){ vUv = uv; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.); }',
+        fragmentShader: `uniform sampler2D tDiffuse; uniform float uContrast, uSaturation; uniform vec3 uShadowTint, uHighlightTint; varying vec2 vUv;
+void main(){
+  vec4 tex = texture2D(tDiffuse, vUv);
+  vec3 c = max(tex.rgb, vec3(0.0));
+  // 線性空間以中性灰 0.18 做輕微對比，保留白牆純淨不死白
+  c = max(vec3(0.0), 0.18 + (c - 0.18) * uContrast);
+  float lum = dot(c, vec3(0.2126, 0.7152, 0.0722));
+  // 陰影微冷、亮部微暖分離，且不破壞紅招牌與藍跑道色相
+  float hi = smoothstep(0.08, 0.65, lum);
+  vec3 tint = mix(uShadowTint, uHighlightTint, hi);
+  c *= tint;
+  lum = dot(c, vec3(0.2126, 0.7152, 0.0722));
+  c = max(vec3(0.0), mix(vec3(lum), c, uSaturation));
+  gl_FragColor = vec4(c, tex.a);
+}`,
+      });
+      this.composer.addPass(this.colorGradePass);
+      this.composer.addPass(new OutputPass());
+    }
     this.nav = campus.nav;
     for (const d of this.destinations) {
       const p = this.nav.goalPoint(d.targetNodeId);
@@ -408,6 +453,10 @@ export class CampusEngine {
     this.camera.aspect = w / h;
     this.camera.updateProjectionMatrix();
     this.renderer.setSize(w, h);
+    if (this.composer) {
+      this.composer.setPixelRatio(this.renderer.getPixelRatio());
+      this.composer.setSize(w, h);
+    }
   };
 
   private handleKeyDown = (e: KeyboardEvent) => {
@@ -1294,7 +1343,16 @@ export class CampusEngine {
       this.emitSnapshot();
     }
 
-    this.renderer.render(this.scene, this.camera);
+    if (this.usePost && this.composer && this.colorGradePass && this.environment.getQualityLevel() === 0) {
+      const g = this.environment.getColorGrade();
+      this.colorGradePass.uniforms.uContrast.value = g.contrast;
+      this.colorGradePass.uniforms.uSaturation.value = g.saturation;
+      this.colorGradePass.uniforms.uShadowTint.value.set(...g.shadowTint);
+      this.colorGradePass.uniforms.uHighlightTint.value.set(...g.highlightTint);
+      this.composer.render();
+    } else {
+      this.renderer.render(this.scene, this.camera);
+    }
   };
 
   /** 開始或停止「帶我走」。關閉提示或試玩驗收時不提供，免得變成代答 */
@@ -1514,6 +1572,7 @@ export class CampusEngine {
     window.removeEventListener('keyup', this.handleKeyUp);
     this.routeMesh.geometry.dispose();
     (this.routeMesh.material as THREE.Material).dispose();
+    this.composer?.dispose();
     this.renderer.dispose();
   }
 }

@@ -4,9 +4,9 @@
 
 ## 最新狀態
 
-- **最後更新**：2027-01-01（05:10 +08:00）
-- **目前階段**：階段 3 — PR #1–#11 都已合併進 `main`（`64ef80a`，2027-01-01 07:41）。Claude 正在 `claude/playtest-fixes` 修早上的試玩回報。Antigravity 請從最新的 `main` 開新分支。
-- **人物由 Claude 接手**：使用者要求修背包穿模、走路姿勢與表情（`src/game/character.ts`）。Antigravity 請先不要改這個檔案，避免重複做。
+- **最後更新**：2027-01-01（15:02 +08:00）
+- **目前階段**：階段 5（擬真升級）— **PR #1–#14 都已合併進 `main`（`1bd19df`）**；Antigravity 於分支 `feat/threejs-visual-upgrade` 接手後續 3D 建模與材質升級（使用者 2027-01-01 14:59 明確交辦）。
+- **人物由 Claude 接手**：使用者要求修背包穿模、走路姿勢與表情（`src/game/character.ts`）。Antigravity 先不改這個檔案，避免衝突。
 - **資料真實度**：
   - 12 棟主建築配置已依 2026-10-01 官方校園地圖向量圖重建（比例與 OpenStreetMap 輪廓核對差約 0.7%，`layoutVerified: false`）。
   - 63 個編號地點（`src/data/places.ts`）與 10 個找路任務（`src/data/missions.ts`）已合併至 `main`。
@@ -32,7 +32,8 @@
 | 2026-12-31 | ChatGPT Plus + Claude | PR #6：新增 10 個找路任務與 `src/data/missions.ts`、核對 63 個地點 | `09d12e1` |
 | 2027-01-01 | **Antigravity** | **新分支 `feat/mission-playtest-and-rear-audit`（僅動負責檔案）**：① 試玩驗收模式改接 `src/data/missions.ts`（`drawMissions` 抽 5 題、每題回 `MISSION_START_ID` 重啟、進行中只顯示 `name`/`scenario` 且鎖定搜尋與提示、點 `💡 提示` 記為使用提示、`📍 我到了` 依建築多邊形外牆任一側偵測 + 下拉 + 12 個 `FLOOR_CHOICES`、送出後才顯示正解與 `completion`、匿名 JSON v2 含 `missionId`/`guessed`/`answer`/`usedHint`/`elapsedSec`/`pathPoints`）；② 空白搜尋預設只列建築與地標，`kind === 'place'` 顯示「地點」標籤不顯示外觀等級；③ 實走**明倫堂、明教樓、操場後方／中正台**與 `grandstair` 檢查霧氣與可視距離；④ 修復手機橫向 `844×390` 下任務卡與左下搖桿重疊問題（移至小地圖右側 `top: 8px; left: 140px`），並將手機 toast 下移避免蓋住座標與警示標章。 | 本分支 PR |
 | 2027-01-01 | Claude | PR #7：校車道、錯層連通道、美食街、外觀加強 | `acd4c5f` |
-| 2027-01-01 | Claude | 約 430 間教室與處室接上搜尋；併入 PR #8；修使用者第一輪試玩回報（見下） | `claude/campus-rooms` |
+| 2027-01-01 | Claude | PR #13–#14：修手機搖桿、樓梯方向、中正台、天橋、人物、牆面凹凸、4 種教室立面、明道樓/第一校門/明遠/明謹細節 | `1bd19df` |
+| 2027-01-01 | **Antigravity** | **新分支 `feat/threejs-visual-upgrade`（PR #18 修正＋合併 `origin/claude/new-character`）**：① 合併 `origin/claude/new-character`（`c044b99`）接入一體網格新人物；② `kit.js` 修正 Sobel 法線貼圖綠色通道方向（`-dy`→`+dy`，符合 Three.js OpenGL `+Y` 朝上），並強化磚縫、窗框與百葉斜光（`LOW` 手機仍關）；③ `environment.ts` 將樹葉簡化 SSS 移進光照計算（`lights_fragment_end`）並乘上日光亮度遮罩，陰影／陰天／雨天不發亮且不再受「減少動態效果」關閉；晴天曝光恢復 `0.9`，改由後製 `ColorGrade` 做對比與微冷陰影／微暖亮部分離（維持白牆、招牌紅、跑道藍）；④ 新增 `syncExtraEffects()`，自動降畫質（`level >= 1`）時關閉飄塵、光束與後製調色；4 道戶外光束改放校門／前庭／樹間開闊空域並隨日光傾斜；⑤ `buildSky()` 保留 `#include <tonemapping_fragment>` / `#include <colorspace_fragment>`，讓 Three.js 自動處理 `EffectComposer`、`PMREMGenerator` 與降級直接渲染三條路徑。驗證：`npm run build` 零錯誤；瀏覽器實景檢查 `1280×720`（晴天／陰天／下雨／傍晚）`ConsoleErrors = 0`（`docs/screenshots/pr18_after_gate_sunny.png`）；`walk.mjs` / `challenge.mjs` 與真顯卡 FPS：`未測`（本機無 Playwright，沙盒未開放幀數讀取）。 | PR #18 |
 
 ## 給 Antigravity：下一批工作（使用者 2027-01-01 00:41 的要求）
 
