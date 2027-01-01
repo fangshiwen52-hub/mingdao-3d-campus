@@ -142,7 +142,25 @@ const FACADES = {
   g(g, w, h) { const C = ['#4f656d', '#5c7278', '#83917f', '#6b8082', '#646f7d', '#8e9682', '#56706d', '#475c65']; for (let y = 0; y < 4; y++) for (let x = 0; x < 5; x++) { g.fillStyle = C[(R() * 8) | 0]; g.fillRect(x * 52, y * 64, 52, 64); g.fillStyle = 'rgba(225,240,248,.18)'; g.fillRect(x * 52, y * 64, 52, 24); } g.fillStyle = '#c2c7ca'; for (let x = 0; x <= 5; x++) g.fillRect(x * 51.2 - 2, 0, 4, h); for (let y = 0; y <= 4; y++) g.fillRect(0, y * 64 - 2, w, 4); return [[0, 0, w, h]]; },
   k(g, w, h) { g.fillStyle = '#152029'; g.fillRect(0, 0, w, h); for (let y = 0; y < 4; y++) for (let x = 0; x < 3; x++) { g.fillStyle = `hsl(205 ${22 + R() * 14}% ${17 + R() * 12}%)`; g.fillRect(x * 85 + 3, y * 64 + 3, 80, 58); } return [[0, 0, w, h]]; },
   B(g, w, h) { noise(g, w, h, '#ece4d3', .04, 800); g.fillStyle = '#c0a884'; g.fillRect(0, 150, w, 44); g.fillStyle = 'rgba(0,0,0,.08)'; g.fillRect(0, 194, w, 4); return []; },
-  D(g, w, h) { g.fillStyle = '#f4f4f1'; g.fillRect(0, 0, w, h); pane(g, 0, 14, 256, 128, '#141b22', '#35434e', '#59636b', 6); g.fillStyle = '#2a333b'; for (let x = 10; x < 256; x += 43) g.fillRect(x, 162, 24, 18); return [[0, 14, 256, 128]]; },
+  // 明道樓圓樓（對照圖 02）：深藍灰長條窗加清晰鋁框與直向分隔、玻璃反光感，以及下方整齊的小方孔通風窗帶
+  D(g, w, h) {
+    g.fillStyle = '#f2f2ee'; g.fillRect(0, 0, w, h);
+    g.fillStyle = '#20262c'; g.fillRect(0, 10, w, 134);
+    pane(g, 2, 14, 252, 126, '#1f2b35', '#4b6172', '#b9c0c6', 6, 1);
+    // 上下窗框壓條與橫向分割，避免遠看變成整片死黑
+    g.fillStyle = 'rgba(205,214,222,.55)'; g.fillRect(0, 44, w, 3);
+    g.fillStyle = '#c8cdd1'; for (let x = 0; x <= 256; x += 42.66) g.fillRect(x - 2, 12, 4, 130);
+    g.fillStyle = 'rgba(0,0,0,.38)'; g.fillRect(0, 144, w, 8);
+    g.fillStyle = '#d4d6d1'; g.fillRect(0, 152, w, 12);
+    // 小方孔灰框凹洞（立體感增強）
+    for (let x = 8; x < 252; x += 31) {
+      g.fillStyle = '#b4b8b5'; g.fillRect(x - 2, 170, 22, 22);
+      g.fillStyle = '#1f262c'; g.fillRect(x + 1, 173, 16, 16);
+      g.fillStyle = 'rgba(255,255,255,.16)'; g.fillRect(x - 2, 192, 22, 2);
+    }
+    g.fillStyle = 'rgba(0,0,0,.18)'; g.fillRect(0, 238, w, 18);
+    return [[2, 14, 252, 126]];
+  },
   e(g, w, h) { pane(g, 0, 0, 256, 256, '#2f6f86', '#8cc3cf', '#d6d9d6', 4, 3); g.fillStyle = '#b9b2a4'; g.fillRect(0, 226, w, 30); return [[0, 0, 256, 220]]; },
   d(g, w, h) { noise(g, w, h, '#575049', .06, 900); pane(g, 20, 40, 216, 190, '#1c262b', '#46565c', '#8a867e', 4, 2); return [[20, 40, 216, 190]]; },
   p(g, w, h) { noise(g, w, h, '#eeeeeb', .035, 900); return []; },
@@ -320,7 +338,7 @@ export function makeMaterials() {
     white: std({ map: grain('#f3f3f0', .035), roughness: 1, roughnessMap: rmap('#c8c8c8', .1) }), gray: std({ map: grain('#a3a5a5', .06), roughness: 1, roughnessMap: rmap('#dcdcdc', .14) }), tan: std({ map: grain('#bfb5a2', .06), roughness: 1, roughnessMap: rmap('#dcdcdc', .14) }), concrete: std({ map: tex(cv(256, 256, g => { noise(g, 256, 256, '#b1aca2', .08, 3000, 3); stain(g, 256, 256); })), roughness: 1, roughnessMap: rmap('#d6d6d6', .16) }),
     aged: std({ map: tex(cv(512, 512, g => { noise(g, 512, 512, '#e9e6dc', .05, 5000, 3); for (let i = 0; i < 90; i++) { const x = R() * 512, L = 60 + R() * 300, gr = g.createLinearGradient(0, 0, 0, L); gr.addColorStop(0, `rgba(96,90,76,${.05 + R() * .1})`); gr.addColorStop(1, 'rgba(96,90,76,0)'); g.fillStyle = gr; g.fillRect(x, 0, 2 + R() * 9, L); } })), roughness: 1, roughnessMap: rmap('#dadada', .18) }),
     acface: std({ map: tex(cv(128, 96, g => { g.fillStyle = '#dcdcd6'; g.fillRect(0, 0, 128, 96); g.fillStyle = '#5d6262'; g.beginPath(); g.arc(50, 48, 36, 0, 7); g.fill(); g.strokeStyle = '#c9cbc6'; g.lineWidth = 2.5; for (let r = 8; r < 36; r += 7) { g.beginPath(); g.arc(50, 48, r, 0, 7); g.stroke(); } g.fillStyle = '#c4c5bf'; g.fillRect(96, 10, 24, 76); })), roughness: .62, metalness: .15 }),
-    neutral: std({ map: grain('#dddcd8', .04), roughness: 1, roughnessMap: rmap('#d8d8d8', .12) }), darkglass: std({ color: 0x1c2831, roughness: .09, metalness: .28, envMapIntensity: 1.7 }), slabUnder: std({ color: 0xd4d3ce }), floor: std({ map: tex(cv(256, 256, g => { noise(g, 256, 256, '#a9aca9', .06, 1500); g.strokeStyle = 'rgba(60,60,60,.25)'; for (let i = 0; i <= 4; i++) { g.strokeRect(i * 64, -1, 64, 258); g.strokeRect(-1, i * 64, 258, 64); } })), roughness: 1, roughnessMap: rmap('#cccccc', .16) }),
+    neutral: std({ map: grain('#dddcd8', .04), roughness: 1, roughnessMap: rmap('#d8d8d8', .12) }), mdCorridor: std({ color: 0x5c646d, roughness: .94 }), darkglass: std({ color: 0x1c2831, roughness: .09, metalness: .28, envMapIntensity: 1.7 }), slabUnder: std({ color: 0xd4d3ce }), floor: std({ map: tex(cv(256, 256, g => { noise(g, 256, 256, '#a9aca9', .06, 1500); g.strokeStyle = 'rgba(60,60,60,.25)'; for (let i = 0; i <= 4; i++) { g.strokeRect(i * 64, -1, 64, 258); g.strokeRect(-1, i * 64, 258, 64); } })), roughness: 1, roughnessMap: rmap('#cccccc', .16) }),
     roof: std({ map: grain('#b9bcbc', .06), roughness: 1, roughnessMap: rmap('#dddddd', .15) }), roofdark: std({ color: 0x2c3338, roughness: .55, metalness: .15 }), rooflight: std({ map: tex(cv(128, 128, g => { g.fillStyle = '#e4e6e5'; g.fillRect(0, 0, 128, 128); g.fillStyle = 'rgba(0,0,0,.09)'; for (let i = 0; i < 128; i += 16) g.fillRect(i, 0, 3, 128); })), roughness: .42, metalness: .12 }),
     metalroof: std({ roughness: .38, metalness: .48, envMapIntensity: 1.35, map: tex(cv(256, 256, g => { g.fillStyle = '#66848d'; g.fillRect(0, 0, 256, 256); for (let i = 0; i < 256; i += 16) { g.fillStyle = 'rgba(255,255,255,.16)'; g.fillRect(i, 0, 2, 256); g.fillStyle = 'rgba(0,0,0,.16)'; g.fillRect(i + 2, 0, 2, 256); } })), side: THREE.DoubleSide }),
     carwhite: std({ color: 0xe9ebec, roughness: .22, metalness: .25, envMapIntensity: 1.3 }), cargray: std({ color: 0x7e858b, roughness: .22, metalness: .35, envMapIntensity: 1.3 }), cardark: std({ color: 0x2b3036, roughness: .22, metalness: .35, envMapIntensity: 1.3 }),
