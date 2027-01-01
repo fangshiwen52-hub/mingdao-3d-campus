@@ -314,16 +314,20 @@ export function buildWorld(D, scene, roomKind = () => 0) { // roomKind(x, z, y)�
       for (let k = 0; k < 7; k++) {
         const A = q(k / 7), E = q((k + 1) / 7);
         S.wall((k === 0 || k === 6 ? 'ac' : k > 1 && k < 5 ? 'ad' : 'a') + '*', A, E, 0, top, [0, 0, 1, 0, 1, 1, 0, 1]);
-        // 拱圈內側立體弧邊（僅電腦版 !LOW），讓磚面退後、白拱邊投下真實陰影
+        // 拱圈內側平滑 16 段立體弧邊（使用 S.quad 依右手法則產生正確朝外法線，完全無階梯鋸齒）
         if (!LOW) {
           const mid = q((k + .5) / 7), rx = bw * (108 / 256), ry = top * (108 / 576), archY = top * (1 - 128 / 576);
-          for (let s = 0; s < 10; s++) {
-            const tm = Math.PI * (s + .5) / 10;
-            const segL = Math.max(.25, Math.hypot(Math.sin(tm) * rx, Math.cos(tm) * ry) * (Math.PI / 10) * 1.15);
-            const sx = mid[0] + u[0] * Math.cos(tm) * rx + N[0] * .22;
-            const sz = mid[1] + u[1] * Math.cos(tm) * rx + N[1] * .22;
-            const sy = archY + Math.sin(tm) * ry;
-            S.box('white', sx, sz, segL, .48, sy - .1, sy + .12, ...u);
+          const pad = .26, dIn = -.02, dOut = .42, segs = 16;
+          const pt3 = (t, ex, ey, d) => [mid[0] + u[0] * Math.cos(t) * ex + N[0] * d, archY + Math.sin(t) * ey, mid[1] + u[1] * Math.cos(t) * ex + N[1] * d];
+          for (let s = 0; s < segs; s++) {
+            const t0 = Math.PI * s / segs, t1 = Math.PI * (s + 1) / segs;
+            const i0 = pt3(t0, rx, ry, dOut), i1 = pt3(t1, rx, ry, dOut);
+            const o0 = pt3(t0, rx + pad, ry + pad * (ry / rx), dOut), o1 = pt3(t1, rx + pad, ry + pad * (ry / rx), dOut);
+            const ib0 = pt3(t0, rx, ry, dIn), ib1 = pt3(t1, rx, ry, dIn);
+            const ob0 = pt3(t0, rx + pad, ry + pad * (ry / rx), dIn), ob1 = pt3(t1, rx + pad, ry + pad * (ry / rx), dIn);
+            S.quad('white', i0, i1, o1, o0);
+            S.quad('neutral', i0, ib0, ib1, i1);
+            S.quad('white', ob0, o0, o1, ob1);
           }
         }
       }
