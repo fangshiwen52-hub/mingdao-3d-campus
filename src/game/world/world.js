@@ -319,7 +319,7 @@ export function buildWorld(D, scene) {
       // 沒有地下室的樓梯，一樓上行梯段底下封起來，免得留一個用途不明的空洞
       if (kb === 0) bx('white', (x0 + m) / 2, z1 - .12, m - x0, .1, 0, h - .3);
       const top = l.levels * h - (l.inner ? .3 : 0); for (const [x, a, b] of [[m, T + .05, z1 - .1], [x0, z0, z1], [x1, z0, z1]]) bx('white', x, (a + b) / 2, .18, b - a, kb * h, x === m ? l.levels * h - h + 1.1 : top, [kb * h, top]);
-      if (kb < 0 && !l.inner) bx('white', m, z0, x1 - x0, .18, kb * h, 0); if (l.inner) bx('white', m, z0, x1 - x0, .18, kb * h, top); if (!l.inner || l.cap) S.prism([P(x0, z0), P(x1, z0), P(x1, z1), P(x0, z1)], top - .28, top, 'white', 'roof', 'slabUnder');
+      if (kb < 0 && !l.inner) bx('white', m, z0, x1 - x0, .18, kb * h, 0); if (l.inner) bx('white', m, z0, x1 - x0, .18, kb * h, top); if (!l.inner || l.cap) { const q = [P(x0, z0), P(x1, z0), P(x1, z1), P(x0, z1)]; S.prism(q, top - .28, top, 'white', 'roof', 'slabUnder'); slabs.push(boxed(q, top - .28)); }
       if (l.shaft) bx('white', m, (z0 + z1) / 2, x1 - x0, z1 - z0, l.levels * h - .3, l.shaft * h); // 只往下的樓梯：上面各樓填實，不留洞
       if (l.back) bx('white', m, z0 + .05, x1 - x0, .1, 0, top);
       bx('metal', (m + x1) / 2, z1, x1 - m, .08, (l.levels - 1) * h + .2, (l.levels - 1) * h + 1.1);
@@ -400,7 +400,7 @@ export function buildWorld(D, scene) {
   for (const s of D.structures) {
     const p = orient(s.footprint), h = s.heightM;
     if (s.kind === 'neutral') { p.forEach((a, i) => { const b = p[(i + 1) % p.length], L = Math.hypot(b[0] - a[0], b[1] - a[1]), k = Math.max(1, Math.round(L / 4)); for (let j = 0; j < k; j++) { const q = t => [a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t]; S.wall('n', q(j / k), q((j + 1) / k), 0, h, [0, 0, Math.min(1, L / k / 4), 0, Math.min(1, L / k / 4), 1, 0, 1]); } }); S.prism(offset(p, .4), h, h + .25, 'neutral', 'rooflight', 'slabUnder'); solid(p, 0, h); }
-    if (s.kind === 'shelter' || s.kind === 'pavilion') { const pv = s.kind === 'pavilion', m = pv ? 'wood' : 'metal'; for (const c of offset(p, -.4)) { S.cyl(m, c[0], c[1], .12, 0, h, 8); solid(rect(c[0], c[1], .3, .3), 0, h); } if (pv) { // 紅瓦四坡頂、木柱、石台與欄邊長凳（屋頂顏色依 2024 正射影像，其餘示意）
+    if (s.kind === 'shelter' || s.kind === 'pavilion') { slabs.push(boxed(p, h - .05)); const pv = s.kind === 'pavilion', m = pv ? 'wood' : 'metal'; for (const c of offset(p, -.4)) { S.cyl(m, c[0], c[1], .12, 0, h, 8); solid(rect(c[0], c[1], .3, .3), 0, h); } if (pv) { // 紅瓦四坡頂、木柱、石台與欄邊長凳（屋頂顏色依 2024 正射影像，其餘示意）
         const c = [0, 1].map(k => p.reduce((q, v) => q + v[k], 0) / p.length), e = offset(orient(p), .9), top = h + Math.min(2.2, Math.sqrt(area(orient(p))) * .32);
         S.prism(offset(orient(p), .35), 0, .16, 'granite', 'floor'); surface(offset(orient(p), .35), .16); S.prism(offset(orient(p), -.2), h - .28, h - .02, 'wood', 'wood', 'wood'); S.prism(e, h - .02, h + .1, 'wood', 'wood', 'wood');
         e.forEach((a, i) => { const b = e[(i + 1) % e.length]; S.quad('redtile', [b[0], h + .1, b[1]], [a[0], h + .1, a[1]], [c[0], top, c[1]], [c[0], top, c[1]]); });
@@ -429,8 +429,8 @@ export function buildWorld(D, scene) {
         for (let k = 0; k < T; k++) { const y = Y + tr * (k + 1), o = D0 + td * (k + .5); sd(o, g * (Xs + .06), .3, td + .05, 0, y + 1.1); }
         sd(back, g * (Xs + X) / 2, X - Xs, .3, 0, top + 1.1); bx('concrete', back + .1, g * (Xs + X) / 2, X - Xs, .2, top, top + 1);
         bx('white', back + dep / 2, g * (X - .12), .24, dep, top, rh); sd(back + dep / 2, g * (X - .12), .3, dep, 0, rh); }
-      sd(back + dep - .15, 0, W, .3, 0, rh); bx('white', back + dep - .15, 0, W, .3, top, top + 1); bx('white', back + dep - .15, 0, W, .3, rh - .5, rh); for (let k = 0; k <= 8; k++) bx('white', back + dep - .15, (k / 8 - .5) * (W - .4), .4, .4, top, rh); bx('red', back + dep - .4, 0, 3, .05, rh - 2.1, rh - .1); bx('blue', back + dep - .43, .75, 1.5, .05, rh - 1.1, rh - .1); for (const t of [-.3, 0, .3]) { const q = c(7.8, t * W); S.cyl('white', q[0], q[1], .28, rh + .55, rh + 1.1, 10); } for (const g of [-1, 1]) { const q = c(.6, g * (L / 2 + 5.8)); S.cyl('metal', q[0], q[1], .07, 0, 11, 8); solid(rect(q[0], q[1], .2, .2), 0, 3); }
-      const r0 = 8, r1 = back + dep + .6; bx('white', (r0 + r1) / 2, 0, W + 1.6, r1 - r0, rh, rh + .5, 'rooflight'); for (const t of [-.36, 0, .36]) bx('white', (r0 + r1) / 2, t * W, .5, r1 - r0, rh - .35, rh);
+      sd(back + dep - .15, 0, W, .3, 0, rh); bx('white', back + dep - .15, 0, W, .3, top, top + 1); bx('white', back + dep - .15, 0, W, .3, rh - .5, rh); for (let k = 0; k <= 8; k++) bx('white', back + dep - .15, (k / 8 - .5) * (W - .4), .4, .4, top, rh); bx('red', back + dep - .4, 1.9, 3, .05, rh - 2.45, rh - .45); bx('blue', back + dep - .43, 2.65, 1.5, .05, rh - 1.45, rh - .45); for (const t of [-.3, 0, .3]) { const q = c(7.8, t * W); S.cyl('white', q[0], q[1], .28, rh + .55, rh + 1.1, 10); } for (const g of [-1, 1]) { const q = c(.6, g * (L / 2 + 5.8)); S.cyl('metal', q[0], q[1], .07, 0, 11, 8); solid(rect(q[0], q[1], .2, .2), 0, 3); }
+      const r0 = 8, r1 = back + dep + .6; { const q = c((r0 + r1) / 2, 0); slabs.push(boxed(rect(q[0], q[1], W + 1.6, r1 - r0, ...u), rh - .4)); } bx('white', (r0 + r1) / 2, 0, W + 1.6, r1 - r0, rh, rh + .5, 'rooflight'); for (const t of [-.36, 0, .36]) bx('white', (r0 + r1) / 2, t * W, .5, r1 - r0, rh - .35, rh);
       }
   }
   // ---------- 跑道外圈護欄（出入口位置推估） ----------
@@ -476,7 +476,8 @@ export function buildWorld(D, scene) {
         for (let k = 0; k < N; k++) { const q = [mix(A[i], A[i + 1], k / N), mix(A[i], A[i + 1], (k + 1) / N), mix(B[i], B[i + 1], (k + 1) / N), mix(B[i], B[i + 1], k / N)], h = h0 + (h1 - h0) * (h1 > h0 ? k + 1 : k) / N; S.prism(q, Math.max(0, h - .22), h, 'concrete', 'floor', 'concrete'); surface(q, h);
           if (h < 2.1 && h > .5) solid(q, 0, h - .3); } // 梯段下方低矮處不能鑽進去
         const two = (m, a, b, c, d) => { S.quad(m, a, b, c, d); S.quad(m, d, c, b, a); }, V = (p, h) => [p[0], h, p[1]];
-        if (N) two('white', V(A[i], Math.max(0, h0 - .42)), V(A[i + 1], Math.max(0, h1 - .42)), V(B[i + 1], Math.max(0, h1 - .42)), V(B[i], Math.max(0, h0 - .42))); // 梯底是平整的斜板
+        for (let k = 0; k < N; k++) { const t = k / N, t1 = (k + 1) / N, y = Math.max(.01, h0 + (h1 - h0) * t - .42), y1 = Math.max(.01, h0 + (h1 - h0) * t1 - .42); two('white', V(mix(A[i], A[i + 1], t), y), V(mix(A[i], A[i + 1], t1), y1), V(mix(B[i], B[i + 1], t1), y1), V(mix(B[i], B[i + 1], t), y)); } // 分段，轉角斜接時才不會穿出台階
+        // 梯底是平整的斜板
         for (const [E, F] of [[A, B], [B, A]]) { const a = E[i], b = E[i + 1], L = Math.hypot(b[0] - a[0], b[1] - a[1]), u = [(b[0] - a[0]) / L, (b[1] - a[1]) / L], inn = (p, q) => { const l = Math.hypot(q[0] - p[0], q[1] - p[1]); return [p[0] + (q[0] - p[0]) / l * .14, p[1] + (q[1] - p[1]) / l * .14]; }, c = inn(a, F[i]), d = inn(b, F[i + 1]);
           // 連續的矮牆跟著橋面與樓梯的斜度走，上面是欄杆；兩端用同一條斜接線，轉角不留縫
           const lo = h => Math.max(0, h - .45), hi = h => h + .42; two('white', V(a, lo(h0)), V(b, lo(h1)), V(b, hi(h1)), V(a, hi(h0))); two('white', V(c, lo(h0)), V(d, lo(h1)), V(d, hi(h1)), V(c, hi(h0))); two('white', V(a, hi(h0)), V(b, hi(h1)), V(d, hi(h1)), V(c, hi(h0)));
