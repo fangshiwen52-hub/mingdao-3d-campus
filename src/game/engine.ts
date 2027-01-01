@@ -436,7 +436,7 @@ void main(){
       vec3 sCol = max(texture2D(tDiffuse, cp).rgb, vec3(0.0));
       float lum = dot(sCol, vec3(0.2126, 0.7152, 0.0722));
       float mask = smoothstep(0.46, 0.96, lum);
-      float inFrame = smoothstep(0.0, 0.08, p.x) * smoothstep(1.0, 0.92, p.x) * smoothstep(0.0, 0.08, p.y) * smoothstep(1.0, 0.92, p.y);
+      float inFrame = smoothstep(0.0, 0.08, p.x) * (1.0 - smoothstep(0.92, 1.0, p.x)) * smoothstep(0.0, 0.08, p.y) * (1.0 - smoothstep(0.92, 1.0, p.y));
       scatter += mask * weight * inFrame;
       weight *= 0.87;
     }
