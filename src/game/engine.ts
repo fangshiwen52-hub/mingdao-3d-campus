@@ -24,7 +24,7 @@ import {
 } from '../data/missions';
 import { buildCampus, nearestWall, type WaypointVisual } from './campusBuilder';
 import { buildEnvironment, type CampusEnvironment, type Weather } from './environment';
-import { createPlayerRig } from './character';
+import { createDualPlayerRig, type DualPlayerRig, type PlayerGender } from './vrmCharacter';
 import { describeSteps } from './directions';
 import { buildStudents } from './students';
 import { ROOMS, getRoomSpot } from '../data/rooms';
@@ -184,7 +184,7 @@ export class CampusEngine {
   private updateStudents!: (dt: number, camera: THREE.Camera, raining: boolean) => void;
   private waypoints: WaypointVisual[] = [];
   private updateWaypoints!: ReturnType<typeof buildCampus>['updateWaypoints'];
-  private playerRig = createPlayerRig();
+  private playerRig: DualPlayerRig;
   private destinations = getAllDestinations();
 
   private playerPos = new THREE.Vector3(CAMPUS_META.spawn.x, 0, CAMPUS_META.spawn.z);
@@ -498,6 +498,15 @@ void main(){
     this.waypoints = campus.waypoints;
     this.updateWaypoints = campus.updateWaypoints;
 
+    const qsGender = new URLSearchParams(window.location.search).get('gender');
+    let initGender: PlayerGender = 'male';
+    try {
+      const saved = qsGender ?? localStorage.getItem('mingdao-gender');
+      if (saved === 'female' || saved === 'male') initGender = saved;
+    } catch {
+      if (qsGender === 'female') initGender = 'female';
+    }
+    this.playerRig = createDualPlayerRig(initGender);
     this.playerRig.root.position.copy(this.playerPos);
     this.scene.add(this.playerRig.root);
     this.updateStudents = buildStudents(this.scene);
@@ -1072,6 +1081,19 @@ void main(){
     return this.motionBlurEnabled;
   }
 
+  public setPlayerGender(g: PlayerGender) {
+    this.playerRig.setGender(g);
+    try {
+      localStorage.setItem('mingdao-gender', g);
+    } catch {
+      // 無痕模式等不能存就算了
+    }
+  }
+
+  public getPlayerGender(): PlayerGender {
+    return this.playerRig.getGender();
+  }
+
   public getWeather(): Weather {
     return this.environment.getWeather();
   }
@@ -1438,8 +1460,10 @@ void main(){
     if (inputLen > 0.05) {
       const nf = inputForward / Math.max(1, inputLen);
       const nr = inputRight / Math.max(1, inputLen);
-      // 往左右走時鏡頭慢慢跟著轉，手機單手也能轉彎；往後退時不轉
-      if (canFollow && nf > -0.3) this.camYaw -= nr * dt * 1.5;
+      // 往左右走時鏡頭慢慢跟著轉，手機單手也能轉彎；往後退時不轉（不要再加上朝人物方向的拉力，兩者相加會一直打轉）
+      if (canFollow && nf > -0.3) {
+        this.camYaw -= nr * dt * 1.5;
+      }
       const fwdX = -Math.sin(this.camYaw);
       const fwdZ = -Math.cos(this.camYaw);
       const rightX = Math.cos(this.camYaw);

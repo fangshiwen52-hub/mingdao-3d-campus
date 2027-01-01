@@ -609,12 +609,22 @@ export function makeMaterials() {
       g.fillStyle = 'rgba(255,255,255,.2)';
       for (let y = 2; y < 256; y += 32) g.fillRect(0, y, 256, 1.5);
     })), roughness: .64, metalness: .05 }),
+    mrbbrick: std({ map: tex(cv(256, 256, g => {
+      // 明仁樓右側垂直量體（對照圖 05）：灰褐色小磚，每層淺色橫線由幾何結構加飾
+      g.fillStyle = '#736c64'; g.fillRect(0, 0, 256, 256);
+      for (let y = 0, r = 0; y < 256; y += 8, r++) for (let x = (r % 2) * -10; x < 256; x += 20) {
+        const l = 48 + R() * 10;
+        g.fillStyle = `hsl(${28 + R() * 6} ${8 + R() * 6}% ${l}%)`;
+        g.fillRect(x + .8, y + .8, 18.4, 6.4);
+      }
+      stain(g, 256, 256);
+    })), roughness: .84 }),
     lamp: std({ color: 0xffffff, emissive: 0xffd9a0, emissiveIntensity: 0 }), rail: new THREE.MeshStandardMaterial({ alphaTest: .5, side: THREE.DoubleSide, roughness: .5, map: tex(cv(128, 128, g => { g.clearRect(0, 0, 128, 128); g.fillStyle = '#2f3436'; for (let i = 0; i < 8; i++) g.fillRect(i * 16 + 5, 0, 5, 128); g.fillRect(0, 4, 128, 8); g.fillRect(0, 112, 128, 8); })) }),
   });
   M.lampGlow = M.lamp; night.push(M.lamp);
   // 套用世界座標程序化噪點（保留招牌紅、玻璃反射、水池與發光材質純淨）
   const wallLight = ['white', 's', 's*', 'p', 'p*', 'D', 'D*', 'B', 'B*', 'w', 'w*', 'n', 'n*', 'c', 'c*', 'h', 'h*', 'G', 'G*', 'W', 'W*', 'd', 'd*', 'J', 'J*'];
-  const wallHeavy = ['gray', 'mjgray', 'mjstone', 'myfin', 'mytower', 'tan', 'concrete', 'aged', 'neutral', 'H', 'H*', 'L', 'L*', 'm', 'm*', 'stagefloor', 'terrace', 'granite', 'darkstone'];
+  const wallHeavy = ['gray', 'mjgray', 'mjstone', 'mrbbrick', 'myfin', 'mytower', 'tan', 'concrete', 'aged', 'neutral', 'H', 'H*', 'L', 'L*', 'm', 'm*', 'stagefloor', 'terrace', 'granite', 'darkstone'];
   const wallBrick = ['brick', 'whitebrick', 'a', 'a*', 'ac', 'ac*', 'ad', 'ad*', 'creamtile'];
   for (const k of wallLight) if (M[k]) applyWorldNoise(M[k], { tag: 'wl', mode: 'wall', macro: 0.07, streak: 0.045, grime: 0.28 });
   for (const k of wallHeavy) if (M[k]) applyWorldNoise(M[k], { tag: 'wh', mode: 'wall', macro: 0.1, streak: 0.1, grime: 0.36 });
