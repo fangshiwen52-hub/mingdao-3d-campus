@@ -496,7 +496,7 @@ export class CampusHUD {
     this.infoCardEl.innerHTML = `
       <div class="info-header"><h3>從這裡怎麼走</h3></div>
       <ol class="route-steps">${steps.map((s) => `<li>${s}</li>`).join('')}</ol>
-      <div class="info-meta">距離與走廊位置是依學校地圖推估。</div>
+      <div class="info-meta">棟別與樓層依學校官方圖；距離與走法是推估，還沒到現場確認。</div>
       <div class="info-actions"><button class="hud-btn" id="info-close">關閉</button></div>`;
     this.infoCardEl.classList.remove('hidden');
     this.infoCardEl.querySelector('#info-close')!.addEventListener('click', () => this.infoCardEl.classList.add('hidden'));

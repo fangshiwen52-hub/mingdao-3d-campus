@@ -808,5 +808,7 @@ export function buildWorld(D, scene, roomKind = () => 0) { // roomKind(x, z, y)�
   const blocked = (x, z, feet) => { const p = { x, z }; collide(p, feet); return Math.hypot(p.x - x, p.z - z) > .02; };
   // 鏡頭用：從高度 y0 移到 y1 途中有沒有穿過樓板（樓板厚約 0.3 m）
   const crossesFloor = (x, z, y0, y1) => { const lo = Math.min(y0, y1) - .1, hi = Math.max(y0, y1) + .45; for (const t of [1, 2]) for (const w of at(x, z, t)) if (x >= w.x0 && x <= w.x1 && z >= w.z0 && z <= w.z1) { const h = w.y(x, z); if ((h > .6 || lo < -.3) && h > lo && h < hi && (y1 > y0 ? h > y0 : h < y0 - .5) && inside(x, z, w.poly)) return true; } return false; };
-  return { addCollider, crossesFloor, basements, M, night, colliders, walk, ground, collide, blocked, lamps, signMeshes };
+  // 頭上有樓梯或平台、站不直的地方（例如樓梯正下方）
+  const tooLow = (x, z, feet) => { for (const t of [1, 2]) for (const w of at(x, z, t)) if (x >= w.x0 && x <= w.x1 && z >= w.z0 && z <= w.z1) { const h = w.y(x, z); if (h > feet + STEP && h < feet + 2.2 && inside(x, z, w.poly)) return true; } return false; };
+  return { addCollider, tooLow, crossesFloor, basements, M, night, colliders, walk, ground, collide, blocked, lamps, signMeshes };
 }
