@@ -8,7 +8,7 @@ export function buildWorld(D, scene, roomKind = () => 0) { // roomKind(x, z, y)�
   // 不同材質共用同一平面時，固定誰在上面：地磚最前、屋頂與天花最後
   for (const [k, r] of Object.entries({ floor: -3, granite: -2, slabUnder: 1, roof: 3, rooflight: 2, rooftop: 2 })) if (M[k]) Object.assign(M[k], { polygonOffset: true, polygonOffsetFactor: r * .4, polygonOffsetUnits: r * 4 });
   const slabs = [], basements = [];
-  const colliders = [], walk = [], signMeshes = [];
+  const colliders = [], walk = [], signMeshes = [], roofTrees = [];
   const solid = (poly, y0, y1) => { const xs = poly.map(p => p[0]), zs = poly.map(p => p[1]); colliders.push({ poly, y0, y1, x0: Math.min(...xs), x1: Math.max(...xs), z0: Math.min(...zs), z1: Math.max(...zs) }); };
   const surface = (poly, y) => { const xs = poly.map(p => p[0]), zs = poly.map(p => p[1]); walk.push({ poly, y: typeof y === 'function' ? y : () => y, x0: Math.min(...xs), x1: Math.max(...xs), z0: Math.min(...zs), z1: Math.max(...zs) }); };
   const boxed = (poly, y) => { const xs = poly.map(p => p[0]), zs = poly.map(p => p[1]); return { poly, y: () => y, x0: Math.min(...xs), x1: Math.max(...xs), z0: Math.min(...zs), z1: Math.max(...zs) }; };
@@ -53,16 +53,35 @@ export function buildWorld(D, scene, roomKind = () => 0) { // roomKind(x, z, y)�
     put(merge([stem(.75), [new THREE.ConeGeometry(.48, .14, 14, 1, true).rotateX(Math.PI).translate(0, .8, 0), '#5d9c4b']]), tall, .7, 1.15, 0, .3);
     put(merge([stem(.9), ...Array.from({ length: 8 }, (_, i) => [petal(.25, .075, .1, .9, i * .785), '#ef9fbe']), ...Array.from({ length: 6 }, (_, i) => [petal(.17, .06, .2, .9, i * 1.047 + .4), '#f8c9da']), [new THREE.CylinderGeometry(.055, .03, .07, 8).translate(0, .96, 0), '#e2c64a']]), bloom, .8, 1.15, 0, .12);
   }
-  function cascade(f) { // 兆棠亭旁池塘（使用者口述有高低流動）：兩層石砌高池往下流，層數與高度為示意
-    const at = (s, t, y) => [f[0][0] + (f[1][0] - f[0][0]) * s + (f[3][0] - f[0][0]) * t, y, f[0][1] + (f[1][1] - f[0][1]) * s + (f[3][1] - f[0][1]) * t], R4 = (a, b, c, d) => orient([at(a, c), at(b, c), at(b, d), at(a, d)].map(v => [v[0], v[2]]));
-    const map = new THREE.CanvasTexture(cv(128, 128, g => { g.fillStyle = '#5fa9bd'; g.fillRect(0, 0, 128, 128); for (let i = 0; i < 90; i++) { g.fillStyle = `rgba(255,255,255,${.08 + (i * 37 % 20) / 90})`; const y = i * 53 % 128, h = 14 + i * 29 % 40; for (const k of [0, -128]) g.fillRect(i * 71 % 128, y + k, 1 + i % 3, h); } })); map.wrapS = map.wrapT = THREE.RepeatWrapping; map.colorSpace = THREE.SRGBColorSpace;
-    const P = [], U = [], quad = (a, b, c, d, v0, v1) => { P.push(...a, ...d, ...b, ...b, ...d, ...c); U.push(0, v0, 0, v1, 3, v0, 3, v0, 0, v1, 3, v1); };
-    const tiers = [[.04, .96, .02, .3, .95], [.02, .98, .3, .6, .55]]; let v = 0;
-    tiers.forEach(([s0, s1, t0, t1, y], i) => { const low = i ? .02 : tiers[1][4]; S.prism(R4(s0, s1, t0, t1), 0, y - .06, 'granite', 'granite'); solid(R4(s0, s1, t0, t1), -1, 1.9);
-      for (const q of [[s0, s0 + .05, t0, t1], [s1 - .05, s1, t0, t1], ...(i ? [] : [[s0, s1, t0, t0 + .06]])]) S.prism(R4(...q), y - .06, y + .12, 'granite', 'granite');
-      const a = s0 + .05, b = s1 - .05; quad(at(a, t0, y), at(b, t0, y), at(b, t1 + .006, y), at(a, t1 + .006, y), v, v - .8); v -= .8; quad(at(a, t1 + .006, y), at(b, t1 + .006, y), at(b, t1 + .03, low), at(a, t1 + .03, low), v, v - .35); v -= .35; });
+  function cascade(f) { // 兆棠亭旁池塘（優先修正 B）：高處縮成一小塊、四周種矮灌木與觀葉植物半遮住，方向可一鍵反轉
+    const FLOW_REVERSE = true; // true = 與舊版相反方向流進大池（待使用者確認現場方向時，改此布林即可反轉）
+    const mapT = t => FLOW_REVERSE ? 1 - t : t;
+    const at = (s, t, y) => { const T = mapT(t); return [f[0][0] + (f[1][0] - f[0][0]) * s + (f[3][0] - f[0][0]) * T, y, f[0][1] + (f[1][1] - f[0][1]) * s + (f[3][1] - f[0][1]) * T]; };
+    const R4 = (a, b, c, d) => orient([at(a, c, 0), at(b, c, 0), at(b, d, 0), at(a, d, 0)].map(v => [v[0], v[2]]));
+    const map = new THREE.CanvasTexture(cv(128, 128, g => { g.fillStyle = '#4fa1b8'; g.fillRect(0, 0, 128, 128); for (let i = 0; i < 100; i++) { g.fillStyle = `rgba(255,255,255,${.12 + (i * 37 % 20) / 80})`; const y = i * 53 % 128, h = 16 + i * 29 % 38; for (const k of [0, -128]) g.fillRect(i * 71 % 128, y + k, 1.5 + i % 3, h); } })); map.wrapS = map.wrapT = THREE.RepeatWrapping; map.colorSpace = THREE.SRGBColorSpace;
+    const P = [], U = [], quad = (a, b, c, d, v0, v1) => { P.push(...a, ...d, ...b, ...b, ...d, ...c); U.push(0, v0, 0, v1, 2.5, v0, 2.5, v0, 0, v1, 2.5, v1); };
+    // t=0 為高處出水小池，往 t 增大的方向流進大池；切換 FLOW_REVERSE 會同時翻轉幾何位置與流動方向
+    const tiers = [[.56, .94, .03, .27, .92], [.46, .96, .27, .44, .46]]; let v = 0;
+    tiers.forEach(([s0, s1, t0, t1, y], i) => {
+      const low = i ? .02 : tiers[1][4];
+      S.prism(R4(s0, s1, t0, t1), 0, y - .06, 'granite', 'granite');
+      solid(R4(s0, s1, t0, t1), -1, 1.4);
+      for (const q of [[s0, s0 + .05, t0, t1], [s1 - .05, s1, t0, t1], ...(i ? [] : [[s0, s1, t0, t0 + .06]])]) S.prism(R4(...q), y - .06, y + .14, 'granite', 'granite');
+      const a = s0 + .05, b = s1 - .05;
+      // 水面貼圖 UV：v 從出水口（v0）往跌水下游（v0 - len）遞減，搭配 offset.y 遞增即可穩定由高處流向大池
+      quad(at(a, t0, y), at(b, t0, y), at(b, t1 + .008, y), at(a, t1 + .008, y), v, v - .75); v -= .75;
+      quad(at(a, t1 + .008, y), at(b, t1 + .008, y), at(b, t1 + .032, low), at(a, t1 + .032, low), v, v - .38); v -= .38;
+    });
+    // 高處小石池四周矮灌木與觀葉植物半遮住（保留正面出水口可見）
+    const shrubs = [
+      [.54, .08, .72, .05], [.72, .04, .92, .05], [.9, .09, .86, .05],
+      [.97, .24, .78, .02], [.51, .26, .62, .02], [.97, .4, .58, 0],
+    ];
+    for (const [s, t, sz, by] of shrubs) { const p3 = at(s, t, by); roofTrees.push([p3[0], p3[2], 'shrub', sz, by]); }
     const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(P, 3)); g.setAttribute('uv', new THREE.Float32BufferAttribute(U, 2)); g.computeVertexNormals();
-    const o = new THREE.Mesh(g, new THREE.MeshStandardMaterial({ map, roughness: .18, metalness: .05, side: THREE.DoubleSide })); o.receiveShadow = true; if (!matchMedia('(prefers-reduced-motion: reduce)').matches) o.onBeforeRender = () => { map.offset.y = performance.now() / 2600 % 1; }; scene.add(o);
+    const o = new THREE.Mesh(g, new THREE.MeshStandardMaterial({ map, roughness: .18, metalness: .05, side: THREE.DoubleSide })); o.receiveShadow = true;
+    if (!matchMedia('(prefers-reduced-motion: reduce)').matches) o.onBeforeRender = () => { map.offset.y = (performance.now() / 2200) % 1; };
+    scene.add(o);
   }
   function parking(p) { // 停車格為示意
     let k = 0, best = 0; p.forEach((a, i) => { const b = p[(i + 1) % p.length], L = Math.hypot(b[0] - a[0], b[1] - a[1]); if (L > best) best = L, k = i; });
@@ -98,7 +117,6 @@ export function buildWorld(D, scene, roomKind = () => 0) { // roomKind(x, z, y)�
   const RECESS = { c: -2.5, C: -2.7, k: -2.8, D: -.7, w: -.35, s: -.15, n: -.12, H: -.3, h: -.7, L: -.1, G: -.05, g: -.1, B: 0, e: -.9, p: 0, b: 0, t: 0, a: -.3, m: 0 };
   const TEX = { C: 'c', k: 'c', b: null, t: 's' };
   const Rv = rng(9), cell = (f, kind = 0) => { const o = ((Rv() * 4) | 0) + kind * 64; return [o, 0, o + f, 0, o + f, 1, o, 1]; }; // 從四格樣子裡挑一格
-  const roofTrees = [];
   function buildPart(bd, pt) {
     let p = pt.footprint, st = pt.facadeStyles, gaps = pt.gaps ?? []; const I = pt.interior; const n = p.length, fh = pt.floorHeightM, W = pt.palette === 'white' && st.every(s => s === 'n') ? 'neutral' : wallMat[pt.palette];
     if (area(p) < 0) { p = [...p].reverse(); st = [...st.slice(0, n - 1)].reverse().concat(st[n - 1]); }
@@ -823,7 +841,38 @@ export function buildWorld(D, scene, roomKind = () => 0) { // roomKind(x, z, y)�
       const ring = r => orient(Array.from({ length: LOW ? 28 : 48 }, (_, i, n = LOW ? 28 : 48) => [x + r * Math.cos(i / n * 6.2832), z + r * Math.sin(i / n * 6.2832)]));
       for (const [P, h] of [[ring(l.radiusM + .36), .2], [ring(l.radiusM), .4]]) { S.prism(P, 0, h - .05, 'concrete', null); S.prism(offset(P, .04), h - .05, h, 'granite', 'stagefloor', 'granite'); surface(P, h); } }
     if (l.type === 'round-stage') { S.cyl('granite', x, z, l.radiusM, 0, .45, 36, 'floor'); surface(Array.from({ length: 24 }, (_, i) => [x + l.radiusM * Math.cos(i / 24 * 6.2832), z + l.radiusM * Math.sin(i / 24 * 6.2832)]), .45); }
-    if (l.type === 'letters') { const a = l.headingDeg * Math.PI / 180, N = [Math.sin(a), -Math.cos(a)]; for (let k = 0; k < 6; k++) { const o = sign({ text: l.text, x: x - N[0] * k * .07, z: z - N[1] * k * .07, y: 1.15 - (k ? .03 : 0), nx: N[0], nz: N[1], h: k ? 2.16 : 2.1, color: k ? '#566067' : '#ffffff' }); /* 側面用深灰，白字才不會和後面的白色大樓混在一起 */ o.castShadow = true; } solid(rect(x, z, .5, 14), 0, 1.2); }
+    if (l.type === 'letters') {
+      // Discover Yourself（優先修正 B，對照圖 09）：粗白襯線立體字、加厚擠出、放大尺寸、字後加低矮深綠籬，確保 20m／40m 與手機都一眼讀得出
+      const a = l.headingDeg * Math.PI / 180, N = [Math.sin(a), -Math.cos(a)], U2 = [-N[1], N[0]];
+      const H = 2.9, font = '900 132px Georgia,"Times New Roman",serif';
+      const meas = document.createElement('canvas').getContext('2d'); meas.font = font;
+      const cw = Math.ceil(meas.measureText(l.text).width + 48), ch = 180;
+      const W = Math.min(18.5, H * (cw / ch) * .9);
+      const makeTex = (fill, stroke) => tex(cv(cw, ch, g => {
+        g.font = font; g.textAlign = 'center'; g.textBaseline = 'middle';
+        g.lineJoin = 'round'; g.lineWidth = 10; g.strokeStyle = stroke; g.strokeText(l.text, cw / 2, ch / 2 + 4);
+        g.fillStyle = fill; g.fillText(l.text, cw / 2, ch / 2 + 4);
+      }), false);
+      const frontMat = new THREE.MeshStandardMaterial({ map: makeTex('#ffffff', '#f5f7f8'), transparent: true, alphaTest: .14, roughness: .35, side: THREE.DoubleSide });
+      const sideMat = new THREE.MeshStandardMaterial({ map: makeTex('#68737a', '#555e64'), transparent: true, alphaTest: .14, roughness: .6, side: THREE.DoubleSide });
+      const layers = LOW ? 9 : 14, depth = .52, geo = new THREE.PlaneGeometry(W, H), yaw = Math.atan2(N[0], N[1]);
+      for (let k = 0; k < layers; k++) {
+        const isCap = k === 0 || k === layers - 1;
+        const m = new THREE.Mesh(geo, isCap ? frontMat : sideMat);
+        const off = -(k / (layers - 1)) * depth;
+        m.position.set(x + N[0] * off, H * .48, z + N[1] * off);
+        m.rotation.y = yaw;
+        m.castShadow = isCap;
+        m.receiveShadow = true;
+        scene.add(m);
+        if (isCap) signMeshes.push(m);
+      }
+      // 字後深綠色矮綠籬背景（字前不放任何樹或綠籬），讓白字在白色弘道大樓前清楚跳出
+      const hx = x - N[0] * 1.15, hz = z - N[1] * 1.15;
+      S.box('hedge', hx, hz, .85, W + 2.4, 0, 1.08, ...N);
+      solid(rect(x - N[0] * (depth / 2), z - N[1] * (depth / 2), depth + .14, W, ...N), 0, H);
+      solid(rect(hx, hz, .85, W + 2.4, ...N), 0, 1.08);
+    }
     if (l.type === 'pylon') {
       const a = l.headingDeg * Math.PI / 180, N = [Math.sin(a), -Math.cos(a)];
       // 明謹大樓立牌（對照圖 06）：加寬為淺灰石板牆並加石材分割線，保持紅字立牌正面不被遮住
