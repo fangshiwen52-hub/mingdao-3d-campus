@@ -151,6 +151,7 @@ export function buildWorld(D, scene, roomKind = () => 0) { // roomKind(x, z, y)�
     const holes0 = i => I?.openings.some(o => o.levels.includes(0) && [o.a, o.b].every(q => { const e = nearest(q[0], q[1], p[i], p[(i + 1) % n]); return Math.hypot(e[0] - q[0], e[1] - q[1]) < 1.2; }));
     // 輸智大樓與明智樓（第 12 批，照片 03、04）：排除第一校門門廳 pt.gate；不動碰撞、招牌或天花板亮度
     const sz = (bd.id === 'shuzhi' || bd.id === 'mingzhi') && !pt.gate;
+    const mrAll = bd.id === 'mingren' && !pt.gate;
     const szElev = bd.id === 'mingzhi' && pt.palette === 'darkglass';
     const szA = offset(p, .18), szLip = offset(p, .24);
     // 明道樓陽台（照片 02、03、27、34）：厚實波浪白色橫帶＋兩階下緣線腳＋加厚不鏽鋼扶手與立柱；尺寸為目視推估
@@ -191,8 +192,8 @@ export function buildWorld(D, scene, roomKind = () => 0) { // roomKind(x, z, y)�
           else if (s === 'C' || s === 'b') { band(i, y(l) - (bd.id === 'mingdao' ? .62 : .5), y(l) + (bd.id === 'mingdao' ? .76 : .72)); balcony(i, l); const c = at(i, .5); S.box('glassrail', c[0], c[1], L, bd.id === 'mingdao' ? .07 : .05, y(l) + .72, y(l) + 1.12, ...u); if (bd.id === 'mingdao') solid(rect(c[0], c[1], L + .1, .3, ...u), y(l) - .4, y(l) + 1.1); }
           else {
             const mr = bd.id === 'mingren';
-            if (sz) {
-              // 輸智／明智（照片 03、04）：加寬加厚連續白色橫帶（外側限 0.18m 以免遮住 out=0.25m 紅字招牌），上方留縫加細長扶手
+            if (sz || mr) {
+              // 輸智／明智／明仁（照片 03、04、05）：加寬加厚連續白色橫帶（外側限 0.18m 以免遮住 out=0.25m 紅字招牌），上方留縫加細長扶手
               band(i, y(l) - .54, y(l) + .9, W, szA, outB);
               band(i, y(l) - .54, y(l) - .34, W, szLip, outB);
               const rc = at(i, .5, .04);
@@ -205,31 +206,36 @@ export function buildWorld(D, scene, roomKind = () => 0) { // roomKind(x, z, y)�
                 }
               }
             } else {
-              band(i, y(l) - .45, y(l) + (mr ? .88 : .84));
+              band(i, y(l) - .45, y(l) + .84);
               const c = at(i, .5, .07);
-              S.box('roofdark', ...at(i, .5), L, .1, y(l) + (mr ? .88 : .84), y(l) + (mr ? 1.01 : .97), ...u);
-              S.box(W, c[0], c[1], L, mr ? .52 : .46, y(l) + (mr ? 1.01 : .97), y(l) + (mr ? 1.14 : 1.1), ...u);
-              S.box(W, ...at(i, .5, mr ? .26 : .2), L, mr ? .28 : .2, y(l) - .45, y(l) - .28, ...u);
+              S.box('roofdark', ...at(i, .5), L, .1, y(l) + .84, y(l) + .97, ...u);
+              S.box(W, c[0], c[1], L, .46, y(l) + .97, y(l) + 1.1, ...u);
+              S.box(W, ...at(i, .5, .2), L, .2, y(l) - .45, y(l) - .28, ...u);
             }
             if (pt.walk) solid(rect(at(i, .5, .07)[0], at(i, .5, .07)[1], L + .1, .3, ...u), y(l) - .4, y(l) + 1.1);
           }
         }
         if (s !== 'b') {
           const mjKTop = bd.id === 'mingjin' && s === 'k';
-          band(i, top - (sz ? .54 : .55), top + .12, mjKTop ? 'creamtile' : W, sz ? szA : outA, outB);
+          band(i, top - (sz || mrAll ? .54 : .55), top + .12, mjKTop ? 'creamtile' : W, sz || mrAll ? szA : outA, outB);
           if (mjKTop) band(i, top - .02, top + .22, 'roofdark', offset(p, .22), outB);
+          // 明仁一樓挑空柱廊（第 16 批，對照圖 05）：柱列上方補一條清晰橫樑線
+          if (mrAll && s === 'c' && B === 0 && F >= 1) band(i, y(1) - .54, y(1) - .18, W, szA, offset(p, -.35));
           const step = s === 'C' ? 6.2 : 4.2;
           if (L > 3) {
             const k = Math.max(1, Math.round(L / step));
             for (let j = 0; j <= k; j++) {
               const c = at(i, Math.min(1 - .25 / L, Math.max(.25 / L, j / k)), -.42);
               if (gaps.some(g => g[3] && Math.hypot(c[0] - g[0], c[1] - g[1]) < g[2] + .3)) continue;
-              if (sz && s === 'c') {
-                // 輸智／明智：一樓柱保留前緣，二樓以上柱退至教室牆邊，讓白色橫帶連續；碰撞跟著柱子，走廊邊不留看不見的障礙
-                S.box(W, c[0], c[1], .42, .5, solidFrom, y(1) - .2, ...u);
+              if ((sz || mrAll) && s === 'c') {
+                // 輸智／明智／明仁：一樓柱保留前緣，二樓以上柱退至教室牆邊，讓白色橫帶連續
+                if (y(1) - .2 > solidFrom + .05) {
+                  S.box(W, c[0], c[1], .42, .5, solidFrom, y(1) - .2, ...u);
+                  solid(rect(c[0], c[1], .42, .5, ...u), solidFrom, y(1) - .2);
+                }
                 const rc = at(i, Math.min(1 - .25 / L, Math.max(.25 / L, j / k)), -2.18);
-                S.box(W, rc[0], rc[1], .36, .42, y(1) - .2, top, ...u);
-                solid(rect(c[0], c[1], .42, .5, ...u), solidFrom, y(1) - .2);
+                const rLo = Math.max(solidFrom, y(1) - .2);
+                if (top > rLo + .05) S.box(W, rc[0], rc[1], .36, .42, rLo, top, ...u);
               } else {
                 block(W, c[0], c[1], .42, .5, solidFrom, top, ...u);
               }
@@ -366,12 +372,17 @@ export function buildWorld(D, scene, roomKind = () => 0) { // roomKind(x, z, y)�
     }
     if (rf === 'flat' && !pt.roofWalk && !szElev) parapet(1);
     if (pt.roofWalk) for (let i = 0; i < n; i++) { const c = at(i, .5); if (Math.hypot(c[0] - pt.roofWalk[0], c[1] - pt.roofWalk[1]) < 1) continue; band(i, top - .05, top + 1.12); solid(rect(c[0], c[1], len(i) + .1, .3, ...dir(i)), top - .1, top + 1.2); } // 走得上去的屋頂，樓梯口不做女兒牆
-    // 明仁樓（照片 05）：右側灰色洗石子直立量體細部收邊與頂蓋（不動校歌牆與北側門廳）
+    // 明仁樓（照片 05）：右側灰褐色小磚直立量體、每層淺色橫線、頂端略寬外挑冠帽與清楚收邊（不動校歌牆與北側門廳）
     if (bd.id === 'mingren' && pt.palette === 'gray') {
-      const gOut = offset(p, .16), gIn = offset(p, -.02);
-      for (let i = 0; i < n; i++) band(i, top - .45, top + .22, 'roofdark', gOut, gIn);
-      if (!LOW) {
-        for (const h of [3.6, 7.2, 10.8, 14.4, 18.0]) if (h < top - .8) for (let i = 0; i < n; i++) band(i, h - .06, h + .06, 'concrete', offset(p, .06), gIn);
+      const gOut = offset(p, .06), gIn = offset(p, -.02), gCap = offset(p, .28);
+      for (let i = 0; i < n; i++) S.wall('mrbbrick', offset(p, .04)[i], offset(p, .04)[(i + 1) % n], solidFrom, top - .5);
+      for (const h of [3.6, 7.2, 10.8, 14.4, 18.0]) if (h < top - .8) for (let i = 0; i < n; i++) band(i, h - .09, h + .09, 'white', gOut, gIn);
+      for (let i = 0; i < n; i++) {
+        band(i, top - .52, top + .14, 'mrbbrick', gCap, gIn);
+        band(i, top + .14, top + .34, 'roofdark', offset(p, .34), gIn);
+      }
+      if (!LOW) for (let i = 0; i < n; i++) {
+        const j = p[i]; S.box('roofdark', j[0], j[1], .12, .12, solidFrom, top - .5);
       }
     }
     if (rf === 'canopy') {
@@ -386,17 +397,16 @@ export function buildWorld(D, scene, roomKind = () => 0) { // roomKind(x, z, y)�
           }
         }
       } else if (bd.id === 'mingren') {
-        // 明仁樓屋頂邊緣（照片 05）：鐵皮浪板外挑屋簷、水平排水溝、簷下短支架
-        S.prism(offset(p, -1.2), top, top + .65, 'roofdark');
-        S.prism(offset(p, 1.05), top + .65, top + .92, 'roofdark', 'rooflight', 'roofdark');
+        // 明仁樓屋頂邊緣（第 16 批，對照圖 05）：拿掉實心黑塊，改為薄深色浪板外挑、清楚空隙與亮色短支架（從集合場中央看得見）
+        S.prism(offset(p, 1.32), top + .78, top + .92, 'roofdark', 'rooflight', 'roofdark');
         for (let i = 0; i < n; i++) if (st[i] === 'c') {
-          const L = len(i), u = dir(i), c = at(i, .5, 1.08);
-          S.box('metal', c[0], c[1], L + .15, .18, top + .58, top + .74, ...u);
+          const L = len(i), u = dir(i), c = at(i, .5, 1.34);
+          S.box('metal', c[0], c[1], L + .18, .16, top + .72, top + .86, ...u);
           if (!LOW && L > 3) {
-            const k = Math.max(2, Math.round(L / 2.8));
+            const k = Math.max(2, Math.round(L / 2.6));
             for (let j = 0; j <= k; j++) {
-              const bc = at(i, Math.min(1 - .2 / L, Math.max(.2 / L, j / k)), .46);
-              S.box('neutral', bc[0], bc[1], .16, .95, top + .22, top + .66, ...u);
+              const bc = at(i, Math.min(1 - .2 / L, Math.max(.2 / L, j / k)), .56);
+              S.box('white', bc[0], bc[1], .16, 1.15, top + .12, top + .78, ...u);
             }
           }
         }
