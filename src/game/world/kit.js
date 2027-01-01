@@ -197,12 +197,69 @@ const FACADES = {
   e(g, w, h) { pane(g, 0, 0, 256, 256, '#1a5f7a', '#64b6c6', '#c8ced0', 4, 3); g.fillStyle = 'rgba(18,28,36,.3)'; g.fillRect(0, 0, w, 10); g.fillStyle = '#b4aca0'; g.fillRect(0, 224, w, 32); return [[0, 0, 256, 220]]; },
   d(g, w, h) { noise(g, w, h, '#575049', .06, 900); pane(g, 20, 40, 216, 190, '#1c262b', '#46565c', '#8a867e', 4, 2); return [[20, 40, 216, 190]]; },
   p(g, w, h) { noise(g, w, h, '#eeeeeb', .035, 900); return []; },
-  a(g, w, h, coloured, door) { // 明倫堂：紅磚、白色拱線
-    brick(g, w, h); if (coloured) for (const [y, hh] of [[60, 120], [250, 96], [410, 96]]) { const cs = ['#f3b71c', '#234f8f', '#d81f4a', '#2b5a9c']; const cols = 2, rows = y === 60 ? 3 : 2; g.save(); if (y === 60) { g.beginPath(); g.arc(128, y + 72, 72, Math.PI, 0); g.lineTo(200, y + hh + 40); g.lineTo(56, y + hh + 40); g.clip(); } const H = y === 60 ? hh + 40 : hh; g.fillStyle = '#27302f'; g.fillRect(56, y, 144, H); for (let r = 0; r < rows; r++) for (let c = 0; c < cols; c++) { g.fillStyle = cs[(r * 3 + c * 2 + y) % 4]; g.fillRect(60 + c * 70, y + 3 + r * H / rows, 66, H / rows - 6); } g.restore(); }
+  a(g, w, h, coloured, door) { // 明倫堂（第 13 批，對照圖 08）：均勻橘紅細磚縫、三扇比例正確的深框彩窗（下窗最高兩欄三列）、深框玻璃門
+    brick(g, w, h);
+    if (coloured) {
+      // 上：拱頂兩欄三列；中：兩欄兩列；下：兩欄三列（最高）
+      const wins = [
+        { y: 66, hh: 146, rows: 3, arch: true },
+        { y: 236, hh: 108, rows: 2, arch: false },
+        { y: 374, hh: 174, rows: 3, arch: false },
+      ];
+      const pal = [
+        ['#d92646', '#f2b71c'],
+        ['#23549e', '#d92646'],
+        ['#f2b71c', '#23549e'],
+      ];
+      for (const win of wins) {
+        g.save();
+        if (win.arch) {
+          g.beginPath();
+          g.arc(128, win.y + 72, 72, Math.PI, 0);
+          g.lineTo(200, win.y + win.hh);
+          g.lineTo(56, win.y + win.hh);
+          g.closePath();
+          g.clip();
+        }
+        // 深色外框退縮陰影
+        g.fillStyle = '#1b2024';
+        g.fillRect(54, win.y - 4, 148, win.hh + 8);
+        const rh = (win.hh - 12) / win.rows;
+        for (let r = 0; r < win.rows; r++) for (let c = 0; c < 2; c++) {
+          const px = 62 + c * 68, py = win.y + 6 + r * rh, pw = 64, ph = rh - 5;
+          g.fillStyle = pal[(r + (win.arch ? 0 : 1)) % 3][(c + r) % 2];
+          g.fillRect(px, py, pw, ph);
+          g.fillStyle = 'rgba(255,255,255,.16)';
+          g.fillRect(px, py, pw, ph * .28);
+        }
+        g.fillStyle = 'rgba(0,0,0,.38)';
+        g.fillRect(56, win.y, 144, 12);
+        g.restore();
+      }
+    }
+    // 拱頂與兩側白牆內緣柔和陰影（表現白柱凸出、磚面內退）
+    const sh = g.createLinearGradient(0, 0, 0, 48); sh.addColorStop(0, 'rgba(20,16,12,.38)'); sh.addColorStop(1, 'rgba(20,16,12,0)');
+    g.fillStyle = sh; g.fillRect(20, 0, 216, 48);
     g.fillStyle = '#f2f0ea'; g.beginPath(); g.rect(0, 0, w, h); g.moveTo(236, h); g.lineTo(236, 128); g.arc(128, 128, 108, 0, Math.PI, true); g.lineTo(20, h); g.closePath(); g.fill('evenodd');
-    if (door) { g.fillStyle = '#1b1512'; g.fillRect(20, 392, 216, 184); pane(g, 34, 410, 188, 166, '#2a201c', '#5a4538', '#7c6a52', 4); }
-    return coloured ? [[56, 60, 144, 160], [56, 250, 144, 96], [56, 410, 144, 96]] : door ? [[34, 410, 188, 166]] : []; },
-  m(g, w, h) { noise(g, w, h, '#a7a8a6', .06, 1500); const P = ['#3f86a3', '#8c5b43', '#54804a', '#b98a35']; g.fillStyle = '#ebeae5'; g.fillRect(0, 0, w, 28); for (let i = 0; i < 2; i++) { g.fillStyle = P[(R() * 4) | 0]; g.fillRect(10 + i * 124, 40, 112, 116); g.fillStyle = 'rgba(255,255,255,.35)'; for (let k = 0; k < 5; k++) g.fillRect(16 + i * 124 + R() * 80, 56 + R() * 70, 20, 26); } g.fillStyle = '#7ea3b5'; g.fillRect(0, 168, w, 92); g.fillStyle = 'rgba(0,0,0,.13)'; for (let x = 0; x < w; x += 10) g.fillRect(x, 168, 4, 92); pane(g, 8, 280, 240, 74, '#29443d', '#567a6c', '#c4c4bd', 4); g.fillStyle = '#e4e2dc'; g.fillRect(0, 378, w, 26); g.fillStyle = 'rgba(0,0,0,.4)'; g.fillRect(0, 404, w, 40); pane(g, 20, 444, 216, 120, '#1f2625', '#46504d', '#8b8d88', 4); return [[8, 280, 240, 74], [20, 444, 216, 120]]; },
+    // 拱圈內緣立體暗邊
+    g.strokeStyle = 'rgba(30,24,18,.34)'; g.lineWidth = 7;
+    g.beginPath(); g.moveTo(234, h); g.lineTo(234, 128); g.arc(128, 128, 106, 0, Math.PI, true); g.lineTo(22, h); g.stroke();
+    if (door) {
+      // 深色框反光玻璃門（取代原本整塊死黑簾子感）
+      g.fillStyle = '#25292d'; g.fillRect(20, 386, 216, 190);
+      g.fillStyle = '#181c20'; g.fillRect(24, 392, 208, 184);
+      pane(g, 32, 404, 192, 168, '#2d3f4d', '#628091', '#384046', 4, 1);
+      // 玻璃門內微透暖色大廳門光
+      const lobby = g.createLinearGradient(0, 430, 0, 560);
+      lobby.addColorStop(0, 'rgba(255,232,196,.04)');
+      lobby.addColorStop(1, 'rgba(255,232,196,.18)');
+      g.fillStyle = lobby; g.fillRect(32, 404, 192, 168);
+      g.fillStyle = '#d4d8dc';
+      for (const x of [76, 126, 176]) g.fillRect(x, 488, 3, 22);
+    }
+    return coloured ? [[56, 66, 144, 146], [56, 236, 144, 108], [56, 374, 144, 174]] : door ? [[32, 404, 192, 168]] : [];
+  },
+  m(g, w, h) { noise(g, w, h, '#a7a8a6', .05, 1200); const P = ['#3f86a3', '#8c5b43', '#54804a', '#b98a35']; g.fillStyle = '#ebeae5'; g.fillRect(0, 0, w, 28); for (let i = 0; i < 2; i++) { g.fillStyle = P[(R() * 4) | 0]; g.fillRect(10 + i * 124, 40, 112, 116); g.fillStyle = 'rgba(255,255,255,.35)'; for (let k = 0; k < 5; k++) g.fillRect(16 + i * 124 + R() * 80, 56 + R() * 70, 20, 26); } g.fillStyle = '#7e9fb2'; g.fillRect(0, 168, w, 92); for (let x = 0; x < w; x += 8) { g.fillStyle = 'rgba(0,0,0,.22)'; g.fillRect(x, 168, 2, 92); g.fillStyle = 'rgba(255,255,255,.18)'; g.fillRect(x + 2, 168, 2, 92); } g.fillStyle = 'rgba(18,22,26,.42)'; g.fillRect(6, 274, 244, 8); pane(g, 8, 280, 240, 74, '#243c36', '#567a6c', '#b4b6b0', 4); g.fillStyle = '#e4e2dc'; g.fillRect(0, 378, w, 26); g.fillStyle = 'rgba(0,0,0,.46)'; g.fillRect(0, 404, w, 40); pane(g, 20, 444, 216, 120, '#1f2625', '#46504d', '#8b8d88', 4); return [[8, 280, 240, 74], [20, 444, 216, 120]]; },
 };
 // 屋簷下的陰影與牆腳的灰塵，讓上下樓層的交界有重量
 function weather(g, w, h, key) {
@@ -262,7 +319,16 @@ function relief(c, w, h, lit, key) {
 }
 function shade(g, w, h, a) { const s = g.createLinearGradient(0, 0, 0, h * .8); s.addColorStop(0, `rgba(20,25,32,${a})`); s.addColorStop(1, 'rgba(20,25,32,0)'); g.fillStyle = s; g.fillRect(0, 0, w, h); }
 function stain(g, w, h) { for (let i = 0; i < 26; i++) { g.fillStyle = `rgba(50,45,40,${R() * .09})`; g.fillRect(R() * w, 0, 2 + R() * 8, h * R()); } }
-function brick(g, w, h) { g.fillStyle = '#b9674f'; g.fillRect(0, 0, w, h); for (let y = 0, r = 0; y < h; y += 8, r++) for (let x = (r % 2) * -9; x < w; x += 18) { g.fillStyle = `hsl(${12 + R() * 5} ${58 + R() * 9}% ${47 + R() * 7}%)`; g.fillRect(x, y, 16.6, 6.8); } }
+function brick(g, w, h) {
+  // 細而整齊的橫向淺灰磚縫＋均勻溫潤的橘紅磚色（減少遠看斑點感）
+  g.fillStyle = '#dfd8cf'; g.fillRect(0, 0, w, h);
+  for (let y = 0, r = 0; y < h; y += 6, r++) {
+    for (let x = (r % 2) * -8; x < w; x += 16) {
+      g.fillStyle = `hsl(${13 + (R() - .5) * 2.2} ${62 + (R() - .5) * 4}% ${48 + (R() - .5) * 3.5}%)`;
+      g.fillRect(x + .5, y + .6, 14.8, 4.9);
+    }
+  }
+}
 
 const LOW = typeof matchMedia === 'function' && matchMedia('(pointer:coarse)').matches, HD = LOW ? 1 : 2;
 // 以世界座標產生程序化噪點：打散重複貼圖、加入白牆大範圍深淺不均、窗台/女兒牆下微雨痕與牆腳 0.55 m 髒污
