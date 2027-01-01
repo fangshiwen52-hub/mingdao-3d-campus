@@ -113,7 +113,7 @@ export class WayfindingChallenge {
   private renderQuestion() {
     const q = this.queue[this.index];
     const level = this.level!;
-    const nextHint = this.hints >= 2 ? '' : this.hints === 1 ? '💡 顯示路線' : level.showWhere ? '💡 往哪個方向' : '💡 在哪一棟';
+    const nextHint = this.hints >= 2 ? '' : this.hints === 1 ? '顯示路線' : level.showWhere ? '往哪個方向' : '在哪一棟';
     this.card.dataset.goal = q.id;
     this.card.innerHTML = `
       <div class="challenge-top"><span>${level.name}　第 ${this.index + 1}／${this.queue.length} 題</span><span class="challenge-stars">${starText(3 - this.hints)}</span></div>
