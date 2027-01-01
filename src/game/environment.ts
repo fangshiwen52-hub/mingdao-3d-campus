@@ -556,6 +556,21 @@ if (sssStrength > 0.0) {
   };
   setWeather('sunny');
 
+  // 單一高畫質版即時距離剔除（Distance Culling）：遠離玩家 175 m 以外的細小招牌暫時不畫，靠近即恢復（不降低貼圖解析度、不影響碰撞）
+  const cullSigns: Array<{ mesh: THREE.Mesh; x: number; z: number }> = [];
+  scene.traverse((o) => {
+    if (
+      o instanceof THREE.Mesh &&
+      o.geometry instanceof THREE.PlaneGeometry &&
+      o.material instanceof THREE.MeshStandardMaterial &&
+      o.material.alphaTest === 0.25 &&
+      !o.userData.noAO
+    ) {
+      cullSigns.push({ mesh: o, x: o.position.x, z: o.position.z });
+    }
+  });
+  let cullFrame = 0;
+
   let frame = 0;
   let t = 0;
 
@@ -633,6 +648,14 @@ if (sssStrength > 0.0) {
       }
       if (reflectors.length) {
         syncExtraEffects(x, z);
+      }
+      if (cullSigns.length && cullFrame++ % 10 === 0) {
+        const r2 = 175 * 175;
+        for (const s of cullSigns) {
+          const dx = s.x - x;
+          const dz = s.z - z;
+          s.mesh.visible = dx * dx + dz * dz <= r2;
+        }
       }
     },
   };

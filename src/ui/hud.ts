@@ -13,6 +13,7 @@ import layout from '../data/mingdao-campus.json';
 import { FLOOR_CHOICES } from '../data/missions';
 import { WEATHER_LABEL, type Weather } from '../game/environment';
 import type { CampusEngine, EngineSnapshot, PlaytestState } from '../game/engine';
+import type { PlayerGender } from '../game/vrmCharacter';
 import { WayfindingChallenge } from './challenge';
 
 const MINIMAP_COLORS: Record<string, string> = {
@@ -85,29 +86,42 @@ export class CampusHUD {
     this.challenge.openMenu();
   }
 
-  /** 第一次打開的畫面：先問要找哪裡，一鍵開始帶路 */
+  /** 第一次打開的畫面：先選擇角色性別，再一鍵開始帶路或探索 */
   private showWelcome() {
     const quick = QUICK_PLACES.map(([id, label]) => ({ id, label, dest: this.destinations.find((d) => d.id === id) })).filter((q) => q.dest);
     const touch = window.matchMedia('(pointer: coarse)').matches;
+    const current = this.engine.getPlayerGender();
     const el = document.createElement('div');
     el.className = 'welcome';
     el.innerHTML = `
       <div class="welcome-card" role="dialog" aria-labelledby="welcome-title">
         <h1 id="welcome-title">你要找明道中學的哪裡？</h1>
-        <p>選一個地方，跟著黃色光點走，就會帶你到那一棟、那一層樓。</p>
+        <p class="welcome-step">先選你的學生角色（進入後也能隨時切換）：</p>
+        <div class="welcome-gender" role="group" aria-label="選擇角色性別">
+          <button type="button" class="gender-btn ${current === 'male' ? 'active' : ''}" data-gender="male">👦 男同學</button>
+          <button type="button" class="gender-btn ${current === 'female' ? 'active' : ''}" data-gender="female">👧 女同學</button>
+        </div>
         <button class="welcome-search" id="welcome-search">輸入班級、教室或處室，例如 國三8</button>
         <div class="welcome-quick">
           ${quick.map((q) => `<button data-id="${q.id}"><strong>${q.label}</strong><span>${q.dest!.floorsLabel ?? ''}</span></button>`).join('')}
         </div>
         <div class="welcome-more">
           <button class="welcome-free" id="welcome-game">🎮 玩找路挑戰</button>
-          <button class="welcome-free" id="welcome-free">先自己逛逛</button>
+          <button class="welcome-free" id="welcome-free">開始逛校園</button>
         </div>
         <p class="welcome-help">${
           touch ? '左下圓盤移動，在畫面上滑動可以轉頭。' : 'W A S D 或方向鍵移動，按住 Shift 跑步，拖曳滑鼠轉頭。'
-        }<br />位置依學校 2026 年 10 月地圖與 115 學年度教室圖推估，不是實測。</p>
+        }<br />位置依學校 2026 年 10 月地圖與 115 學年度教室圖推估，不是實測。<br />人物模型：fang</p>
       </div>`;
     this.root.appendChild(el);
+    el.querySelectorAll<HTMLButtonElement>('.gender-btn').forEach((btn) =>
+      btn.addEventListener('click', () => {
+        const g = btn.dataset.gender as PlayerGender;
+        this.engine.setPlayerGender(g);
+        el.querySelectorAll('.gender-btn').forEach((b) => b.classList.toggle('active', b === btn));
+        this.syncDrawerGender(g);
+      }),
+    );
     const close = () => el.remove();
     el.querySelector('#welcome-free')!.addEventListener('click', close);
     el.querySelector('#welcome-game')!.addEventListener('click', () => {
@@ -158,10 +172,16 @@ export class CampusHUD {
       <div class="hud-card drawer hidden" id="search-drawer">
         <input class="search-input" id="search-input" type="text" placeholder="搜尋：國三8、第五電腦教室、學務處、廁所…" />
         <div class="dest-list" id="dest-list"></div>
+        <div class="drawer-gender">
+          <span>角色</span>
+          <button type="button" class="drawer-gbtn" data-gender="male">👦 男同學</button>
+          <button type="button" class="drawer-gbtn" data-gender="female">👧 女同學</button>
+        </div>
         <label class="drawer-opt" title="轉動視角時加上輕微殘影（預設關閉，僅電腦版）">
           <input type="checkbox" id="opt-mblur" />
           <span>動態模糊（預設關閉）</span>
         </label>
+        <div class="drawer-opt" style="color:#dbe4ef;opacity:.92;font-size:12px;pointer-events:none">人物模型：fang</div>
       </div>
 
       <div class="hud-card info-card hidden" id="info-card"></div>
@@ -266,6 +286,15 @@ export class CampusHUD {
     this.searchInput.addEventListener('input', () => {
       this.renderDestList(this.searchInput.value.trim());
     });
+    this.syncDrawerGender(this.engine.getPlayerGender());
+    this.root.querySelectorAll<HTMLButtonElement>('.drawer-gbtn').forEach((btn) =>
+      btn.addEventListener('click', () => {
+        const g = btn.dataset.gender as PlayerGender;
+        this.engine.setPlayerGender(g);
+        this.syncDrawerGender(g);
+        this.showToast(g === 'male' ? '已切換為男同學' : '已切換為女同學');
+      }),
+    );
     const mblurBox = this.root.querySelector('#opt-mblur') as HTMLInputElement | null;
     if (mblurBox) {
       mblurBox.checked = this.engine.isMotionBlurEnabled();
@@ -276,6 +305,12 @@ export class CampusHUD {
     }
 
     this.initJoystick();
+  }
+
+  private syncDrawerGender(g: PlayerGender) {
+    this.root.querySelectorAll<HTMLButtonElement>('.drawer-gbtn').forEach((b) =>
+      b.classList.toggle('active', b.dataset.gender === g),
+    );
   }
 
   private initJoystick() {
