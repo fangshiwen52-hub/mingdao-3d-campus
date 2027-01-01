@@ -332,24 +332,25 @@ export class CampusEngine {
       // GTAOPass 使用自己的法線與深度緩衝，因此 depthWrite:false 的地面材質仍能寫入深度與 (0,1,0) 法線產生牆腳接觸陰影
       const gtao = new GTAOPass(this.scene, this.camera, w, h);
       gtao.output = GTAOPass.OUTPUT.Default;
-      gtao.blendIntensity = 1.0;
+      gtao.blendIntensity = 0.85;
       gtao.updateGtaoMaterial({
-        radius: 3.4,
-        distanceExponent: 1.0,
-        thickness: 2.6,
-        scale: 1.35,
+        radius: 2.8,
+        distanceExponent: 1.05,
+        thickness: 2.2,
+        scale: 1.12,
         samples: 14,
-        distanceFallOff: 0.75,
+        distanceFallOff: 0.78,
         screenSpaceRadius: false,
       });
+      // 加強 Poisson 去噪，消除暗處門窗上的黑色顆粒
       gtao.updatePdMaterial({
-        lumaPhi: 10,
-        depthPhi: 2,
-        normalPhi: 3,
-        radius: 8,
+        lumaPhi: 8,
+        depthPhi: 1.5,
+        normalPhi: 2.2,
+        radius: 10,
         radiusExponent: 1,
-        rings: 2,
-        samples: 8,
+        rings: 3,
+        samples: 16,
       });
       // 排除天空、粒子、樹葉卡片（alphaTest）、透明物（玻璃護欄／光柱／光束／招牌透明層）
       const shouldExcludeFromAO = (obj: THREE.Object3D): boolean => {

@@ -228,10 +228,10 @@ float wnFbm(vec2 p){
   // 大範圍深淺不均（消除白色積木感）
   float wBig = wnFbm(wUv * 0.13) - 0.5;
   float wMod = 1.0 + wBig * uWnMacro * 1.9;
-  // 垂直雨痕（強化於女兒牆下緣與樓層窗台下方）
+  // 垂直雨痕（依實際樓高 3.6 公尺分層，對齊各樓層女兒牆與窗台下緣）
   float sBand = wnFbm(vec2(wUv.x * 0.92, wUv.y * 0.14));
   float sThin = wnNoise(vec2(wUv.x * 2.6, wUv.y * 0.22));
-  float underLedge = smoothstep(0.15, 0.98, fract(vWNPos.y / 3.4));
+  float underLedge = smoothstep(0.15, 0.98, fract(vWNPos.y / 3.6));
   float rainStreak = smoothstep(0.46, 0.88, sBand * 0.7 + sThin * 0.3) * (0.45 + 0.55 * underLedge) * isWall;
   wMod *= (1.0 - rainStreak * uWnStreak);
   // 牆腳 0.55 m 地面泥塵髒污（地下室 y < -0.2 不套用）

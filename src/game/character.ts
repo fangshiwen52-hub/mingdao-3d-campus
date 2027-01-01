@@ -191,6 +191,7 @@ export function createPlayerRig(look: { longHair?: boolean; backpack?: boolean; 
   const lash = new THREE.MeshStandardMaterial({ color: '#241916', roughness: 0.9 });
   const browColor = new THREE.Color(hairColor).lerp(new THREE.Color(skinColor), 0.24);
   const browMat = new THREE.MeshStandardMaterial({ color: browColor, roughness: 0.9 });
+  const eyes: THREE.Object3D[] = [];
   const lids: THREE.Group[] = [];
   const brows = joint(face, 0, 0);
   for (const s of [-1, 1]) {
@@ -198,6 +199,7 @@ export function createPlayerRig(look: { longHair?: boolean; backpack?: boolean; 
     const eye = new THREE.Mesh(new THREE.SphereGeometry(0.0132, 18, 14).rotateY(Math.PI / 2).scale(1.12, 1, 1), eyeMat);
     eye.position.set(s * 0.0325, -0.0005, -0.0762);
     face.add(eye);
+    eyes.push(eye);
     // 上眼皮輕蓋虹膜上緣（膚色弧面 + 細睫毛緣，保留清楚明亮眼神）
     const upperCap = new THREE.Mesh(
       new THREE.SphereGeometry(0.0138, 16, 10, 0, Math.PI * 2, 0, Math.PI * 0.24).rotateX(-0.56).scale(1.12, 1.0, 1.0),
@@ -218,9 +220,13 @@ export function createPlayerRig(look: { longHair?: boolean; backpack?: boolean; 
     brow.rotation.y = s * -0.34;
     brows.add(brow);
     if (detail) {
+      // 眨眼時隱藏眼珠並蓋上完整膚色眼皮＋閉眼睫毛線，絕不會露出白框
       const lid = joint(face, s * 0.0325, -0.0005, -0.0762);
       lid.visible = false;
-      lid.add(new THREE.Mesh(new THREE.SphereGeometry(0.014, 14, 10).scale(1.12, 1, 1), lidMat));
+      lid.add(new THREE.Mesh(new THREE.SphereGeometry(0.0148, 14, 10).scale(1.12, 1, 1), lidMat));
+      const closedLash = new THREE.Mesh(new THREE.TorusGeometry(0.0146, 0.0012, 5, 12, Math.PI * 0.7).rotateZ(Math.PI * 1.15).scale(1.12, 0.28, 1), lash);
+      closedLash.position.set(0, -0.002, -0.0108);
+      lid.add(closedLash);
       lids.push(lid);
     }
   }
@@ -289,9 +295,12 @@ export function createPlayerRig(look: { longHair?: boolean; backpack?: boolean; 
     head.rotation.x = run * 0.1 + breath * 0.014;
     head.position.y = headY + breath * 0.004;
     torso.scale.z = 1 + breath * 0.014;
-    // 眨眼與眉毛的小動作
+    // 眨眼時隱藏眼珠避免白框露出
     const blink = idle % 3.7 < 0.13 || (idle % 11.3 > 5 && idle % 11.3 < 5.12);
-    for (const lid of lids) lid.visible = blink;
+    for (let i = 0; i < lids.length; i++) {
+      lids[i].visible = blink;
+      if (eyes[i]) eyes[i].visible = !blink;
+    }
     brows.position.y = (0.5 + 0.5 * Math.sin(idle * 0.5)) * 0.0012 + run * 0.002;
   };
 

@@ -33,7 +33,7 @@ const LOOK: Record<Weather, {
   sunny: {
     dir: HIGH_SUN, top: '#2474cf', hor: '#c3dff2', cloud: [1.8, 1.8, 1.8], cover: 0, glow: 1, sun: 3.5, sunColor: '#fff0d6',
     hemi: 1.55, hemiSky: '#e3eeff', hemiGround: '#b7a88f', env: 0.56, near: 260, far: 980, wet: 0, lit: 0,
-    exposure: 0.9, dust: 0.52, beams: 0.14, sss: 0.38,
+    exposure: 0.9, dust: 0.52, beams: 0.14, sss: 0.44,
     grade: { contrast: 1.1, saturation: 1.06, shadowTint: [0.96, 0.985, 1.045], highlightTint: [1.015, 1.008, 0.99] },
   },
   cloudy: {
@@ -252,10 +252,11 @@ export function buildEnvironment(scene: THREE.Scene, renderer: THREE.WebGLRender
   const sun = new THREE.DirectionalLight();
   sun.castShadow = true;
   sun.shadow.mapSize.setScalar(touch ? 1024 : 2048);
-  // 陰影不必每格重畫：每三格一次，角色的影子最多慢 0.05 秒
+  // 陰影維持每三格重畫一次，微調柔和半徑與 bias 讓影子邊緣自然不鋸齒、不脫離牆腳
   renderer.shadowMap.autoUpdate = false;
-  sun.shadow.bias = -0.0004;
-  sun.shadow.normalBias = 0.06;
+  sun.shadow.bias = -0.00035;
+  sun.shadow.normalBias = 0.045;
+  sun.shadow.radius = 2.6;
   Object.assign(sun.shadow.camera, { left: -reach, right: reach, top: reach, bottom: -reach, near: 20, far: 520 });
   sun.shadow.camera.updateProjectionMatrix();
   scene.add(sun, sun.target);
