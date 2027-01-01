@@ -126,6 +126,27 @@ declare global {
 /** [x, z, 樹種, 高] */
 const TREES = campusLayout.trees.items as unknown as [number, number, string, number][];
 
+/** 抵達點 6 公尺內的一樓門口中點；有門口時，抵達後面向門口 */
+function doorNear(destId: string, x: number, z: number): [number, number] | null {
+  const layoutId = BUILDINGS.find((b) => b.id === destId)?.layoutId;
+  const building = layout.buildings.find((b) => b.id === layoutId);
+  let best: [number, number] | null = null;
+  let bestDist = 6;
+  for (const part of building?.model.parts ?? []) {
+    const openings = (part as { interior?: { openings: { a: number[]; b: number[]; levels: number[] }[] } }).interior?.openings ?? [];
+    for (const o of openings) {
+      if (!o.levels.includes(0)) continue;
+      const mid: [number, number] = [(o.a[0] + o.b[0]) / 2, (o.a[1] + o.b[1]) / 2];
+      const d = Math.hypot(mid[0] - x, mid[1] - z);
+      if (d < bestDist) {
+        bestDist = d;
+        best = mid;
+      }
+    }
+  }
+  return best;
+}
+
 export class CampusEngine {
   private container: HTMLElement;
   private scene: THREE.Scene;
@@ -1204,15 +1225,16 @@ export class CampusEngine {
           }
           if (this.activeTarget.kind === 'building') {
             // 抵達建築時，鏡頭轉向建築外牆，不要停在背對它的方向
-            const dx = this.activeTarget.x - this.playerPos.x;
-            const dz = this.activeTarget.z - this.playerPos.z;
+            const door = doorNear(this.activeTarget.id, node.x, node.z);
+            const dx = (door?.[0] ?? this.activeTarget.x) - this.playerPos.x;
+            const dz = (door?.[1] ?? this.activeTarget.z) - this.playerPos.z;
             const far = Math.hypot(dx, dz) || 1;
             let d = 1;
             while (d < far && !this.world.collide({ x: this.playerPos.x + (dx / far) * d, z: this.playerPos.z + (dz / far) * d }, node.y + 1)) d += 0.5;
             const reachOut = Math.max(1, d - 1) / far;
             const view = this.pickArriveView(this.playerPos.x + dx * reachOut, node.y + 4, this.playerPos.z + dz * reachOut, Math.atan2(-dx, -dz));
-            this.arriveYaw = view.yaw;
-            this.arrivePitch = Math.min(view.pitch, -0.06); // 略抬頭，看得到樓名
+            this.arriveYaw = door ? Math.atan2(-dx, -dz) : view.yaw;
+            this.arrivePitch = door ? 0.08 : Math.min(view.pitch, -0.06); // 略抬頭，看得到樓名
           }
           if (wall) {
             const reachOut = wall.d - 0.5;
