@@ -98,7 +98,7 @@ export function buildWorld(D, scene) {
         const holes = (I?.openings ?? []).filter(o => off(o.a) < 1.2 && off(o.b) < 1.2 && Math.min(along(o.a), along(o.b)) > -.4 && Math.max(along(o.a), along(o.b)) < eL + .4).map(o => ({ t: [along(o.a), along(o.b)].sort((x, y) => x - y), levels: o.levels }));
         const cut = (t0, t1, l) => { const h = holes.find(h => h.levels.includes(l) && h.t[0] < t1 && h.t[1] > t0); if (!h) return false; const u0 = Math.max(t0, h.t[0]), u1 = Math.min(t1, h.t[1]); if (u0 > t0 + .02) S.wall(W, pq(t0), pq(u0), y(l), y(l + 1)); if (u1 < t1 - .02) S.wall(W, pq(u1), pq(t1), y(l), y(l + 1)); S.wall(W, pq(u0), pq(u1), y(l) + 2.7, y(l + 1)); return true; };
         for (const h of holes) for (let l = B + V; l < B + F; l++) if (!h.levels.includes(l)) { const c = pq((h.t[0] + h.t[1]) / 2); solid(rect(c[0], c[1], h.t[1] - h.t[0] + .3, .3, ...eu), y(l), y(l + 1)); }
-        if (key === 'p' || pt.palette === 'gray') { if (holes.length) { for (let l = B + V; l < B + F; l++) if (!cut(0, eL, l)) S.wall(W, a, b, y(l), y(l + 1)); } else S.wall(W, a, b, solidFrom, top); continue; }
+        if (key === 'p' || pt.palette === 'gray') { if (holes.length) { for (let l = B + V; l < B + F; l++) if (!cut(0, eL, l)) S.wall(W, a, b, y(l), y(l + 1)); } else if (gaps.some(g => g[3] && Math.hypot((a[0] + b[0]) / 2 - g[0], (a[1] + b[1]) / 2 - g[1]) < g[2])) { for (let l = B + V; l < B + F; l++) if (!gapped(a, b, l)) S.wall(W, a, b, y(l), y(l + 1)); } else S.wall(W, a, b, solidFrom, top); continue; }
         const bay = s === 'm' ? 7.4 : s === 'h' ? 5.7 : s === 'G' ? 5 : s === 'g' || s === 'D' ? 3.6 : 4.2, nb = Math.max(1, Math.round(L / bay)), full = s === 'm';
         for (let l = B + V; l < (full ? B + V + 1 : B + F); l++) for (let k = 0; k < nb; k++) {
           const q = t => [a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t], f = Math.min(1, L / bay / nb * 1.0), dark = pt.dark && l < B + pt.dark, kk = dark ? 'd' : key === 'g' && pt.palette === 'darkglass' ? 'k' : key;
@@ -172,7 +172,7 @@ export function buildWorld(D, scene) {
       if ('cC'.includes(st[i])) for (let t = 8.4; t < L - 2; t += 16.8) { const x = a[0] + e[0] * t + N[0] * .09, z = a[1] + e[1] * t + N[1] * .09; if (open(x, z)) continue; S.cyl('neutral', x, z, .055, .1, top, 6); for (let l = 0; l < F; l++) S.box('metal', x, z, .15, .13, y(l) + 1.9, y(l) + 1.95, ...e); }
     }
     // 架空層柱
-    if (pt.gate) { for (const i of [0, 2]) { for (const t of i === 0 ? [.035, .4, .965] : [.035, .6, .965]) { const c = at(i, t, -.75); block('white', c[0], c[1], 1.15, 1.3, 0, solidFrom, ...dir(i)); } const c = at(i, .5, -.2); S.box('white', c[0], c[1], len(i), .7, solidFrom - 1.55, solidFrom, ...dir(i)); }
+    if (pt.gate) { for (const i of [0, 2]) { for (const t of i === 0 ? [.24, .83] : [.17, .76]) { const c = at(i, t, -.6); block('white', c[0], c[1], .95, 1.1, 0, solidFrom, ...dir(i)); } const c = at(i, .5, -.2); S.box('white', c[0], c[1], len(i), .7, solidFrom - 1.55, solidFrom, ...dir(i)); }
       const c0 = at(0, .5), c2 = at(2, .5), u = dir(0); for (let k = 1; k < 8; k++) { const x = c0[0] + (c2[0] - c0[0]) * k / 8, z = c0[1] + (c2[1] - c0[1]) * k / 8; S.box('white', x, z, len(0) - .6, .22, solidFrom - .6, solidFrom, ...u); } for (let k = 1; k < 9; k++) { const x = c0[0] + (c2[0] - c0[0]) / 2 + u[0] * (k / 9 - .5) * len(0), z = c0[1] + (c2[1] - c0[1]) / 2 + u[1] * (k / 9 - .5) * len(0); S.box('white', x, z, .22, 15.2, solidFrom - .6, solidFrom, ...u); } }
     else if (V && !pt.pillars) for (let i = 0; i < n; i++) if (len(i) > 4) { const k = Math.round(len(i) / 6) || 1; for (let j = 0; j < k; j++) { const c = at(i, (j + .15) / k, -.8); block(W, c[0], c[1], .8, .8, 0, solidFrom, ...dir(i)); } }
     for (const c of pt.pillars ?? []) { S.cyl('white', c[0], c[1], .5, 0, y(B), 18); solid(rect(c[0], c[1], .9, .9), 0, y(B)); }
@@ -391,6 +391,7 @@ export function buildWorld(D, scene) {
         rail(a[0] - w / 2, (a[1] + p[1]) / 2, .18, p[1] - a[1], h0); rail(a[0] + .2, p[1], w + .4, .18, h0);
         for (const s of [-1, 1]) rail(b[0] + s * w / 2, (b[1] + q[1]) / 2 + .15, .18, Math.max(.1, b[1] - q[1] - .3), h1);
       }
+      if (l.bridge) { const h = l.links.at(-1)[1]; S.prism(orient(l.bridge), h - .35, h, 'white', 'granite', 'slabUnder'); surface(l.bridge, h); const [x, z0, z1] = l.bridgeRail; S.box('white', x, (z0 + z1) / 2, .18, z1 - z0, h - .4, h + .72); S.box('glassrail', x, (z0 + z1) / 2, .05, z1 - z0, h + .72, h + 1.12); solid(rect(x, (z0 + z1) / 2, .18, z1 - z0), h - .4, h + 1.1); } // 頂層：明道樓五樓走廊接到轉角梯的小平台
       S.box('white', b[0] - w / 2 - .35, b[1] + .3, .6, .7, 0, l.links.at(-1)[1] + .6); solid(rect(b[0] - w / 2 - .35, b[1] + .3, .6, .7), 0, 18);
     }
     if (l.type === 'stones') { // 景石：同一顆不規則石頭轉向、縮放成不同樣子，只多一次繪製；不刻字

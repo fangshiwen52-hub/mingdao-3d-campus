@@ -1,6 +1,7 @@
 import campusLayout from '../data/mingdao-campus.json';
 import * as THREE from 'three';
 import { EffectComposer } from 'three/examples/jsm/postprocessing/EffectComposer.js';
+import { applySkylight } from './skylight';
 import { GTAOPass } from 'three/examples/jsm/postprocessing/GTAOPass.js';
 import { OutputPass } from 'three/examples/jsm/postprocessing/OutputPass.js';
 import { RenderPass } from 'three/examples/jsm/postprocessing/RenderPass.js';
@@ -126,6 +127,8 @@ declare global {
       probeCamera: (x: number, y: number, z: number) => number;
       /** 站到指定位置並面向某個方向，截圖比對用 */
       look: (x: number, y: number, z: number, yaw: number) => void;
+      /** 不靠導航，照給定的轉折點直線推著人物走，回傳最後位置；測樓梯與門口是否真的走得過去 */
+      push: (points: [number, number][]) => { x: number; y: number; z: number };
     };
   }
 }
@@ -189,6 +192,9 @@ export class CampusEngine {
   private camYaw = CAMPUS_META.spawn.facingRad; // 站在玩家身後
   private camPitch = 0.16;
   private camDist = 7.5;
+  private userPitch = 0.16; // 使用者最後自己轉到的俯仰角，離開樓梯後回到這裡
+  private autoPitch: number | null = null;
+  private autoCamTick = 0;
   private currentCamDist = 7.5;
   private lastSafeDist = 7.5;
   private smoothCamY = 0;
@@ -305,6 +311,7 @@ export class CampusEngine {
     const campus = buildCampus(this.scene);
     this.world = campus.world;
     this.environment = buildEnvironment(this.scene, this.renderer, this.world);
+    if (new URLSearchParams(window.location.search).get('sky') !== '0') applySkylight(this.scene, this.world);
 
     // 桌面版啟用輕量後製（GTAOPass 自帶法線／深度＋色彩分級）；觸控手機與自動降畫質時關閉直接渲染
     const isTouch = window.matchMedia('(pointer: coarse)').matches;
@@ -332,9 +339,9 @@ export class CampusEngine {
       // GTAOPass 使用自己的法線與深度緩衝，因此 depthWrite:false 的地面材質仍能寫入深度與 (0,1,0) 法線產生牆腳接觸陰影
       const gtao = new GTAOPass(this.scene, this.camera, w, h);
       gtao.output = GTAOPass.OUTPUT.Default;
-      gtao.blendIntensity = 0.85;
+      gtao.blendIntensity = 0.7;
       gtao.updateGtaoMaterial({
-        radius: 2.8,
+        radius: 1.3,
         distanceExponent: 1.05,
         thickness: 2.2,
         scale: 1.12,
@@ -437,7 +444,7 @@ void main(){
 
   private initBeacon() {
     this.beaconBeam = new THREE.Mesh(
-      new THREE.CylinderGeometry(1.1, 1.9, 68, 20, 1, true),
+      new THREE.CylinderGeometry(0.28, 0.5, 68, 16, 1, true),
       new THREE.MeshBasicMaterial({
         color: '#ffd95e',
         transparent: true,
@@ -485,6 +492,8 @@ void main(){
       this.camYaw -= dx * 0.0055;
       this.lastLookTime = this.clock.elapsedTime;
       this.camPitch = THREE.MathUtils.clamp(this.camPitch + dy * 0.004, -0.45, 1.3);
+      this.userPitch = this.camPitch;
+      this.autoPitch = null;
     });
     const endDrag = (e: PointerEvent) => {
       if (this.dragPointerId === e.pointerId) {
@@ -1007,12 +1016,76 @@ void main(){
       this.currentCamDist = safeDist;
     } else {
       // 往內收要立刻完成，否則鏡頭會有幾格穿進牆或樓板
-      const alpha = safeDist < this.currentCamDist ? 1 : 0.14;
+      const alpha = safeDist < this.currentCamDist ? 1 : 0.07;
       this.currentCamDist = THREE.MathUtils.lerp(this.currentCamDist, safeDist, alpha);
     }
     const out = head.addScaledVector(dir, this.currentCamDist);
     out.y = Math.max(base + 0.5, out.y);
     return out;
+  }
+
+  /** 從人物頭部沿某個方向看出去，鏡頭最遠能退多少（不改變目前鏡頭） */
+  private clearance(yaw: number, pitch: number, max: number): number {
+    const { x, y, z } = this.playerPos;
+    const c = Math.cos(pitch);
+    const base = y < -0.2 ? this.world.ground(x, z, -1.5) : 0;
+    let last = y + 1.9;
+    for (let d = 0.3; d <= max; d += 0.3) {
+      const px = x + Math.sin(yaw) * c * d;
+      const py = y + 1.9 + Math.sin(pitch) * d;
+      const pz = z + Math.cos(yaw) * c * d;
+      if (py < base + 0.5) return d;
+      if (this.world.crossesFloor(px, pz, last, py) || this.world.collide({ x: px, z: pz }, Math.max(base, py - 0.9))) return d - 0.3;
+      last = py;
+    }
+    return max;
+  }
+
+  /**
+   * 上下樓梯與狹窄處的自動視角：走路時順著樓梯方向轉正，下樓時抬高鏡頭看得到下面的踏階，
+   * 上樓時放低；鏡頭被牆或樓板擋住時，換到看得比較遠的角度。自己轉過視角後 1.2 秒內不介入。
+   */
+  private followStairs(dt: number, canFollow: boolean, moving: boolean): void {
+    if (!canFollow || !moving || this.arriveYaw !== null) return;
+    const { x, y, z } = this.playerPos;
+    const g = (dx: number, dz: number) => {
+      const h = this.world.ground(x + dx, z + dz, y + 0.3);
+      return Math.abs(h - y) < 0.9 ? h - y : 0;
+    };
+    const gx = (g(0.6, 0) - g(-0.6, 0)) / 1.2;
+    const gz = (g(0, 0.6) - g(0, -0.6)) / 1.2;
+    const slope = Math.hypot(gx, gz);
+    const headX = -Math.sin(this.playerYaw);
+    const headZ = -Math.cos(this.playerYaw);
+    const along = slope > 0.01 ? (gx * headX + gz * headZ) / slope : 0;
+    const onStairs = slope > 0.28 && slope < 1.4 && Math.abs(along) > 0.6;
+    if (onStairs && !this.autoPath) {
+      const up = Math.sign(along);
+      const want = Math.atan2((-gx / slope) * up, (-gz / slope) * up);
+      const diff = Math.atan2(Math.sin(want - this.camYaw), Math.cos(want - this.camYaw));
+      if (Math.abs(diff) < 1) this.camYaw += diff * (1 - Math.exp(-2.6 * dt));
+    }
+    if (this.autoCamTick-- <= 0) {
+      this.autoCamTick = 5;
+      const pref = onStairs ? (along < 0 ? 0.52 : 0.02) : this.userPitch;
+      const reach = Math.min(this.camDist, 5);
+      const room = this.clearance(this.camYaw, pref, reach);
+      if (!onStairs && room > 2.6) this.autoPitch = this.autoPitch === null ? null : pref;
+      else {
+        let best = pref;
+        let score = room;
+        for (const d of [-0.16, 0.16, -0.32, 0.32, 0.48]) {
+          const p = THREE.MathUtils.clamp(pref + d, -0.3, 1);
+          const s = this.clearance(this.camYaw, p, reach) - Math.abs(d) * 2.2;
+          if (s > score + 0.35) [best, score] = [p, s];
+        }
+        this.autoPitch = best;
+      }
+    }
+    if (this.autoPitch !== null) {
+      this.camPitch += (this.autoPitch - this.camPitch) * (1 - Math.exp(-3.2 * dt));
+      if (!onStairs && Math.abs(this.camPitch - this.userPitch) < 0.01) this.autoPitch = null;
+    }
   }
 
   /** 走廊窄，正對教室時鏡頭會貼牆；試各個方向，挑門牌入鏡、又沒被柱子擋住的角度 */
@@ -1278,6 +1351,8 @@ void main(){
       this.isStuck = false;
     }
 
+    this.followStairs(dt, canFollow, this.lastSpeed > 0.5);
+
     // Simple gravity / jump
     if (!this.isGrounded || this.playerVelY > 0) {
       this.playerPos.y += this.playerVelY * dt;
@@ -1312,6 +1387,7 @@ void main(){
     else this.camera.position.lerp(safeCam, camLerp);
     this.camera.lookAt(this.playerPos.x, this.smoothCamY + 1.8, this.playerPos.z);
 
+    this.environment.setViewDistance(this.currentCamDist);
     this.environment.update(this.playerPos.x, this.playerPos.z, this.camera, dt);
     this.updateStudents(dt, this.camera, this.environment.getWeather() === 'rain');
 
@@ -1488,7 +1564,7 @@ void main(){
     this.playerYaw += turn(this.playerYaw, heading) * Math.min(1, dt * 8);
     if (turnCamera) {
       this.camYaw += turn(this.camYaw, heading) * Math.min(1, dt * 2.6);
-      this.camPitch += (0.2 - this.camPitch) * Math.min(1, dt * 1.5);
+      if (this.autoPitch === null) this.camPitch += (this.userPitch - this.camPitch) * Math.min(1, dt * 1.5);
     }
   }
 
@@ -1619,6 +1695,18 @@ void main(){
           this.camYaw = this.playerYaw = yaw;
           this.camPitch = 0.02;
           this.computeSafeCameraPos(true);
+        },
+        push: (points) => {
+          for (const [tx, tz] of points) {
+            for (let i = 0; i < 400; i++) {
+              const dx = tx - this.playerPos.x;
+              const dz = tz - this.playerPos.z;
+              const d = Math.hypot(dx, dz);
+              if (d < 0.12) break;
+              this.movePlayer((dx / d) * Math.min(0.1, d), (dz / d) * Math.min(0.1, d));
+            }
+          }
+          return { x: this.playerPos.x, y: this.playerPos.y, z: this.playerPos.z };
         },
         probeCamera: (x, y, z) => {
           this.playerPos.set(x, y, z);
