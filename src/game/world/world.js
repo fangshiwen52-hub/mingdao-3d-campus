@@ -142,7 +142,15 @@ export function buildWorld(D, scene) {
         for (let l = Math.max(1, B + (V || 0) + (pt.deck ? 0 : 0)); l < B + F; l++) {
           const holed = gaps.some(g => (g[3] ?? [1]).includes(l)) && (bd.id !== 'mingdao' || Array.from({ length: Math.max(1, Math.ceil(L / .8)) }, (_, k, q = Math.max(1, Math.ceil(L / .8))) => gapped(at(i, k / q), at(i, (k + 1) / q), l)).some(Boolean));
           if (holed) { const parts = Math.max(1, Math.ceil(L / .8)); for (let k = 0; k < parts; k++) { const a = at(i, k / parts), b = at(i, (k + 1) / parts); if (gapped(a, b, l)) continue; if (parts === 1) band(i, y(l) - .5, y(l) + .72); else { const c = [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2]; S.box(W, c[0], c[1], L / parts + .05, .26, y(l) - .5, y(l) + .72, ...u); } const c = at(i, (k + .5) / parts); S.box('glassrail', c[0], c[1], L / parts, .05, y(l) + .72, y(l) + 1.12, ...u); solid(rect(c[0], c[1], L / parts + .1, .3, ...u), y(l) - .4, y(l) + 1.1); } continue; }
-          if (s === 'k') { band(i, y(l) - .55, y(l) + .35); for (const h of [.55, .8, 1.05]) { const c = at(i, .5); S.box('metal', c[0], c[1], L, .05, y(l) + h, y(l) + h + .05, ...u); } }
+          if (s === 'k') {
+            band(i, y(l) - .55, y(l) + .35);
+            if (!LOW && bd.id === 'mingjin') {
+              band(i, y(l) - .62, y(l) - .53, 'mdCorridor', offset(p, -.02), offset(p, -2.55));
+              const nb = Math.max(2, Math.round(L / .9));
+              for (let j = 1; j < nb; j++) { const bc = at(i, j / nb, 0); S.box('metal', bc[0], bc[1], .035, .04, y(l) + .35, y(l) + 1.08, ...u); }
+            }
+            for (const h of [.55, .8, 1.05]) { const c = at(i, .5); S.box('metal', c[0], c[1], L, .05, y(l) + h, y(l) + h + .05, ...u); }
+          }
           else if (s === 'C' || s === 'b') { band(i, y(l) - (bd.id === 'mingdao' ? .62 : .5), y(l) + (bd.id === 'mingdao' ? .76 : .72)); balcony(i, l, s === 'C'); const c = at(i, .5); S.box('glassrail', c[0], c[1], L, bd.id === 'mingdao' ? .07 : .05, y(l) + .72, y(l) + 1.12, ...u); if (bd.id === 'mingdao') solid(rect(c[0], c[1], L + .1, .3, ...u), y(l) - .4, y(l) + 1.1); }
           else {
             const mr = bd.id === 'mingren';
@@ -194,9 +202,9 @@ export function buildWorld(D, scene) {
       if (pt.dark && 'GeH'.includes(s)) { const k = Math.max(1, Math.round(L / 5)); for (let j = 0; j <= k; j++) { const c = at(i, Math.min(1 - .4 / L, Math.max(.4 / L, j / k)), .1); upright(c, .45, (y0, y1) => { S.box('darkstone', c[0], c[1], .8, .55, y0, y1, ...u); if (y0 < .1) solid(rect(c[0], c[1], .8, .55, ...u), y0, y1); }, 0, y(B + pt.dark)); } S.box('darkstone', ...at(i, .5, .1), L, .5, y(B + pt.dark) - .55, y(B + pt.dark) + .1, ...u); }
       // 走廊天花下的橫樑（照片 05、07、13）：每根柱子一支，從外牆伸到欄板；手機省略
       if (!LOW && 'cCk'.includes(s) && !pt.deck && L > 3) { const d = -RECESS[s], mr = bd.id === 'mingren', k = Math.max(1, Math.round(L / (s === 'C' ? 6.2 : 4.2))); for (let j = 0; j <= k; j++) { const c = at(i, Math.min(1 - .25 / L, Math.max(.25 / L, j / k)), -d / 2); if (gaps.some(g => Math.hypot(c[0] - g[0], c[1] - g[1]) < g[2] + 1.5)) continue; for (let l = B + V + 1; l <= B + F; l++) S.box(W, c[0], c[1], mr ? .34 : .28, d, y(l) - (mr ? .74 : .62), y(l) - .27, ...u); } }
-      // 明謹大樓（照片 13、22）：水平百葉與彩色玻璃塔的外框，做成立體
-      if (!LOW && s === 'L') { const k = Math.max(1, Math.round(L / 4.2)); for (let l = B + V; l < B + F; l++) for (let h = .9; h < 3; h += .3) { const c = at(i, .5, .14); S.box('neutral', c[0], c[1], L, .2, y(l) + h, y(l) + h + .05, ...u); } for (let j = 0; j <= k; j++) { const c = at(i, j / k, .1); S.box(W, c[0], c[1], .16, .34, solidFrom, top, ...u); } }
-      if (!LOW && s === 'g' && pt.palette === 'concrete') { const k = Math.max(1, Math.round(L / 1.2)); for (let j = 0; j <= k; j++) { const c = at(i, j / k, .04); upright(c, .1, (y0, y1) => S.box('metal', c[0], c[1], .07, .18, y0, y1, ...u)); } for (let l = B + V; l <= B + F; l++) { const c = at(i, .5, .04); S.box('metal', c[0], c[1], L, .2, y(l) - .06, y(l) + .06, ...u); } }
+      // 明謹大樓（照片 06、13、22）：外推立體白色百葉與冷灰玻璃塔鋁框
+      if (!LOW && s === 'L') { const k = Math.max(1, Math.round(L / 4.2)); for (let l = B + V; l < B + F; l++) for (let h = .9; h < 3; h += .3) { const c = at(i, .5, .18); S.box('white', c[0], c[1], L, .26, y(l) + h, y(l) + h + .06, ...u); } for (let j = 0; j <= k; j++) { const c = at(i, j / k, .14); S.box(W, c[0], c[1], .18, .42, solidFrom, top, ...u); } }
+      if (!LOW && s === 'g' && pt.palette === 'concrete') { const k = Math.max(1, Math.round(L / 1.2)); for (let j = 0; j <= k; j++) { const c = at(i, j / k, .06); upright(c, .1, (y0, y1) => S.box('metal', c[0], c[1], .08, .22, y0, y1, ...u)); } for (let l = B + V; l <= B + F; l++) { const c = at(i, .5, .06); S.box('metal', c[0], c[1], L, .24, y(l) - .07, y(l) + .07, ...u); } }
       if (s === 'n' && L > 2) for (let l = B + 1; l <= B + F; l++) { const c = at(i, .5, .05); S.box(W, c[0], c[1], L, .3, y(l) - .22, y(l), ...u); }
     }
     // 一樓人看得到的細節：踢腳、落水管（位置為示意）；手機省略
