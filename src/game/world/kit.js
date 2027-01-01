@@ -57,8 +57,17 @@ function pane(g, x, y, w, h, c1, c2, frame, cols = 2, rows = 1) {
   for (let r = 0; r < rows; r++) for (let c = 0; c < cols; c++) {
     const X = x + c * cw + 1.4, Y = y + r * rh + 1.4, W = cw - 2.8, H = rh - 2.8, gr = g.createLinearGradient(X, Y, X + W * .35, Y + H);
     gr.addColorStop(0, c2); gr.addColorStop(.42, c1); gr.addColorStop(1, c1); g.fillStyle = gr; g.fillRect(X, Y, W, H);
-    g.fillStyle = `rgba(${R() < .5 ? '0,0,0' : '255,255,255'},${R() * .13})`; g.fillRect(X, Y, W, H);
-    if (R() < CURT) { const k = .35 + R() * .65; g.fillStyle = `rgba(222,215,196,${.32 + R() * .25})`; g.fillRect(X, Y, W, H * k); g.fillStyle = 'rgba(0,0,0,.07)'; for (let q = X; q < X + W; q += 4) g.fillRect(q, Y, 1.4, H * k); }
+    // 同一排窗有開有閉、簾子高低隨機不同，反映自然校園使用感
+    g.fillStyle = `rgba(${R() < .5 ? '0,0,0' : '255,255,255'},${R() * .16})`; g.fillRect(X, Y, W, H);
+    const open = R() < .22;
+    if (open) {
+      g.fillStyle = 'rgba(10,16,22,.46)';
+      g.fillRect(X, Y, W * .46, H);
+    } else if (R() < CURT + .14) {
+      const k = .22 + R() * .74;
+      g.fillStyle = `rgba(222,215,196,${.36 + R() * .28})`; g.fillRect(X, Y, W, H * k);
+      g.fillStyle = 'rgba(0,0,0,.09)'; for (let q = X; q < X + W; q += 4) g.fillRect(q, Y, 1.4, H * k);
+    }
     if (c % 2 === 0) { g.fillStyle = 'rgba(0,0,0,.35)'; g.fillRect(X + W, Y, 1.2, H); }
     g.save(); g.beginPath(); g.rect(X, Y, W, H); g.clip(); g.fillStyle = 'rgba(225,240,250,.13)'; g.beginPath(); g.moveTo(X + W * .15, Y); g.lineTo(X + W * .5, Y); g.lineTo(X + W * .1, Y + H); g.lineTo(X - W * .25, Y + H); g.fill(); g.restore();
   }
@@ -238,7 +247,7 @@ export function makeMaterials() {
     const glassy = 'gkeDG'.includes(key[0]), N = LOW ? Math.min(2, VARY[key] ?? 1) : VARY[key] ?? 1, rep = t => { t.repeat.set(1 / N, 1); return t; };
     const draw = k0 => { const lit = [], c = cv(w * HD * N, h * HD, g => { g.scale(HD, HD); for (let k = 0; k < N; k++) { CURT = [.16, .5, .3, .72][(k + k0) % 4]; g.save(); g.translate(k * w, 0); g.beginPath(); g.rect(0, 0, w, h); g.clip(); for (const q of FACADES[key[0]](g, w, h, ...arg)) lit.push([q[0] + k * w, ...q.slice(1)]); weather(g, w, h, key[0]); g.restore(); } }); CURT = .3; return [c, lit]; };
     const sheet = (bg, fg, lit, blur, srgb = true) => { const t = tex(cv(w * N, h, g => { g.fillStyle = bg; g.fillRect(0, 0, w * N, h); if (blur) g.filter = 'blur(3px)'; g.fillStyle = fg; for (const r of lit) g.fillRect(...r); g.filter = 'none'; })); if (!srgb) t.colorSpace = THREE.NoColorSpace; return rep(t); };
-    const [a, lit] = draw(0), gloss = lit.length ? { roughness: 1, roughnessMap: sheet('#d9d9d9', glassy ? '#262626' : '#303030', lit, false, false) } : { roughness: .85 };
+    const [a, lit] = draw(0), gloss = lit.length ? { roughness: 1, roughnessMap: sheet('#e0e0e0', glassy ? '#141414' : '#1e1e1e', lit, false, false), ...(glassy ? { metalness: .24, envMapIntensity: 1.6 } : { envMapIntensity: 1.15 }) } : { roughness: .88 };
     // 切線空間法線貼圖：磚縫、窗框與百葉斜光更銳利；手機 LOW 檔自動關閉省記憶體與運算
     if (!LOW) {
       const ns = glassy ? 0.8 : 1.5;
@@ -253,18 +262,29 @@ export function makeMaterials() {
   for (const k of 'cwsnhHLGgkBDedp') facade(k);
   facade('a', 256, 576); facade('ac', 256, 576, true); facade('ad', 256, 576, false, true); facade('m', 256, 576);
   const grain = (c, a = .05, s = 256, n = 2500, z = 2) => tex(cv(s, s, g => noise(g, s, s, c, a, n, z)));
+  const rmap = (baseHex, amt = .14, s = 128) => {
+    const t = tex(cv(s, s, g => {
+      noise(g, s, s, baseHex, amt, 1800, 4);
+      for (let i = 0; i < 18; i++) {
+        g.fillStyle = `rgba(${R() < .5 ? 0 : 255},${R() < .5 ? 0 : 255},${R() < .5 ? 0 : 255},${R() * .16})`;
+        g.beginPath(); g.ellipse(R() * s, R() * s, 10 + R() * 24, 6 + R() * 18, R() * 3, 0, 6.3); g.fill();
+      }
+    }));
+    t.colorSpace = THREE.NoColorSpace;
+    return t;
+  };
   Object.assign(M, {
-    white: std({ map: grain('#f3f3f0', .035), roughness: .75 }), gray: std({ map: grain('#a3a5a5', .06) }), tan: std({ map: grain('#bfb5a2', .06) }), concrete: std({ map: tex(cv(256, 256, g => { noise(g, 256, 256, '#b1aca2', .08, 3000, 3); stain(g, 256, 256); })) }),
-    aged: std({ map: tex(cv(512, 512, g => { noise(g, 512, 512, '#e9e6dc', .05, 5000, 3); for (let i = 0; i < 90; i++) { const x = R() * 512, L = 60 + R() * 300, gr = g.createLinearGradient(0, 0, 0, L); gr.addColorStop(0, `rgba(96,90,76,${.05 + R() * .1})`); gr.addColorStop(1, 'rgba(96,90,76,0)'); g.fillStyle = gr; g.fillRect(x, 0, 2 + R() * 9, L); } })), roughness: .85 }),
-    acface: std({ map: tex(cv(128, 96, g => { g.fillStyle = '#dcdcd6'; g.fillRect(0, 0, 128, 96); g.fillStyle = '#5d6262'; g.beginPath(); g.arc(50, 48, 36, 0, 7); g.fill(); g.strokeStyle = '#c9cbc6'; g.lineWidth = 2.5; for (let r = 8; r < 36; r += 7) { g.beginPath(); g.arc(50, 48, r, 0, 7); g.stroke(); } g.fillStyle = '#c4c5bf'; g.fillRect(96, 10, 24, 76); })), roughness: .7 }),
-    neutral: std({ map: grain('#dddcd8', .04) }), darkglass: std({ color: 0x1c2831, roughness: .25 }), slabUnder: std({ color: 0xd4d3ce }), floor: std({ map: tex(cv(256, 256, g => { noise(g, 256, 256, '#a9aca9', .06, 1500); g.strokeStyle = 'rgba(60,60,60,.25)'; for (let i = 0; i <= 4; i++) { g.strokeRect(i * 64, -1, 64, 258); g.strokeRect(-1, i * 64, 258, 64); } })) }),
-    roof: std({ map: grain('#b9bcbc', .06) }), roofdark: std({ color: 0x2c3338, roughness: .6 }), rooflight: std({ map: tex(cv(128, 128, g => { g.fillStyle = '#e4e6e5'; g.fillRect(0, 0, 128, 128); g.fillStyle = 'rgba(0,0,0,.09)'; for (let i = 0; i < 128; i += 16) g.fillRect(i, 0, 3, 128); })), roughness: .55 }),
-    metalroof: std({ roughness: .5, map: tex(cv(256, 256, g => { g.fillStyle = '#66848d'; g.fillRect(0, 0, 256, 256); for (let i = 0; i < 256; i += 16) { g.fillStyle = 'rgba(255,255,255,.16)'; g.fillRect(i, 0, 2, 256); g.fillStyle = 'rgba(0,0,0,.16)'; g.fillRect(i + 2, 0, 2, 256); } })), side: THREE.DoubleSide }),
-    carwhite: std({ color: 0xe9ebec, roughness: .35 }), cargray: std({ color: 0x7e858b, roughness: .35 }), cardark: std({ color: 0x2b3036, roughness: .35 }),
-    greendeck: std({ color: 0x6d9270, roughness: .9 }), pvpanel: std({ roughness: .25, map: tex(cv(128, 128, g => { g.fillStyle = '#c4ccd3'; g.fillRect(0, 0, 128, 128); g.fillStyle = '#1d2f4d'; for (let y = 0; y < 2; y++) for (let x = 0; x < 3; x++) g.fillRect(x * 42.6 + 2, y * 64 + 2, 39, 60); })) }),
+    white: std({ map: grain('#f3f3f0', .035), roughness: 1, roughnessMap: rmap('#c8c8c8', .1) }), gray: std({ map: grain('#a3a5a5', .06), roughness: 1, roughnessMap: rmap('#dcdcdc', .14) }), tan: std({ map: grain('#bfb5a2', .06), roughness: 1, roughnessMap: rmap('#dcdcdc', .14) }), concrete: std({ map: tex(cv(256, 256, g => { noise(g, 256, 256, '#b1aca2', .08, 3000, 3); stain(g, 256, 256); })), roughness: 1, roughnessMap: rmap('#d6d6d6', .16) }),
+    aged: std({ map: tex(cv(512, 512, g => { noise(g, 512, 512, '#e9e6dc', .05, 5000, 3); for (let i = 0; i < 90; i++) { const x = R() * 512, L = 60 + R() * 300, gr = g.createLinearGradient(0, 0, 0, L); gr.addColorStop(0, `rgba(96,90,76,${.05 + R() * .1})`); gr.addColorStop(1, 'rgba(96,90,76,0)'); g.fillStyle = gr; g.fillRect(x, 0, 2 + R() * 9, L); } })), roughness: 1, roughnessMap: rmap('#dadada', .18) }),
+    acface: std({ map: tex(cv(128, 96, g => { g.fillStyle = '#dcdcd6'; g.fillRect(0, 0, 128, 96); g.fillStyle = '#5d6262'; g.beginPath(); g.arc(50, 48, 36, 0, 7); g.fill(); g.strokeStyle = '#c9cbc6'; g.lineWidth = 2.5; for (let r = 8; r < 36; r += 7) { g.beginPath(); g.arc(50, 48, r, 0, 7); g.stroke(); } g.fillStyle = '#c4c5bf'; g.fillRect(96, 10, 24, 76); })), roughness: .62, metalness: .15 }),
+    neutral: std({ map: grain('#dddcd8', .04), roughness: 1, roughnessMap: rmap('#d8d8d8', .12) }), darkglass: std({ color: 0x1c2831, roughness: .09, metalness: .28, envMapIntensity: 1.7 }), slabUnder: std({ color: 0xd4d3ce }), floor: std({ map: tex(cv(256, 256, g => { noise(g, 256, 256, '#a9aca9', .06, 1500); g.strokeStyle = 'rgba(60,60,60,.25)'; for (let i = 0; i <= 4; i++) { g.strokeRect(i * 64, -1, 64, 258); g.strokeRect(-1, i * 64, 258, 64); } })), roughness: 1, roughnessMap: rmap('#cccccc', .16) }),
+    roof: std({ map: grain('#b9bcbc', .06), roughness: 1, roughnessMap: rmap('#dddddd', .15) }), roofdark: std({ color: 0x2c3338, roughness: .55, metalness: .15 }), rooflight: std({ map: tex(cv(128, 128, g => { g.fillStyle = '#e4e6e5'; g.fillRect(0, 0, 128, 128); g.fillStyle = 'rgba(0,0,0,.09)'; for (let i = 0; i < 128; i += 16) g.fillRect(i, 0, 3, 128); })), roughness: .42, metalness: .12 }),
+    metalroof: std({ roughness: .38, metalness: .48, envMapIntensity: 1.35, map: tex(cv(256, 256, g => { g.fillStyle = '#66848d'; g.fillRect(0, 0, 256, 256); for (let i = 0; i < 256; i += 16) { g.fillStyle = 'rgba(255,255,255,.16)'; g.fillRect(i, 0, 2, 256); g.fillStyle = 'rgba(0,0,0,.16)'; g.fillRect(i + 2, 0, 2, 256); } })), side: THREE.DoubleSide }),
+    carwhite: std({ color: 0xe9ebec, roughness: .22, metalness: .25, envMapIntensity: 1.3 }), cargray: std({ color: 0x7e858b, roughness: .22, metalness: .35, envMapIntensity: 1.3 }), cardark: std({ color: 0x2b3036, roughness: .22, metalness: .35, envMapIntensity: 1.3 }),
+    greendeck: std({ color: 0x6d9270, roughness: .9 }), pvpanel: std({ roughness: .16, metalness: .35, envMapIntensity: 1.5, map: tex(cv(128, 128, g => { g.fillStyle = '#c4ccd3'; g.fillRect(0, 0, 128, 128); g.fillStyle = '#1d2f4d'; for (let y = 0; y < 2; y++) for (let x = 0; x < 3; x++) g.fillRect(x * 42.6 + 2, y * 64 + 2, 39, 60); })) }),
     slate: std({ map: tex(cv(128, 128, g => { g.fillStyle = '#47535f'; g.fillRect(0, 0, 128, 128); g.fillStyle = 'rgba(0,0,0,.25)'; for (let i = 0; i < 128; i += 12) g.fillRect(i, 0, 3, 128); })), side: THREE.DoubleSide }),
-    tile: std({ color: 0x6f7780, side: THREE.DoubleSide }), wood: std({ color: 0x7a2f22 }), brick: std({ map: tex(cv(256, 256, g => brick(g, 256, 256))) }),
-    metal: std({ color: 0xc9ced0, roughness: .4, metalness: .5 }), red: std({ color: 0xb3201f }), blue: std({ color: 0x2b6cc4 }), bluelt: std({ color: 0x3f9ac4 }), redfloor: std({ color: 0x9a4b38, roughness: .85 }), solar: std({ color: 0x1c2c4f, roughness: .25, metalness: .4 }), bus: std({ color: 0x3a93b8, roughness: .4 }), bustop: std({ color: 0x6fc7a8, roughness: .4 }), black: std({ color: 0x1a1c1e, roughness: .5 }), green: std({ color: 0x3f7d57 }), yellow: std({ color: 0xe8b62c }),
+    tile: std({ color: 0x6f7780, side: THREE.DoubleSide }), wood: std({ color: 0x7a2f22 }), brick: std({ map: tex(cv(256, 256, g => brick(g, 256, 256))), roughness: 1, roughnessMap: rmap('#dcdcdc', .14) }),
+    metal: std({ color: 0xc9ced0, roughness: .28, metalness: .72, envMapIntensity: 1.4 }), red: std({ color: 0xb3201f }), blue: std({ color: 0x2b6cc4 }), bluelt: std({ color: 0x3f9ac4 }), redfloor: std({ color: 0x9a4b38, roughness: .85 }), solar: std({ color: 0x1c2c4f, roughness: .18, metalness: .48, envMapIntensity: 1.5 }), bus: std({ color: 0x3a93b8, roughness: .32, metalness: .2 }), bustop: std({ color: 0x6fc7a8, roughness: .35 }), black: std({ color: 0x1a1c1e, roughness: .5 }), green: std({ color: 0x3f7d57 }), yellow: std({ color: 0xe8b62c }),
     pooltile: std({ roughness: .5, map: tex(cv(128, 128, g => { g.fillStyle = '#e8f3f6'; g.fillRect(0, 0, 128, 128); for (let y = 0; y < 8; y++) for (let x = 0; x < 8; x++) { g.fillStyle = `hsl(${196 + R() * 8} ${48 + R() * 16}% ${58 + R() * 10}%)`; g.fillRect(x * 16 + 1, y * 16 + 1, 14, 14); } })) }),
     woodtone: std({ color: 0xb58a5e, roughness: .75 }), bluetone: std({ color: 0x8fa9bd, roughness: .8 }),
     whitebrick: std({ roughness: .8, map: tex(cv(256, 256, g => { g.fillStyle = '#b9b9b4'; g.fillRect(0, 0, 256, 256); for (let y = 0; y < 16; y++) for (let x = -1; x < 5; x++) { const v = 222 + R() * 18 | 0; g.fillStyle = `rgb(${v},${v},${v - 4})`; g.fillRect(x * 64 + (y % 2) * 32 + 1, y * 16 + 1, 62, 14); } })) }),
@@ -309,8 +329,21 @@ export function groundMaterials() {
   put('grass', grass('#55803a', 24), 5); put('pitch', grass('#5f9440', 29), 7);
   out.water = flat({ color: 0x3b8fb0, roughness: .08, metalness: .1 }); out.line = flat({ color: 0xf4f6f6 }); out.yellow = flat({ color: 0xe3b23a });
   // 地面世界座標噪點：打散鋪面、柏油與草地重複方格感；藍色跑道與球場只加極淡變化避免偏色
+  const groundRough = tex(cv(256, 256, g => {
+    noise(g, 256, 256, '#dadada', .14, 3000, 3);
+    for (let i = 0; i < 24; i++) {
+      g.fillStyle = `rgba(${R() < .5 ? 0 : 255},${R() < .5 ? 0 : 255},${R() < .5 ? 0 : 255},${R() * .16})`;
+      g.beginPath(); g.ellipse(R() * 256, R() * 256, 18 + R() * 36, 12 + R() * 28, R() * 3, 0, 6.3); g.fill();
+    }
+  }));
+  groundRough.colorSpace = THREE.NoColorSpace;
+  groundRough.repeat.set(1 / 6, 1 / 6);
   for (const k of ['cityblock', 'paver', 'concrete', 'parking', 'lane', 'asphalt', 'street', 'trail', 'brick', 'grass', 'pitch']) {
-    if (out[k]) applyWorldNoise(out[k], { tag: 'gm', mode: 'ground', macro: k === 'grass' || k === 'pitch' ? 0.15 : 0.12, streak: 0, grime: 0 });
+    if (out[k]) {
+      out[k].roughness = 1;
+      out[k].roughnessMap = groundRough;
+      applyWorldNoise(out[k], { tag: 'gm', mode: 'ground', macro: k === 'grass' || k === 'pitch' ? 0.15 : 0.12, streak: 0, grime: 0 });
+    }
   }
   for (const k of ['track', 'courtgray', 'courtgreen']) {
     if (out[k]) applyWorldNoise(out[k], { tag: 'gt', mode: 'ground', macro: 0.045, streak: 0, grime: 0 });
