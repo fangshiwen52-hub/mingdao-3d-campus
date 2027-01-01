@@ -18,47 +18,102 @@ const MODEL_URL: Record<PlayerGender, string> = {
   female: './models/female.vrm',
 };
 
-/** 獨立掛在 upperChest／chest 骨骼背後的明道深藍書包（避免和人物網格黏在一起穿模） */
-function createBackpack(): THREE.Group {
+/**
+ * 依性別各自量測過的 UpperChest 碰撞球尺寸建立書包（原點對齊胸骨，所有距離皆以 VRM 原始公尺計算，避免男女共用造成浮空或穿模）
+ * - male:   backZ=-0.090, frontZ=+0.106, shoulderX=0.096, shoulderTopY=0.136, botY=-0.150
+ * - female: backZ=-0.076, frontZ=+0.091, shoulderX=0.082, shoulderTopY=0.120, botY=-0.130
+ */
+function createBackpack(gender: PlayerGender, scaleFactor: number): THREE.Group {
   const g = new THREE.Group();
   const bagMat = new THREE.MeshStandardMaterial({ color: '#1a2333', roughness: 0.72 });
   const trimMat = new THREE.MeshStandardMaterial({ color: '#0f1622', roughness: 0.6 });
   const accentMat = new THREE.MeshStandardMaterial({ color: '#d8b24c', roughness: 0.45, metalness: 0.25 });
 
-  // 書包主體（相對 chest 骨骼原點；VRM 1.0 本地背面為 -Z，絕不可再重複偏移 bag.position.z）
-  const pack = new THREE.Mesh(new THREE.BoxGeometry(0.24, 0.31, 0.105), bagMat);
-  pack.position.set(0, -0.02, -0.145);
+  // 以世界公尺轉回胸骨區域座標，確保不論模型縮放比 s 為何，書包內側面都精準貼在背部表面
+  const k = scaleFactor > 0.01 ? 1 / scaleFactor : 1;
+  const spec =
+    gender === 'female'
+      ? { w: 0.215 * k, h: 0.285 * k, d: 0.092 * k, backZ: -0.072, frontZ: 0.068, shX: 0.076, shTopY: 0.114, botY: -0.124, packY: -0.015 }
+      : { w: 0.24 * k, h: 0.31 * k, d: 0.105 * k, backZ: -0.088, frontZ: 0.066, shX: 0.092, shTopY: 0.124, botY: -0.142, packY: -0.02 };
+
+  // 書包主體：內側面（+Z 面）貼齊 spec.backZ + 0.008（微嵌衣料 8mm，杜絕視覺浮空與跑步甩離）
+  const packCenterZ = spec.backZ + 0.008 - spec.d * 0.5;
+  const pack = new THREE.Mesh(new THREE.BoxGeometry(spec.w, spec.h, spec.d), bagMat);
+  pack.position.set(0, spec.packY, packCenterZ);
   pack.castShadow = true;
   pack.receiveShadow = true;
   g.add(pack);
 
-  const pocket = new THREE.Mesh(new THREE.BoxGeometry(0.19, 0.13, 0.03), trimMat);
-  pocket.position.set(0, -0.08, -0.205);
+  const pocketD = 0.028 * k;
+  const pocketZ = packCenterZ - spec.d * 0.5 - pocketD * 0.42;
+  const pocket = new THREE.Mesh(new THREE.BoxGeometry(spec.w * 0.78, spec.h * 0.42, pocketD), trimMat);
+  pocket.position.set(0, spec.packY - spec.h * 0.2, pocketZ);
   pocket.castShadow = true;
   g.add(pocket);
 
-  const zip = new THREE.Mesh(new THREE.BoxGeometry(0.17, 0.011, 0.01), accentMat);
-  zip.position.set(0, -0.025, -0.221);
+  const zip = new THREE.Mesh(new THREE.BoxGeometry(spec.w * 0.7, 0.011 * k, 0.01 * k), accentMat);
+  zip.position.set(0, spec.packY - spec.h * 0.02, pocketZ - pocketD * 0.55);
   g.add(zip);
 
-  const tag = new THREE.Mesh(new THREE.BoxGeometry(0.05, 0.024, 0.008), new THREE.MeshStandardMaterial({ color: '#e9ecef', roughness: 0.5 }));
-  tag.position.set(0.05, -0.102, -0.221);
+  const tag = new THREE.Mesh(new THREE.BoxGeometry(0.048 * k, 0.022 * k, 0.008 * k), new THREE.MeshStandardMaterial({ color: '#e9ecef', roughness: 0.5 }));
+  tag.position.set(spec.w * 0.21, spec.packY - spec.h * 0.27, pocketZ - pocketD * 0.55);
   g.add(tag);
 
-  // 左右肩帶貼合肩膀（稍微彎曲繞向前側上肩）
+  // 左右肩帶依男女各自肩寬與胸廓厚度貼合肩膀與前胸
+  const strapR = (gender === 'female' ? 0.0115 : 0.013) * k;
   for (const s of [-1, 1]) {
     const curve = new THREE.CatmullRomCurve3([
-      new THREE.Vector3(s * 0.088, 0.115, -0.092),
-      new THREE.Vector3(s * 0.096, 0.145, -0.012),
-      new THREE.Vector3(s * 0.094, 0.05, 0.086),
-      new THREE.Vector3(s * 0.096, -0.125, 0.08),
-      new THREE.Vector3(s * 0.096, -0.155, -0.09),
+      new THREE.Vector3(s * spec.shX * 0.88, spec.packY + spec.h * 0.44, spec.backZ + 0.004),
+      new THREE.Vector3(s * spec.shX * 0.98, spec.shTopY, 0.002),
+      new THREE.Vector3(s * spec.shX, spec.shTopY * 0.28, spec.frontZ),
+      new THREE.Vector3(s * spec.shX, spec.botY * 0.72, spec.frontZ * 0.82),
+      new THREE.Vector3(s * spec.shX * 0.94, spec.packY - spec.h * 0.44, spec.backZ + 0.004),
     ]);
-    const strap = new THREE.Mesh(new THREE.TubeGeometry(curve, 16, 0.013, 6, false), trimMat);
+    const strap = new THREE.Mesh(new THREE.TubeGeometry(curve, 16, strapR, 6, false), trimMat);
     strap.castShadow = true;
     g.add(strap);
   }
   return g;
+}
+
+/** 調整女生裙擺／襯衫下襬彈簧骨骼阻尼、重力與大腿碰撞球，防止跑步時翻飛、穿模或拉成尖角 */
+function tuneFemaleSkirtSprings(vrm: VRM) {
+  const sbm = vrm.springBoneManager;
+  if (!sbm) return;
+  const centerNode = vrm.humanoid?.getRawBoneNode('hips') ?? vrm.scene;
+  const shrunk = new Set<object>();
+  for (const joint of sbm.joints) {
+    const nm = joint.bone.name;
+    const isSkirt = /Skirt/i.test(nm) && !/CoatSkirt/i.test(nm);
+    const isBlouse = /CoatSkirt/i.test(nm);
+    const isHair = /Hair/i.test(nm);
+    if (isHair) {
+      // 急轉與急停時頭髮略微增加阻尼，避免往側邊爆開
+      joint.settings.dragForce = Math.max(joint.settings.dragForce, 0.62);
+      joint.center = centerNode;
+      continue;
+    }
+    if (!isSkirt && !isBlouse) continue;
+    joint.settings.stiffness = isSkirt ? 2.1 : 1.9;
+    joint.settings.dragForce = isSkirt ? 0.74 : 0.7;
+    joint.settings.gravityPower = isSkirt ? 0.7 : 0.45;
+    joint.settings.gravityDir.set(0, -1, 0);
+    joint.settings.hitRadius = isSkirt ? 0.016 : 0.015;
+    // 以骨盆為相對參考系，高速奔跑時裙擺只隨步伐輕擺，不會被世界風速整片往後掀飛
+    joint.center = centerNode;
+    if (isSkirt) {
+      for (const cg of joint.colliderGroups) {
+        if (!/UpperLeg/i.test(cg.name ?? '')) continue;
+        for (const col of cg.colliders) {
+          if (shrunk.has(col)) continue;
+          shrunk.add(col);
+          const sp = col.shape as { radius?: number };
+          if (typeof sp.radius === 'number') sp.radius *= 0.85;
+        }
+      }
+    }
+  }
+  sbm.reset();
 }
 
 /**
@@ -174,16 +229,15 @@ export function createDualPlayerRig(initialGender: PlayerGender = 'male'): DualP
         const boneY = (n: 'leftFoot' | 'leftToes') => (vrm.humanoid?.getNormalizedBoneNode(n) ?? vrm.scene).getWorldPosition(tmp).y - baseY;
         soles.set(g, [boneY('leftFoot'), vrm.humanoid?.getNormalizedBoneNode('leftToes') ? boneY('leftToes') : boneY('leftFoot')]);
 
-        // 把獨立書包掛在 upperChest 或 chest 骨骼上，跟著身體自然律動
+        if (g === 'female') tuneFemaleSkirtSprings(vrm);
+
+        // 把獨立書包掛在 upperChest 或 chest 骨骼上，依性別與原始胸廓厚度定位，跟著身體自然律動
         const chest =
           vrm.humanoid?.getNormalizedBoneNode('upperChest') ??
           vrm.humanoid?.getNormalizedBoneNode('chest') ??
           vrm.humanoid?.getNormalizedBoneNode('spine');
         if (chest) {
-          const bag = createBackpack();
-          // 抵消外層縮放，且只做垂直微調（Z 偏移已在 createBackpack 內對齊背部）
-          bag.scale.setScalar(1 / s);
-          bag.position.set(0, 0.02 / s, 0);
+          const bag = createBackpack(g, s);
           chest.add(bag);
         }
 
@@ -226,8 +280,11 @@ export function createDualPlayerRig(initialGender: PlayerGender = 'male'): DualP
     const k = (u - a[0]) / (b[0] - a[0]);
     return THREE.MathUtils.degToRad(a[1] + (b[1] - a[1]) * k * k * (3 - 2 * k));
   };
-  const RUN_HIP: [number, number][] = [[0, 30], [0.15, 16], [0.36, -20], [0.5, -4], [0.8, 52], [1, 30]];
-  const RUN_KNEE: [number, number][] = [[0, 16], [0.14, 36], [0.36, 16], [0.58, 100], [0.72, 84], [0.94, 14], [1, 16]];
+  const RUN_HIP_M: [number, number][] = [[0, 30], [0.15, 16], [0.36, -20], [0.5, -4], [0.8, 52], [1, 30]];
+  const RUN_KNEE_M: [number, number][] = [[0, 16], [0.14, 36], [0.36, 16], [0.58, 100], [0.72, 84], [0.94, 14], [1, 16]];
+  // 女生百褶裙跑步：降低大腿抬高與後勾角度，讓裙擺自然輕擺不翻飛、不拉尖角
+  const RUN_HIP_F: [number, number][] = [[0, 18], [0.15, 10], [0.36, -13], [0.5, -2], [0.8, 28], [1, 18]];
+  const RUN_KNEE_F: [number, number][] = [[0, 12], [0.14, 24], [0.36, 12], [0.58, 72], [0.72, 58], [0.94, 10], [1, 12]];
   const RUN_ANKLE: [number, number][] = [[0, -4], [0.15, -16], [0.36, 26], [0.6, 18], [0.85, -6], [1, -4]];
   const soles = new Map<PlayerGender, [number, number]>(); // 站直時腳踝、腳趾骨骼離地高度
   const tmp = new THREE.Vector3();
@@ -411,13 +468,15 @@ export function createDualPlayerRig(initialGender: PlayerGender = 'male'): DualP
     if (lToe) lToe.rotation.x = -Math.max(0, -s) * (0.18 + run * 0.28) * walk * ground;
     if (rToe) rToe.rotation.x = -Math.max(0, s) * (0.18 + run * 0.28) * walk * ground;
 
-    // 跑步：改用真實跑步的關節節奏，步幅不再像劈腿
+    // 跑步：改用真實跑步的關節節奏（女生百褶裙降低抬膝幅度）
     if (run > 0.001) {
       const t = phase / (Math.PI * 2) + 0.55;
       const k = run * ground;
+      const runHip = gender === 'female' ? RUN_HIP_F : RUN_HIP_M;
+      const runKnee = gender === 'female' ? RUN_KNEE_F : RUN_KNEE_M;
       for (const [up, lo, foot, toe, u] of [[lUp, lLo, lFoot, lToe, t], [rUp, rLo, rFoot, rToe, t + 0.5]] as const) {
-        if (up) up.rotation.x = lerp(up.rotation.x, -cycle(RUN_HIP, u), k);
-        if (lo) lo.rotation.x = lerp(lo.rotation.x, cycle(RUN_KNEE, u), k);
+        if (up) up.rotation.x = lerp(up.rotation.x, -cycle(runHip, u), k);
+        if (lo) lo.rotation.x = lerp(lo.rotation.x, cycle(runKnee, u), k);
         if (foot) foot.rotation.x = lerp(foot.rotation.x, cycle(RUN_ANKLE, u), k);
         if (toe) toe.rotation.x = lerp(toe.rotation.x, -Math.max(0, cycle(RUN_ANKLE, u)) * 0.8, k);
       }

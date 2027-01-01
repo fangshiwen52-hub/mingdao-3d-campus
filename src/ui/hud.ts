@@ -111,7 +111,7 @@ export class CampusHUD {
         </div>
         <p class="welcome-help">${
           touch ? '左下圓盤移動，在畫面上滑動可以轉頭。' : 'W A S D 或方向鍵移動，按住 Shift 跑步，拖曳滑鼠轉頭。'
-        }<br />位置依學校 2026 年 10 月地圖與 115 學年度教室圖推估，不是實測。</p>
+        }<br />位置依學校 2026 年 10 月地圖與 115 學年度教室圖推估，不是實測。<br />人物模型：fang</p>
       </div>`;
     this.root.appendChild(el);
     el.querySelectorAll<HTMLButtonElement>('.gender-btn').forEach((btn) =>
@@ -181,6 +181,7 @@ export class CampusHUD {
           <input type="checkbox" id="opt-mblur" />
           <span>動態模糊（預設關閉）</span>
         </label>
+        <div class="drawer-opt" style="color:#dbe4ef;opacity:.92;font-size:12px;pointer-events:none">人物模型：fang</div>
       </div>
 
       <div class="hud-card info-card hidden" id="info-card"></div>
