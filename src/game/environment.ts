@@ -14,6 +14,8 @@ export interface ColorGradeConfig {
 
 export interface CampusEnvironment {
   update: (x: number, z: number, camera: THREE.Camera, dt: number) => void;
+  /** 鏡頭到人物的距離；擋在中間的樹葉會變成網點透明 */
+  setViewDistance: (d: number) => void;
   setWeather: (w: Weather) => void;
   getWeather: () => Weather;
   getQualityLevel: () => number;
@@ -26,32 +28,32 @@ const HIGH_SUN = [0.45, 0.8, 0.5] as const;
 
 const LOOK: Record<Weather, {
   dir: readonly [number, number, number]; top: string; hor: string; cloud: readonly [number, number, number]; cover: number; glow: number; sun: number; sunColor: string;
-  hemi: number; hemiSky: string; hemiGround: string; env: number; near: number; far: number; wet: number; lit: number; exposure: number; dust: number; beams: number; sss: number;
+  hemi: number; hemiSky: string; hemiGround: string; env: number; near: number; far: number; wet: number; lit: number; exposure: number; dust: number; sss: number;
   grade: ColorGradeConfig;
 }> = {
   // 晴天曝光維持 0.9（避免白牆過曝）；對比與冷暖分離由後製 ColorGrade 處理，維持純白牆、招牌紅、跑道藍不偏色
   sunny: {
     dir: HIGH_SUN, top: '#2474cf', hor: '#c3dff2', cloud: [1.8, 1.8, 1.8], cover: 0, glow: 1, sun: 3.5, sunColor: '#fff0d6',
-    hemi: 1.55, hemiSky: '#e3eeff', hemiGround: '#b7a88f', env: 0.56, near: 260, far: 980, wet: 0, lit: 0,
-    exposure: 0.9, dust: 0.52, beams: 0.14, sss: 0.44,
-    grade: { contrast: 1.1, saturation: 1.06, shadowTint: [0.96, 0.985, 1.045], highlightTint: [1.015, 1.008, 0.99] },
+    hemi: 1.5, hemiSky: '#eef2f8', hemiGround: '#bdb09a', env: 0.56, near: 260, far: 980, wet: 0, lit: 0,
+    exposure: 0.9, dust: 0.52, sss: 0.44,
+    grade: { contrast: 1.07, saturation: 1.02, shadowTint: [0.99, 0.992, 1.012], highlightTint: [1.015, 1.008, 0.99] },
   },
   cloudy: {
     dir: HIGH_SUN, top: '#8d9cab', hor: '#cfd7dd', cloud: [1.02, 1.02, 1.02], cover: 0.62, glow: 0.05, sun: 1.05, sunColor: '#f1f4f8',
     hemi: 2.35, hemiSky: '#e6ecf2', hemiGround: '#aaa59c', env: 0.62, near: 180, far: 820, wet: 0, lit: 0,
-    exposure: 0.9, dust: 0, beams: 0, sss: 0,
+    exposure: 0.9, dust: 0, sss: 0,
     grade: { contrast: 1.05, saturation: 0.96, shadowTint: [0.97, 0.99, 1.03], highlightTint: [1.0, 1.0, 1.0] },
   },
   rain: {
     dir: HIGH_SUN, top: '#6b7884', hor: '#aeb8c0', cloud: [0.72, 0.72, 0.72], cover: 0.8, glow: 0, sun: 0.5, sunColor: '#e4ebf2',
     hemi: 2.0, hemiSky: '#d7e0e8', hemiGround: '#8e8c88', env: 0.66, near: 60, far: 520, wet: 1, lit: 0.25,
-    exposure: 0.86, dust: 0, beams: 0, sss: 0,
+    exposure: 0.86, dust: 0, sss: 0,
     grade: { contrast: 1.08, saturation: 0.92, shadowTint: [0.93, 0.98, 1.06], highlightTint: [0.98, 1.0, 1.02] },
   },
   dusk: {
     dir: [-0.86, 0.3, 0.32], top: '#3f5f9c', hor: '#f0b88f', cloud: [1.5, 1.02, 0.8], cover: 0.12, glow: 0.8, sun: 2.7, sunColor: '#ffae6b',
     hemi: 1.15, hemiSky: '#b9c3e6', hemiGround: '#a38a78', env: 0.58, near: 240, far: 900, wet: 0, lit: 0.9,
-    exposure: 0.92, dust: 0.82, beams: 0.24, sss: 0.52,
+    exposure: 0.92, dust: 0.82, sss: 0.52,
     grade: { contrast: 1.12, saturation: 1.09, shadowTint: [0.94, 0.96, 1.08], highlightTint: [1.06, 1.0, 0.93] },
   },
 };
@@ -199,44 +201,6 @@ void main(){
 }
 
 /** 輕量假體積光束：放在戶外開闊門廊與樹冠之間，避免穿牆，自動降畫質時關閉 */
-function buildLightBeams() {
-  const group = new THREE.Group();
-  const uniforms = {
-    opacity: { value: 0.14 },
-    tint: { value: new THREE.Color('#ffe8b8') },
-  };
-  const mat = new THREE.ShaderMaterial({
-    transparent: true,
-    depthWrite: false,
-    side: THREE.DoubleSide,
-    blending: THREE.AdditiveBlending,
-    uniforms,
-    vertexShader: 'varying vec2 vUv; void main(){ vUv = uv; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.); }',
-    fragmentShader: `uniform float opacity; uniform vec3 tint; varying vec2 vUv;
-void main(){
-  float side = pow(sin(vUv.x * 3.14159), 2.5);
-  float vert = smoothstep(0., .24, vUv.y) * smoothstep(1., .16, vUv.y);
-  gl_FragColor = vec4(tint, side * vert * opacity);
-}`,
-  });
-  // 避開實牆，放在第一校門開闊口、前庭廣場、雕塑草坪樹間與操場北側開闊空域
-  const spots: Array<[number, number, number, number, number]> = [
-    [0.6, 8.5, 8, 9, 20],      // 第一校門進入前庭陽光
-    [9, 9.5, 22, 10, 22],      // 明道樓前庭開闊廣場
-    [-14, 10, 48, 8, 20],      // 廣場西側樹間光束
-    [32, 10, 125, 11, 22],     // 集合場往操場方向樹間
-  ];
-  const planes: THREE.Mesh[] = [];
-  for (const [x, y, z, w, h] of spots) {
-    const plane = new THREE.Mesh(new THREE.PlaneGeometry(w, h), mat);
-    plane.position.set(x, y, z);
-    plane.renderOrder = 30;
-    group.add(plane);
-    planes.push(plane);
-  }
-  return { group, uniforms, planes };
-}
-
 /** 天空、日光、陰影與天氣。日光跟著玩家移動，讓近處陰影保持清楚。 */
 export function buildEnvironment(scene: THREE.Scene, renderer: THREE.WebGLRenderer, world: CampusWorld): CampusEnvironment {
   const fog = new THREE.Fog('#bcdcf2', 260, 980);
@@ -273,11 +237,6 @@ export function buildEnvironment(scene: THREE.Scene, renderer: THREE.WebGLRender
     dust.mesh.userData.noAO = true;
     scene.add(dust.mesh);
   }
-  const beams = !touch ? buildLightBeams() : null;
-  if (beams) {
-    beams.group.userData.noAO = true;
-    scene.add(beams.group);
-  }
 
   // 地面材質（在 world.js 裡用負的 renderOrder 先畫），下雨時變深、變亮面
   const wetMats = new Map<THREE.MeshStandardMaterial, { color: THREE.Color; roughness: number }>();
@@ -313,6 +272,7 @@ export function buildEnvironment(scene: THREE.Scene, renderer: THREE.WebGLRender
   const sssStrength = { value: 0.38 };
   const sunDirUniform = { value: SUN_DIR };
   const enableWind = !calm;
+  const viewDist = { value: 7.5 };
   scene.traverse((o) => {
     if (!(o instanceof THREE.InstancedMesh)) return;
     const m = o.material;
@@ -320,6 +280,7 @@ export function buildEnvironment(scene: THREE.Scene, renderer: THREE.WebGLRender
     m.userData.foliagePatched = true;
     m.onBeforeCompile = (shader) => {
       shader.uniforms.wind = wind;
+      shader.uniforms.viewDist = viewDist;
       shader.uniforms.sunDir = sunDirUniform;
       shader.uniforms.sssColor = sssColor;
       shader.uniforms.sssStrength = sssStrength;
@@ -343,7 +304,14 @@ vec4 sssWp = vec4(transformed, 1.0);
 vSssView = normalize(cameraPosition - (modelMatrix * sssWp).xyz);`,
         );
       shader.fragmentShader = shader.fragmentShader
-        .replace('#include <common>', '#include <common>\nvarying vec3 vSssView;\nuniform vec3 sunDir;\nuniform vec3 sssColor;\nuniform float sssStrength;')
+        .replace('#include <common>', '#include <common>\nvarying vec3 vSssView;\nuniform vec3 sunDir;\nuniform vec3 sssColor;\nuniform float sssStrength;\nuniform float viewDist;')
+        .replace('#include <map_fragment>', `#include <map_fragment>
+  {
+    float vz = vViewPosition.z, off = length(vViewPosition.xy) / max(vz, .01);
+    float hide = (1. - smoothstep(viewDist - .6, viewDist + .2, vz)) * (1. - smoothstep(.3, .62, off));
+    hide = max(hide, 1. - smoothstep(.8, 2.2, vz));
+    if (fract(52.9829189 * fract(dot(gl_FragCoord.xy, vec2(.06711056, .00583715)))) < hide * .92) discard;
+  }`)
         .replace(
           '#include <lights_fragment_end>',
           `#include <lights_fragment_end>
@@ -373,7 +341,6 @@ if (sssStrength > 0.0) {
     const L = LOOK[weather];
     const allowExtra = level === 0;
     if (dust) dust.mesh.visible = allowExtra && L.dust > 0;
-    if (beams) beams.group.visible = allowExtra && L.beams > 0;
   };
 
   let weather: Weather = 'sunny';
@@ -404,12 +371,6 @@ if (sssStrength > 0.0) {
     if (dust) {
       dust.uniforms.opacity.value = L.dust;
       dust.uniforms.tint.value.set(w === 'dusk' ? '#ffd49b' : '#fff8df');
-    }
-    if (beams) {
-      beams.uniforms.opacity.value = L.beams;
-      beams.uniforms.tint.value.set(w === 'dusk' ? '#ffcf8f' : '#fff0c8');
-      const beamTilt = Math.atan2(SUN_DIR.x, SUN_DIR.y);
-      for (const p of beams.planes) p.rotation.set(0.08, 0.25, -beamTilt * 0.85);
     }
     syncExtraEffects();
     rain.mesh.visible = w === 'rain';
@@ -520,6 +481,9 @@ if (sssStrength > 0.0) {
     getWeather: () => weather,
     getQualityLevel: () => level,
     getColorGrade: () => LOOK[weather].grade,
+    setViewDistance: (d) => {
+      viewDist.value = d;
+    },
     update: (x, z, camera, dt) => {
       t += dt;
       watchSpeed();

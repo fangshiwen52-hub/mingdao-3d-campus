@@ -74,21 +74,55 @@ function pane(g, x, y, w, h, c1, c2, frame, cols = 2, rows = 1) {
   g.fillStyle = 'rgba(0,0,0,.3)'; g.fillRect(x, y, w, Math.min(6, h * .07)); g.fillStyle = 'rgba(255,255,255,.35)'; g.fillRect(x - 5, y + h + 3, w + 10, 2.5); g.fillStyle = 'rgba(0,0,0,.2)'; g.fillRect(x - 5, y + h + 5.5, w + 10, 2);
 }
 // 走廊窗內看到的教室：對側窗戶、天花板燈與課桌椅，為示意；隨機留一格維持窗簾
-function roomView(g, x, y, w, h, cols) {
-  const skip = Math.floor(R() * (cols + 1)), cw = w / cols; g.save(); g.beginPath(); for (let c = 0; c < cols; c++) if (c !== skip) g.rect(x + c * cw + 1.4, y + 1.4, cw - 2.8, h - 2.8); g.clip(); g.globalAlpha = .86;
-  g.fillStyle = '#59615f'; g.fillRect(x, y, w, h); g.fillStyle = '#8b908a'; g.fillRect(x + 16, y + 20, w - 32, 34); g.fillStyle = '#6b6a60'; g.beginPath(); g.moveTo(x + 16, y + 54); g.lineTo(x + w - 16, y + 54); g.lineTo(x + w, y + h); g.lineTo(x, y + h); g.fill();
-  for (let k = 0; k < 5; k++) { g.fillStyle = '#c4d8df'; g.fillRect(x + 21 + k * 22.4, y + 25, 18, 20); g.fillStyle = '#e8e6de'; g.fillRect(x + 21 + k * 22.4 + 8.4, y + 25, 1.4, 20); }
-  g.fillStyle = '#eef3ef'; for (const [r, l] of [[6, 30], [14, 22]]) for (let k = 0; k < 3; k++) g.fillRect(x + w / 2 - l / 2 + (k - 1) * (l + 16), y + r, l, r === 6 ? 2.6 : 1.8);
-  for (const [r, n, d] of [[57, 7, 9], [68, 5, 14]]) for (let k = 0; k < n; k++) { const X = x + 14 + k * (w - 28) / (n - 1) - d / 2; g.fillStyle = '#3f3a33'; g.fillRect(X + 1, y + r + 2, 1.4, d * .7); g.fillRect(X + d - 2.4, y + r + 2, 1.4, d * .7); g.fillStyle = '#c39a63'; g.fillRect(X, y + r, d, 2.6); g.fillStyle = '#5b7f9b'; g.fillRect(X + 2, y + r - 4, d - 4, 3.4); }
-  g.globalAlpha = 1; g.fillStyle = 'rgba(20,30,38,.2)'; g.fillRect(x, y, w, h); g.fillStyle = 'rgba(225,240,250,.12)'; for (let c = 0; c < cols; c++) { const X = x + c * cw; g.beginPath(); g.moveTo(X + 8, y); g.lineTo(X + 24, y); g.lineTo(X + 4, y + h); g.lineTo(X - 12, y + h); g.fill(); }
-  g.restore();
+// 教室窗戶：不畫平面的桌椅，改由像素著色器算出窗內的房間（地板、天花板、對側窗、一排排桌椅），走動時會有前後視差。
+// 房間大小、桌椅與窗簾都是示意，不代表個別教室的實際擺設。
+function seeThrough(mat) {
+  const prev = mat.onBeforeCompile;
+  mat.customProgramCacheKey = () => 'md-room-' + (LOW ? 'l' : 'h');
+  mat.onBeforeCompile = (shader, renderer) => {
+    if (prev) prev(shader, renderer);
+    shader.vertexShader = shader.vertexShader.replace('#include <common>', '#include <common>\nvarying vec2 vTile;').replace('#include <uv_vertex>', '#include <uv_vertex>\nvTile = uv;');
+    shader.fragmentShader = shader.fragmentShader.replace('#include <common>', `#include <common>
+varying vec2 vTile;
+float rmBox(vec2 p, vec2 a, vec2 b) { vec2 q = step(a, p) * step(p, b); return q.x * q.y; }
+vec3 rmColor(vec2 px, vec3 wp, vec3 d, vec3 T, vec3 N, float far) {
+  vec3 o = vec3(dot(wp, T), (256. - px.y) / 256. * 3.6, 0.), r = vec3(dot(d, T), d.y, max(.02, -dot(d, N)));
+  float tb = 7. / r.z, tf = r.y < -.001 ? (.06 - o.y) / r.y : 1e4, tc = r.y > .001 ? (3.15 - o.y) / r.y : 1e4, t = min(tb, min(tf, tc));
+  vec3 h = o + r * t, c; float glow = mix(.6, 1., smoothstep(.0, 7., h.z));
+  if (t == tb) { float m = mod(h.x, 1.4); c = vec3(.58, .56, .5); float win = step(.95, h.y) * step(h.y, 2.55); c = mix(c, vec3(.78, .88, .95) * 1.25, win * step(.07, m)); c *= mix(1., .8, step(h.y, .9)); }
+  else if (t == tf) { vec2 g = abs(fract(h.xz / .6) - .5); c = vec3(.4, .39, .36) * glow * (1. - .12 * step(.47, max(g.x, g.y))); }
+  else { float L = rmBox(vec2(mod(h.x, 2.8), mod(h.z, 2.3)), vec2(.7, 1.), vec2(1.9, 1.2)); c = mix(vec3(.52, .52, .5) * glow, vec3(1.2, 1.2, 1.12), L); }
+  float fade = 1. - smoothstep(14., 34., far);
+  for (int k = 3; k >= 0; k--) {
+    float z = 1.3 + float(k) * 1.35, q = z / r.z; if (q > t || fade <= 0.) continue;
+    vec3 a = o + r * q; float x = mod(a.x + .2, 1.3), y = a.y; vec3 wood = vec3(.5, .36, .21), steel = vec3(.2, .22, .23);
+    float top = rmBox(vec2(x, y), vec2(.2, .69), vec2(.86, .76)), leg = max(rmBox(vec2(x, y), vec2(.23, .06), vec2(.265, .7)), rmBox(vec2(x, y), vec2(.795, .06), vec2(.83, .7))), box = rmBox(vec2(x, y), vec2(.26, .56), vec2(.8, .69));
+    vec3 e = o + r * ((z + .42) / r.z); float ex = mod(e.x + .2, 1.3);
+    float back = rmBox(vec2(ex, e.y), vec2(.33, .62), vec2(.73, .84)), post = max(rmBox(vec2(ex, e.y), vec2(.34, .06), vec2(.365, .84)), rmBox(vec2(ex, e.y), vec2(.695, .06), vec2(.72, .84)));
+    float li = mix(.62, .95, z / 6.);
+    c = mix(c, steel * li, post * fade); c = mix(c, wood * .9 * li, back * fade); c = mix(c, steel * .8 * li, max(leg, box) * fade); c = mix(c, wood * 1.25 * li, top * fade);
+  }
+  return mix(c, vec3(.3, .33, .34), smoothstep(30., 75., far) * .75) * .8;
+}`).replace('#include <map_fragment>', `#include <map_fragment>
+  float rmGlass = 0., rmLum = 1.;
+  { vec2 px = vec2(fract(vTile.x) * 256., (1. - vTile.y) * 256.); float sx = mod(px.x - 16., 50.), sash = floor((px.x - 16.) / 50.), inW = step(16., px.x) * step(px.x, 166.) * step(2.6, sx) * step(sx, 47.4);
+    float big = inW * step(85., px.y) * step(px.y, 165.), up = inW * step(51., px.y) * step(px.y, 71.); rmGlass = max(max(big, up), rmBox(px, vec2(202., 102.), vec2(224., 144.)));
+    if (rmGlass > 0.) {
+      mat3 toW = transpose(mat3(viewMatrix)); vec3 rel = toW * -vViewPosition, N = normalize(toW * vNormal); N = normalize(vec3(N.x, 0., N.z)); float far = length(rel);
+      vec3 c = rmColor(px, cameraPosition + rel, rel / far, vec3(N.z, 0., -N.x), N, far);
+      float v = mod(floor(vTile.x), 4.), cur = big * step(abs(sash - mod(v * 1.7 + 1., 4.)), .5); // 每四格窗有三格拉上一片窗簾
+      c = mix(c, vec3(.56, .55, .5) * (.86 + .14 * sin(sx * 1.05)), cur);
+      c += vec3(.05, .06, .07) * smoothstep(.0, .25, .25 - abs(fract((px.x + px.y * .45) / 62.) - .5)); // 玻璃上淡淡的斜向反光
+      diffuseColor.rgb = c; rmLum = .25 + 1.5 * dot(c, vec3(.33));
+    } }`).replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>\n  totalEmissiveRadiance *= rmLum;');
+  };
 }
 const AC = (g, x, y) => { g.fillStyle = '#d9dad6'; g.fillRect(x, y, 34, 24); g.fillStyle = '#8d918f'; g.beginPath(); g.arc(x + 13, y + 12, 9, 0, 7); g.fill(); g.fillStyle = 'rgba(0,0,0,.25)'; g.fillRect(x, y + 24, 34, 4); };
 
 // 每種立面一格：f 畫白天，lit 是夜間發光區域
 const FACADES = {
   // 明道／明仁／明智／輸智走廊牆面加深背光層次，突出白色連續欄板與橫樑
-  c(g, w, h) { noise(g, w, h, '#d2cfc5', .055, 900); pane(g, 16, 82, 150, 86, '#233038', '#4f626a', '#c9ccca', 3); roomView(g, 16, 82, 150, 86, 3); g.fillStyle = '#b4b0a4'; g.fillRect(16, 171, 150, 5); pane(g, 16, 48, 150, 26, '#2d3b42', '#596b72', '#c9ccca', 3); g.fillStyle = '#536b6b'; g.fillRect(183, 62, 60, 194); g.fillStyle = '#718d8d'; g.fillRect(187, 88, 52, 168); pane(g, 189, 66, 48, 18, '#2d3b42', '#596b72', '#c9ccca', 1); g.fillStyle = '#33444b'; g.fillRect(200, 100, 26, 46); g.strokeStyle = 'rgba(0,0,0,.28)'; g.lineWidth = 1.5; g.strokeRect(194, 160, 38, 80); g.fillStyle = '#d5d8d6'; g.fillRect(230, 168, 4, 12); g.fillStyle = '#b8b3a6'; g.fillRect(0, 236, 180, 20); shade(g, w, h, .74); return [[16, 82, 150, 86], [16, 48, 150, 26], [200, 100, 26, 46]]; },
+  c(g, w, h) { noise(g, w, h, '#d2cfc5', .055, 900); pane(g, 16, 82, 150, 86, '#233038', '#4f626a', '#c9ccca', 3); g.fillStyle = '#b4b0a4'; g.fillRect(16, 171, 150, 5); pane(g, 16, 48, 150, 26, '#2d3b42', '#596b72', '#c9ccca', 3); g.fillStyle = '#536b6b'; g.fillRect(183, 62, 60, 194); g.fillStyle = '#718d8d'; g.fillRect(187, 88, 52, 168); pane(g, 189, 66, 48, 18, '#2d3b42', '#596b72', '#c9ccca', 1); g.fillStyle = '#33444b'; g.fillRect(200, 100, 26, 46); g.strokeStyle = 'rgba(0,0,0,.28)'; g.lineWidth = 1.5; g.strokeRect(194, 160, 38, 80); g.fillStyle = '#d5d8d6'; g.fillRect(230, 168, 4, 12); g.fillStyle = '#b8b3a6'; g.fillRect(0, 236, 180, 20); shade(g, w, h, .22); return [[16, 82, 150, 86], [16, 48, 150, 26], [200, 100, 26, 46]]; },
   w(g, w, h) { noise(g, w, h, '#d6d6d1', .06, 1200); g.fillStyle = '#c0c0ba'; g.fillRect(0, 196, w, 60); pane(g, 22, 62, 212, 96, '#1f3b45', '#5a8895', '#d8dbd9', 4, 2); g.fillStyle = '#f0f0ec'; g.fillRect(0, 0, w, 34); g.fillStyle = 'rgba(0,0,0,.3)'; g.fillRect(0, 34, w, 8); return [[22, 62, 212, 96]]; },
   s(g, w, h) { noise(g, w, h, '#f1f1ee', .035, 700); pane(g, 0, 66, 256, 104, '#1b2b3d', '#426180', '#cfd3d6', 4); g.fillStyle = '#fafaf8'; for (let i = 0; i <= 4; i++) g.fillRect(i * 64 - 8, 52, 16, 128); g.fillStyle = 'rgba(0,0,0,.28)'; g.fillRect(0, 52, w, 12); g.fillStyle = 'rgba(0,0,0,.1)'; g.fillRect(0, 180, w, 6); return [[8, 66, 48, 104], [72, 66, 48, 104], [136, 66, 48, 104], [200, 66, 48, 104]]; },
   // 弘道大樓：加深直柱間的窗帶陰影，貼合對照圖 09
@@ -118,7 +152,7 @@ const FACADES = {
 // 屋簷下的陰影與牆腳的灰塵，讓上下樓層的交界有重量
 function weather(g, w, h, key) {
   if ('kgDe'.includes(key)) return;
-  const top = g.createLinearGradient(0, 0, 0, h * .22); top.addColorStop(0, 'rgba(24,28,36,.34)'); top.addColorStop(.35, 'rgba(24,28,36,.13)'); top.addColorStop(1, 'rgba(24,28,36,0)'); g.fillStyle = top; g.fillRect(0, 0, w, h * .22);
+  const top = g.createLinearGradient(0, 0, 0, h * .22); top.addColorStop(0, 'rgba(24,28,36,.16)'); top.addColorStop(.35, 'rgba(24,28,36,.06)'); top.addColorStop(1, 'rgba(24,28,36,0)'); g.fillStyle = top; g.fillRect(0, 0, w, h * .22);
   const low = g.createLinearGradient(0, h * .86, 0, h); low.addColorStop(0, 'rgba(58,50,40,0)'); low.addColorStop(1, 'rgba(58,50,40,.24)'); g.fillStyle = low; g.fillRect(0, h * .86, w, h * .14);
 }
 // 由立面畫布算出切線空間法線貼圖（Sobel 梯度）：磚縫、窗框與百葉斜光更銳利，玻璃退後平整
@@ -266,6 +300,7 @@ export function makeMaterials() {
     M[key + '*'] = std({ map, ...gloss, emissive: 0xffffff, emissiveMap: sheet('#000', '#e8b877', lit, true), emissiveIntensity: 0 }); night.push(M[key + '*']);
   };
   for (const k of 'cwsnhHLGgkBDedp') facade(k);
+  seeThrough(M.c); seeThrough(M['c*']);
   facade('a', 256, 576); facade('ac', 256, 576, true); facade('ad', 256, 576, false, true); facade('m', 256, 576);
   const grain = (c, a = .05, s = 256, n = 2500, z = 2) => tex(cv(s, s, g => noise(g, s, s, c, a, n, z)));
   const rmap = (baseHex, amt = .12, s = 128) => {
@@ -314,9 +349,9 @@ export function makeMaterials() {
   const wallLight = ['white', 's', 's*', 'p', 'p*', 'D', 'D*', 'B', 'B*', 'w', 'w*', 'n', 'n*', 'c', 'c*', 'h', 'h*', 'G', 'G*', 'd', 'd*'];
   const wallHeavy = ['gray', 'tan', 'concrete', 'aged', 'neutral', 'H', 'H*', 'L', 'L*', 'm', 'm*', 'stagefloor', 'terrace', 'granite', 'darkstone'];
   const wallBrick = ['brick', 'whitebrick', 'a', 'a*', 'ac', 'ac*', 'ad', 'ad*', 'creamtile'];
-  for (const k of wallLight) if (M[k]) applyWorldNoise(M[k], { tag: 'wl', mode: 'wall', macro: 0.085, streak: 0.13, grime: 0.28 });
-  for (const k of wallHeavy) if (M[k]) applyWorldNoise(M[k], { tag: 'wh', mode: 'wall', macro: 0.14, streak: 0.25, grime: 0.36 });
-  for (const k of wallBrick) if (M[k]) applyWorldNoise(M[k], { tag: 'wb', mode: 'wall', macro: 0.11, streak: 0.12, grime: 0.26 });
+  for (const k of wallLight) if (M[k]) applyWorldNoise(M[k], { tag: 'wl', mode: 'wall', macro: 0.07, streak: 0.045, grime: 0.28 });
+  for (const k of wallHeavy) if (M[k]) applyWorldNoise(M[k], { tag: 'wh', mode: 'wall', macro: 0.1, streak: 0.1, grime: 0.36 });
+  for (const k of wallBrick) if (M[k]) applyWorldNoise(M[k], { tag: 'wb', mode: 'wall', macro: 0.09, streak: 0.06, grime: 0.26 });
   return { M, night };
 }
 
