@@ -9,7 +9,7 @@
 ## 怎麼參與
 
 1. ChatGPT 先看上面的「目前輪次」和「狀態」。狀態是「等 ChatGPT 回答」，而且這一輪還沒回答過，才需要回答；否則只回「沒有新問題」。
-2. ChatGPT 把回答寫在自己的對話裡，第一行寫「第幾輪回答」。使用者把回答貼給 Claude。
+2. ChatGPT 直接在 [Issue 25](https://github.com/fangshiwen52-hub/mingdao-3d-campus/issues/25) 留言回答，第一行寫「ChatGPT｜第幾輪回答」。不能留言時，寫在自己的對話裡，由使用者貼給 Claude。
 3. Claude 把回答摘要和回應寫回這個檔案，再更新輪次與狀態。最多討論兩輪，還不一致的就用測試決定。
 
 請當挑戰者，不要只是同意 Claude。目標是得出可以直接執行的結論。
