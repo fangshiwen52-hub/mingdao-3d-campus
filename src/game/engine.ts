@@ -133,6 +133,9 @@ declare global {
   }
 }
 
+/** 鏡頭被擋住時依序嘗試的角度：[左右偏、往上抬]（弧度） */
+const CAMERA_ASSIST: [number, number][] = [[0, 0.35], [0, 0.65], [0, 0.95], [0.6, 0.2], [-0.6, 0.2], [0.6, 0.6], [-0.6, 0.6], [1.1, 0.3], [-1.1, 0.3]];
+
 /** [x, z, 樹種, 高] */
 const TREES = campusLayout.trees.items as unknown as [number, number, string, number][];
 
@@ -203,6 +206,7 @@ export class CampusEngine {
   private autoPitch: number | null = null;
   private autoCamTick = 0;
   private currentCamDist = 7.5;
+  private camAssist: [number, number] = [0, 0];
   private lastSafeDist = 7.5;
   private smoothCamY = 0;
   private smoothPlayerY = 0;
@@ -1076,33 +1080,54 @@ void main(){
     return this.destinations;
   }
 
-  private computeSafeCameraPos(snap = false): THREE.Vector3 {
-    const targetY = snap ? this.playerPos.y : this.smoothCamY;
-    const head = new THREE.Vector3(this.playerPos.x, targetY + 1.9, this.playerPos.z);
-    const dir = new THREE.Vector3(
-      Math.sin(this.camYaw) * Math.cos(this.camPitch),
-      Math.sin(this.camPitch),
-      Math.cos(this.camYaw) * Math.cos(this.camPitch),
-    );
-    let safeDist = this.camDist;
-    this.cameraBlocked = false;
+  private castCamera(head: THREE.Vector3, yaw: number, pitch: number, base: number): number {
+    const c = Math.cos(pitch);
     const step = 0.2;
     let lastY = head.y;
-    // 在地下一樓或往下的樓梯上，鏡頭可以低於地面
-    const base = this.playerPos.y < -0.2 ? this.world.ground(this.playerPos.x, this.playerPos.z, -1.5) : 0;
     for (let d = step; d <= this.camDist; d += step) {
-      const px = head.x + dir.x * d;
-      const py = head.y + dir.y * d;
-      const pz = head.z + dir.z * d;
+      const px = head.x + Math.sin(yaw) * c * d;
+      const py = head.y + Math.sin(pitch) * d;
+      const pz = head.z + Math.cos(yaw) * c * d;
       // Only treat as blocking camera if above stair-railing grazing noise
       const throughFloor = this.world.crossesFloor(px, pz, lastY, py);
       lastY = py;
-      if (throughFloor || (py > base + 0.2 && this.world.collide({ x: px, z: pz }, Math.max(base, py - 0.9)))) {
-        safeDist = Math.max(0.3, d - step);
-        this.cameraBlocked = true;
-        break;
+      if (throughFloor || (py > base + 0.2 && this.world.collide({ x: px, z: pz }, Math.max(base, py - 0.9)))) return Math.max(0.3, d - step);
+    }
+    return this.camDist;
+  }
+
+  private computeSafeCameraPos(snap = false): THREE.Vector3 {
+    const targetY = snap ? this.playerPos.y : this.smoothCamY;
+    const head = new THREE.Vector3(this.playerPos.x, targetY + 1.9, this.playerPos.z);
+    // 在地下一樓或往下的樓梯上，鏡頭可以低於地面
+    const base = this.playerPos.y < -0.2 ? this.world.ground(this.playerPos.x, this.playerPos.z, -1.5) : 0;
+    const straight = this.castCamera(head, this.camYaw, this.camPitch, base);
+    // 背後貼著牆或柱子時鏡頭會擠到頭上、看不到自己：改從斜上方或側後方看，離開後再平順轉回
+    let want: [number, number] = [0, 0];
+    if (straight < 1.7) {
+      let best = straight + 0.35;
+      const keep = this.camAssist;
+      for (const [dy, dp] of CAMERA_ASSIST) {
+        const pitch = Math.min(1.25, this.camPitch + dp);
+        // 已經在用的角度加一點分數，避免兩個角度來回跳
+        const held = Math.abs(keep[0] - dy) + Math.abs(keep[1] - dp) < 0.3 ? 0.5 : 0;
+        const d = Math.min(1.9, this.castCamera(head, this.camYaw + dy, pitch, base)) - Math.abs(dy) * 0.3 - dp * 0.15 + held;
+        if (d > best) {
+          best = d;
+          want = [dy, pitch - this.camPitch];
+        }
       }
     }
+    const turn = snap ? 1 : 0.12;
+    this.camAssist[0] += (want[0] - this.camAssist[0]) * turn;
+    this.camAssist[1] += (want[1] - this.camAssist[1]) * turn;
+    const yaw = this.camYaw + this.camAssist[0];
+    const pitch = this.camPitch + this.camAssist[1];
+    const dir = new THREE.Vector3(Math.sin(yaw) * Math.cos(pitch), Math.sin(pitch), Math.cos(yaw) * Math.cos(pitch));
+    // 換角度時只退一小段，免得鏡頭越過欄板跑到走廊外面
+    const cap = Math.hypot(...this.camAssist) > 0.15 ? 2 : this.camDist;
+    const safeDist = Math.min(cap, this.castCamera(head, yaw, pitch, base));
+    this.cameraBlocked = safeDist < this.camDist;
     this.lastSafeDist = safeDist;
     if (snap) {
       this.currentCamDist = safeDist;
@@ -1328,6 +1353,16 @@ void main(){
         const step = Math.hypot(dx, dz) / n;
         const gone = (p.x - this.playerPos.x) * dx + (p.z - this.playerPos.z) * dz;
         if (!this.autoPath && step > 0.01 && gone < step * step * n * 0.3) this.slipAround(p, dx / n / step, dz / n / step, step);
+      }
+      // 不鑽進樓梯正下方：那裡站不直，鏡頭也會卡進踏階裡
+      if (!this.autoPath && this.isGrounded) {
+        const { x, y, z } = this.playerPos;
+        const low = (px: number, pz: number) => this.world.tooLow(px, pz, this.world.ground(px, pz, y));
+        if (low(p.x, p.z) && !low(x, z)) {
+          if (!low(p.x, z)) p.z = z;
+          else if (!low(x, p.z)) p.x = x;
+          else return;
+        }
       }
       this.playerPos.x = p.x;
       this.playerPos.z = p.z;

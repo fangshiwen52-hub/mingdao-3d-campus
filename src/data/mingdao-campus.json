@@ -164,7 +164,7 @@
      }
     ],
     "signs": [
-     {"text":"樓大智輸","edgeFrom":[-17.91,18.46],"edgeTo":[-44.28,18.79],"t":0.45,"y":7.8,"charM":0.9,"color":"#b3201f","out":0.25,"vertical":false},
+     {"text":"樓　　 大　　 智　　 輸","edgeFrom":[-17.91,18.46],"edgeTo":[-44.28,18.79],"t":0.45,"y":11.0,"charM":1.0,"color":"#b3201f","out":0.25,"vertical":false},
      {"text":"明 道 高 級 中 學","edgeFrom":[-8.79,-8.35],"edgeTo":[8.9,-8.13],"t":0.51,"y":8.7,"charM":0.88,"color":"#b3201f","out":0.12,"vertical":false},
      {"text":"倫 理 民 主 科 學","edgeFrom":[8.9,8.24],"edgeTo":[-8.79,8.24],"t":0.5,"y":8.7,"charM":0.88,"color":"#b3201f","out":-2.3,"vertical":false}
     ]
@@ -278,7 +278,7 @@
       "label": "西南側附屬空間"
      }
     ],
-    "signs": [{"text":"樓智明","edgeFrom":[-48.89,52.74],"edgeTo":[-48.78,76.36],"t":0.5,"y":7.8,"charM":0.85,"color":"#b3201f","out":0.25,"vertical":false}]
+    "signs": [{"text":"樓　　　智　　　明","edgeFrom":[-48.89,52.74],"edgeTo":[-48.78,76.36],"t":0.5,"y":11.0,"charM":1.0,"color":"#b3201f","out":0.25,"vertical":false}]
    },
    "approach": {"position":[-45.34,64.53],"status":"estimated","note":"主立面中點外側，實際出入口待現場確認"},
    "viewpoint": {"position":[-29.88,67.57],"lookAt":[-48.78,64.27]},
