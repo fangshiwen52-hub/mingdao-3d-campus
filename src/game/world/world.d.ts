@@ -30,4 +30,4 @@ export interface CampusWorld {
   collide(p: { x: number; z: number }, feet: number): boolean;
 }
 
-export function buildWorld(layout: unknown, scene: THREE.Scene): CampusWorld;
+export function buildWorld(layout: unknown, scene: THREE.Scene, roomKind?: (x: number, z: number, y: number) => number): CampusWorld;

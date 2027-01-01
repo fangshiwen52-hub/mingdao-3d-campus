@@ -127,7 +127,7 @@
      },
      {
       "footprint": [[-13.62,-8.46],[-8.79,-8.35],[-8.79,-4.28],[-13.62,-4.28]],
-      "facadeStyles": ["n","p","n","p"],
+      "facadeStyles": ["p","p","n","p"],
       "floors": 5,
       "baseLevel": 0,
       "voidLevels": 0,
@@ -141,7 +141,7 @@
       "facadeStyles": ["s","p","c","p"],
       "floors": 5,
       "baseLevel": 0,
-      "voidLevels": 2,
+      "voidLevels": 3,
       "roof": "canopy",
       "floorHeightM": 3.6,
       "palette": "aged",
@@ -151,7 +151,7 @@
      },
      {
       "footprint": [[8.9,-7.69],[19.56,-6.92],[19.56,9.56],[8.9,8.24]],
-      "facadeStyles": ["s","p","c","p"],
+      "facadeStyles": ["p","p","c","p"],
       "floors": 5,
       "baseLevel": 0,
       "voidLevels": 0,
@@ -165,8 +165,8 @@
     ],
     "signs": [
      {"text":"樓大智輸","edgeFrom":[-17.91,18.46],"edgeTo":[-44.28,18.79],"t":0.45,"y":7.8,"charM":0.9,"color":"#b3201f","out":0.25,"vertical":false},
-     {"text":"明道高級中學","edgeFrom":[-8.79,-8.35],"edgeTo":[8.9,-8.13],"t":0.5,"y":6.45,"charM":1.2,"color":"#b3201f","out":0.45,"vertical":false},
-     {"text":"倫理民主科學","edgeFrom":[8.9,8.24],"edgeTo":[-8.79,8.24],"t":0.5,"y":6.45,"charM":1.0,"color":"#b3201f","out":0.45,"vertical":false}
+     {"text":"明 道 高 級 中 學","edgeFrom":[-8.79,-8.35],"edgeTo":[8.9,-8.13],"t":0.51,"y":8.7,"charM":0.88,"color":"#b3201f","out":0.12,"vertical":false},
+     {"text":"倫 理 民 主 科 學","edgeFrom":[8.9,8.24],"edgeTo":[-8.79,8.24],"t":0.5,"y":8.7,"charM":0.88,"color":"#b3201f","out":-2.3,"vertical":false}
     ]
    },
    "approach": {"position":[-31.05,22.12],"status":"estimated","note":"主立面中點外側，實際出入口待現場確認"},
