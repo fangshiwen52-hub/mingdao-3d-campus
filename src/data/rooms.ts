@@ -43,7 +43,7 @@ const PLAN: Record<string, Record<string, string>> = {
     '4F': '子一2@14 子一1@48 訊一1@83',
     '3F': '廣二2@14 美二2@48 美二1@83',
     '2F': '資源教室@14 廣二3@48 訊二1@83',
-    '1F': '廣二1@14 商二4@48 訊一2@83 書庫/器材庫@100',
+    '1F': '廣二1@14 商二4@48 訊一2@83 書庫@100 器材庫@100',
   },
   'mingzhi-building/west': {
     '5F': '英一2@17 英一1@50 英二2@83',
@@ -82,7 +82,7 @@ const PLAN: Record<string, Record<string, string>> = {
     '4F': '高三11@9 高三5@42 高三4@59 高三1@75 會計室@92 稽核室@92 TED講堂@100 廁所@22',
     '3F': 'BioLab生物科技中心@9 高三8@42 高三7@59 高三6@75 總務處@92 承正廳@100 廁所@22',
     '2F': '高三12@9 領航教室@42 高三9@59 高三10@75 學務處@92 廁所@22',
-    '1F': '校安中心@9 世界之窗@50 教務處@83 如意舞台@100 廁所@22',
+    '1F': '校安中心@9 世界之窗@50 教務處@83 廁所@22',
   },
   'mingjin-building': {
     '7F': '能源研究室@52 Vancouver@60 SanFrancisco@80 Brisbane@60 Liverpool@80',
@@ -215,6 +215,9 @@ const ROOF_SPOTS: Record<string, { y: number; spots: Record<string, [number, num
   'mingdao-building/6F': { y: 18, spots: { 星象館: [24, 41.8] } },
 };
 
+/** 不在走廊上、要從外面走到的空間：21 號書庫、22 號器材庫在明智樓西南側的附屬小屋（官方地圖編號位置與使用者說明） */
+const OUTSIDE_SPOTS: Record<string, [number, number]> = { 書庫: [-61.9, 90.4], 器材庫: [-61.9, 93.6] };
+
 const roomById = new Map(ROOMS.map((r) => [r.id, r]));
 
 export function getRoom(id: string): RoomDef | undefined {
@@ -228,6 +231,8 @@ export function getRoom(id: string): RoomDef | undefined {
 export function getRoomSpot(id: string): { x: number; y: number; z: number } | null {
   const r = roomById.get(id);
   if (r?.floor === 'B1') return basementSpot(r);
+  const out = r?.buildingId === 'mingzhi-building' && r.floor === '1F' ? OUTSIDE_SPOTS[r.name] : undefined;
+  if (out) return { x: out[0], y: 0, z: out[1] };
   const roof = r && ROOF_SPOTS[`${r.buildingId}/${r.floor}`];
   if (r && roof) {
     const at = roof.spots[r.name];

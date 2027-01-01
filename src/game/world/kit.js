@@ -85,6 +85,8 @@ function seeThrough(mat) {
     shader.fragmentShader = shader.fragmentShader.replace('#include <common>', `#include <common>
 varying vec2 vTile;
 float rmBox(vec2 p, vec2 a, vec2 b) { vec2 q = step(a, p) * step(p, b); return q.x * q.y; }
+float rmKind = 0.; // 0 教室、1 廁所、2 辦公室、3 實驗室、4 儲藏、5 其他、6 電腦教室
+float rmIs(float k) { return step(abs(rmKind - k), .5); }
 vec3 rmColor(vec2 px, vec3 wp, vec3 d, vec3 T, vec3 N, float far, float desks) {
   vec3 o = vec3(dot(wp, T), (256. - px.y) / 256. * 3.6, 0.), r = vec3(dot(d, T), d.y, max(.02, -dot(d, N)));
   float tb = 7. / r.z, tf = r.y < -.001 ? (.06 - o.y) / r.y : 1e4, tc = r.y > .001 ? (3.15 - o.y) / r.y : 1e4, t = min(tb, min(tf, tc));
@@ -95,13 +97,19 @@ vec3 rmColor(vec2 px, vec3 wp, vec3 d, vec3 T, vec3 N, float far, float desks) {
   float fade = desks * (1. - smoothstep(14., 34., far)) * smoothstep(.1, .34, r.z), tt = r.y < -.001 ? (.75 - o.y) / r.y : 1e4; vec3 tp = o + r * tt; float tx = mod(tp.x + .2, 1.3);
   for (int k = 3; k >= 0; k--) {
     float z = 1.3 + float(k) * 1.35, q = z / r.z; if (q > t || fade <= 0.) continue;
-    vec3 a = o + r * q; float x = mod(a.x + .2, 1.3), y = a.y; vec3 wood = vec3(.5, .36, .21), steel = vec3(.2, .22, .23);
+    vec3 a = o + r * q; float x = mod(a.x + .2, 1.3), y = a.y; vec3 wood = mix(mix(vec3(.5, .36, .21), vec3(.55, .56, .55), rmIs(2.) + rmIs(6.)), vec3(.1, .12, .13), rmIs(3.)), steel = vec3(.2, .22, .23);
     float top = rmBox(vec2(x, y), vec2(.2, .69), vec2(.86, .76)), leg = max(rmBox(vec2(x, y), vec2(.23, .06), vec2(.265, .7)), rmBox(vec2(x, y), vec2(.795, .06), vec2(.83, .7))), box = rmBox(vec2(x, y), vec2(.26, .56), vec2(.8, .69));
     vec3 e = o + r * ((z + .42) / r.z); float ex = mod(e.x + .2, 1.3);
     float back = rmBox(vec2(ex, e.y), vec2(.33, .62), vec2(.73, .84)), post = max(rmBox(vec2(ex, e.y), vec2(.34, .06), vec2(.365, .84)), rmBox(vec2(ex, e.y), vec2(.695, .06), vec2(.72, .84)));
     float li = mix(.62, .95, z / 6.);
-    c = mix(c, steel * li, post * fade); c = mix(c, wood * .72 * li, back * fade); c = mix(c, steel * .8 * li, max(leg, box) * fade); c = mix(c, wood * 1.1 * li, top * fade);
-    c = mix(c, wood * 1.45 * li, rmBox(vec2(tx, tp.z), vec2(.2, z), vec2(.86, z + .44)) * step(tt, t) * desks * (1. - smoothstep(16., 40., far))); // 桌面：從上往下看得到的那一面
+    if (rmKind > 3.5 && rmKind < 4.5) { // 儲藏室：一排排層架與箱子
+      float sx = mod(a.x, 1.5), fy = fract(y / .5), id = floor(a.x / .5) + floor(y / .5) * 3. + float(k); vec3 bc = mix(vec3(.5, .38, .24), vec3(.36, .42, .46), step(.55, fract(id * .37)));
+      float sh = step(y, 2.05) * step(.06, y) * step(sx, 1.25); c = mix(c, bc * li, sh * step(fy, .66) * step(.06, fract(a.x / .5)) * step(.3, fract(id * .61)) * fade); c = mix(c, vec3(.52, .55, .57) * li, sh * max(step(.92, fy), step(sx, .05)) * fade); continue; }
+    float lab = rmIs(3.), pc = max(rmIs(2.), rmIs(6.));
+    if (lab > .5) { top = rmBox(vec2(x, y), vec2(.0, .82), vec2(1.18, .88)); leg = 0.; box = rmBox(vec2(x, y), vec2(.03, .08), vec2(1.15, .82)); back = 0.; post = rmBox(vec2(x, y), vec2(.56, .88), vec2(.6, 1.14)); steel = vec3(.62, .66, .67); } // 實驗桌：黑色檯面、白櫃身、水龍頭
+    c = mix(c, steel * li, post * fade); c = mix(c, mix(wood * .72, vec3(.13, .15, .18), pc) * li, back * fade); c = mix(c, steel * .8 * li, max(leg, box) * fade); c = mix(c, wood * 1.1 * li, top * fade);
+    c = mix(c, vec3(.05, .09, .14) * (1. + .8 * step(.44, x)), rmBox(vec2(x, y), vec2(.34, .8), vec2(.74, 1.08)) * pc * fade); // 電腦螢幕
+    c = mix(c, wood * 1.45 * li, rmBox(vec2(tx, tp.z), vec2(.2, z), vec2(.86, z + .44)) * step(tt, t) * desks * (1. - step(2.5, rmKind) * step(rmKind, 4.5)) * (1. - smoothstep(16., 40., far))); // 桌面：從上往下看得到的那一面
   }
   return mix(c, vec3(.3, .33, .34), smoothstep(30., 75., far) * .75) * .8;
 }`).replace('#include <map_fragment>', `#include <map_fragment>
@@ -110,9 +118,9 @@ vec3 rmColor(vec2 px, vec3 wp, vec3 d, vec3 T, vec3 N, float far, float desks) {
     float big = inW * step(85., px.y) * step(px.y, 165.), up = inW * step(51., px.y) * step(px.y, 71.); rmGlass = max(max(big, up), rmBox(px, vec2(202., 102.), vec2(224., 144.)));
     if (rmGlass > 0.) {
       mat3 toW = transpose(mat3(viewMatrix)); vec3 rel = toW * -vViewPosition, N = normalize(toW * vNormal); N = normalize(vec3(N.x, 0., N.z)); float far = length(rel);
-      vec3 c = rmColor(px, cameraPosition + rel, rel / far, vec3(N.z, 0., -N.x), N, far, 1. - step(.5, kind));
+      rmKind = kind; vec3 c = rmColor(px, cameraPosition + rel, rel / far, vec3(N.z, 0., -N.x), N, far, 1. - rmIs(1.) - rmIs(5.));
       if (kind > .5 && kind < 1.5) c = vec3(.66, .7, .71) * (.9 + .1 * sin(px.x * .9) * sin(px.y * 1.1)) * mix(1.06, .9, smoothstep(51., 165., px.y)); // 廁所：霧面玻璃
-      float v = mod(floor(vTile.x), 4.), cur = big * step(abs(sash - mod(v * 1.7 + 1., 4.)), .5) * (1. - step(.5, kind)), blind = big * step(1.5, kind) * step(.5, abs(sash - mod(v, 3.)));
+      float v = mod(floor(vTile.x), 4.), cur = big * step(abs(sash - mod(v * 1.7 + 1., 4.)), .5) * (1. - step(.5, kind)), blind = big * step(1.5, kind) * step(kind, 2.5) * step(1.5, abs(sash - mod(v, 3.))) + big * step(4.5, kind) * step(kind, 5.5) * step(.5, abs(sash - mod(v, 3.)));
       c = mix(c, vec3(.6, .6, .56) * (.8 + .2 * smoothstep(0., .5, abs(fract(px.y / 5.) - .5))), blind); // 辦公室等：橫式百葉簾，不擺課桌椅
       // // 每四格窗有三格拉上一片窗簾
       c = mix(c, vec3(.56, .55, .5) * (.86 + .14 * sin(sx * 1.05)), cur);
@@ -396,6 +404,7 @@ export function makeMaterials() {
     poolwater: std({ color: 0x39a9d6, roughness: .12, metalness: .1, emissive: 0x0b4a66, emissiveIntensity: .35 }),
     terrace: std({ map: tex(cv(256, 128, g => { g.fillStyle = '#5d564b'; g.fillRect(0, 0, 256, 128); for (let y = 0; y < 3; y++) for (let x = -1; x < 5; x++) { const v = 128 + R() * 46 | 0; g.fillStyle = `rgb(${v},${v - 9},${v - 24})`; g.fillRect(x * 64 + (y % 2) * 32 + 2, y * 43 + 2, 60, 39); } for (let i = 0; i < 1500; i++) { g.fillStyle = `rgba(30,28,20,${R() * .22})`; g.fillRect(R() * 256, R() * 128, 3, 2); } })), roughness: .95 }),
     darkstone: std({ map: grain('#5b544d', .16, 256, 5000), roughness: .6 }), granite: std({ map: grain('#c3beb4', .16, 256, 6000) }), ceillight: std({ color: 0xffffff, emissive: 0xf4f7ff, emissiveIntensity: .9 }), redtile: std({ map: tex(cv(128, 128, g => { g.fillStyle = '#b4543f'; g.fillRect(0, 0, 128, 128); for (let y = 0; y < 8; y++) for (let x = 0; x < 8; x++) { g.fillStyle = `rgba(${x % 2 ? '60,15,10' : '255,190,160'},.12)`; g.fillRect(x * 16, y * 16, 15, 14); } })), roughness: .8, side: THREE.DoubleSide }), greenglass: new THREE.MeshStandardMaterial({ color: 0x4fae97, transparent: true, opacity: .55, roughness: .2, depthWrite: false, side: THREE.DoubleSide }), glassrail: new THREE.MeshStandardMaterial({ color: 0x8fc0bc, transparent: true, opacity: .42, roughness: .15, depthWrite: false }),
+    clearglass: new THREE.MeshStandardMaterial({ color: 0xbcd4dc, transparent: true, opacity: .2, roughness: .05, metalness: .2, depthWrite: false, side: THREE.DoubleSide }),
     awning: new THREE.MeshStandardMaterial({ color: 0xc678b4, transparent: true, opacity: .62, roughness: .4, depthWrite: false, side: THREE.DoubleSide }),
     hedge: std({ map: tex(cv(256, 256, g => { g.fillStyle = '#2f5a26'; g.fillRect(0, 0, 256, 256); for (let i = 0; i < 2600; i++) { g.fillStyle = `hsl(${85 + R() * 30} ${35 + R() * 25}% ${16 + R() * 26}%)`; g.fillRect(R() * 256, R() * 256, 5, 4); } })) }),
     lamp: std({ color: 0xffffff, emissive: 0xffd9a0, emissiveIntensity: 0 }), rail: new THREE.MeshStandardMaterial({ alphaTest: .5, side: THREE.DoubleSide, roughness: .5, map: tex(cv(128, 128, g => { g.clearRect(0, 0, 128, 128); g.fillStyle = '#2f3436'; for (let i = 0; i < 8; i++) g.fillRect(i * 16 + 5, 0, 5, 128); g.fillRect(0, 4, 128, 8); g.fillRect(0, 112, 128, 8); })) }),
