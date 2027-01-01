@@ -92,7 +92,7 @@ vec3 rmColor(vec2 px, vec3 wp, vec3 d, vec3 T, vec3 N, float far) {
   if (t == tb) { float m = mod(h.x, 1.4); c = vec3(.58, .56, .5); float win = step(.95, h.y) * step(h.y, 2.55); c = mix(c, vec3(.78, .88, .95) * 1.25, win * step(.07, m)); c *= mix(1., .8, step(h.y, .9)); }
   else if (t == tf) { vec2 g = abs(fract(h.xz / .6) - .5); c = vec3(.4, .39, .36) * glow * (1. - .12 * step(.47, max(g.x, g.y))); }
   else { float L = rmBox(vec2(mod(h.x, 2.8), mod(h.z, 2.3)), vec2(.7, 1.), vec2(1.9, 1.2)); c = mix(vec3(.52, .52, .5) * glow, vec3(1.2, 1.2, 1.12), L); }
-  float fade = 1. - smoothstep(14., 34., far);
+  float fade = (1. - smoothstep(14., 34., far)) * smoothstep(.1, .34, r.z), tt = r.y < -.001 ? (.75 - o.y) / r.y : 1e4; vec3 tp = o + r * tt; float tx = mod(tp.x + .2, 1.3);
   for (int k = 3; k >= 0; k--) {
     float z = 1.3 + float(k) * 1.35, q = z / r.z; if (q > t || fade <= 0.) continue;
     vec3 a = o + r * q; float x = mod(a.x + .2, 1.3), y = a.y; vec3 wood = vec3(.5, .36, .21), steel = vec3(.2, .22, .23);
@@ -100,7 +100,8 @@ vec3 rmColor(vec2 px, vec3 wp, vec3 d, vec3 T, vec3 N, float far) {
     vec3 e = o + r * ((z + .42) / r.z); float ex = mod(e.x + .2, 1.3);
     float back = rmBox(vec2(ex, e.y), vec2(.33, .62), vec2(.73, .84)), post = max(rmBox(vec2(ex, e.y), vec2(.34, .06), vec2(.365, .84)), rmBox(vec2(ex, e.y), vec2(.695, .06), vec2(.72, .84)));
     float li = mix(.62, .95, z / 6.);
-    c = mix(c, steel * li, post * fade); c = mix(c, wood * .9 * li, back * fade); c = mix(c, steel * .8 * li, max(leg, box) * fade); c = mix(c, wood * 1.25 * li, top * fade);
+    c = mix(c, steel * li, post * fade); c = mix(c, wood * .72 * li, back * fade); c = mix(c, steel * .8 * li, max(leg, box) * fade); c = mix(c, wood * 1.1 * li, top * fade);
+    c = mix(c, wood * 1.45 * li, rmBox(vec2(tx, tp.z), vec2(.2, z), vec2(.86, z + .44)) * step(tt, t) * (1. - smoothstep(16., 40., far))); // 桌面：從上往下看得到的那一面
   }
   return mix(c, vec3(.3, .33, .34), smoothstep(30., 75., far) * .75) * .8;
 }`).replace('#include <map_fragment>', `#include <map_fragment>

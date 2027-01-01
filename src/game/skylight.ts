@@ -104,6 +104,19 @@ function bake(world: CampusWorld): Uint8Array<ArrayBuffer> {
       out[k * A + i] = Math.round(Math.min(1, sum / total / 0.55) * 254);
     }
   }
+  // 有天花板燈的室內走廊：白天也開著燈，不會暗到像沒電
+  for (const b of layout.buildings) {
+    for (const pt of b.model.parts) {
+      const I = (pt as { interior?: { hall?: Poly[]; levels?: number; lights?: unknown[] } }).interior;
+      if (!I?.hall || !I.lights?.length) continue;
+      for (const h of I.hall) {
+        raster(h, 1, (i) => {
+          const top = Math.min(NY, Math.round(((pt.baseLevel + (I.levels ?? pt.floors)) * pt.floorHeightM) / LAYER));
+          for (let k = Math.round((pt.baseLevel * pt.floorHeightM) / LAYER); k < top; k++) out[k * A + i] = Math.max(out[k * A + i], 118);
+        });
+      }
+    }
+  }
   // 牆體內部的格子補上旁邊的值，貼圖內插到牆面時才不會透光
   const filled = out.slice();
   for (let i = 0; i < A * NY; i++) {
@@ -141,7 +154,9 @@ float skyVisibility( const in vec3 viewPos, const in vec3 viewNormal ) {
   C.aomap_fragment += `
 #ifdef USE_SKYVIS
   float skyVis = skyVisibility( - vViewPosition, geometryNormal );
-  reflectedLight.indirectDiffuse *= skyVis;
+  // 被遮住的地方主要是牆面與地面反彈的光，不是藍天直射，色調偏中性
+  float ambLum = dot( reflectedLight.indirectDiffuse, vec3( .2126, .7152, .0722 ) ), albLum = max( dot( material.diffuseColor, vec3( .2126, .7152, .0722 ) ), .001 );
+  reflectedLight.indirectDiffuse = mix( material.diffuseColor * ( ambLum / albLum ) * vec3( 1.02, 1., .965 ), reflectedLight.indirectDiffuse, .55 * smoothstep( .55, 1., skyVis ) ) * skyVis;
   reflectedLight.indirectSpecular *= skyVis;
 #endif
 `;
