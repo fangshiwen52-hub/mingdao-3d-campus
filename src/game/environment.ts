@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { Reflector } from 'three/examples/jsm/objects/Reflector.js';
 import type { CampusWorld } from './world/world.js';
 
 export type Weather = 'sunny' | 'cloudy' | 'rain' | 'dusk';
@@ -273,6 +274,108 @@ export function buildEnvironment(scene: THREE.Scene, renderer: THREE.WebGLRender
     dust.mesh.userData.noAO = true;
     scene.add(dust.mesh);
   }
+  // 少量飄落樹葉：手機減量（16 片），桌面 42 片，降畫質與減少動態時關閉；不遮擋招牌與路線光點
+  const leafCount = calm ? 0 : touch ? 16 : 42;
+  const leaves = leafCount > 0 ? (() => {
+    const cv = document.createElement('canvas');
+    cv.width = 64;
+    cv.height = 64;
+    const g = cv.getContext('2d')!;
+    g.fillStyle = '#ffffff';
+    g.beginPath();
+    g.ellipse(32, 32, 26, 12, 0.25, 0, Math.PI * 2);
+    g.fill();
+    const map = new THREE.CanvasTexture(cv);
+    const geo = new THREE.PlaneGeometry(0.16, 0.16);
+    const mat = new THREE.MeshBasicMaterial({ map, side: THREE.DoubleSide, alphaTest: 0.25, transparent: true, opacity: 0.88, depthWrite: false });
+    const mesh = new THREE.InstancedMesh(geo, mat, leafCount);
+    mesh.userData.noAO = true;
+    mesh.frustumCulled = false;
+    mesh.renderOrder = 35;
+    const palette = [new THREE.Color('#7ca34b'), new THREE.Color('#a8ba56'), new THREE.Color('#c8a258'), new THREE.Color('#5d8c42')];
+    const seeds = Array.from({ length: leafCount }, (_, i) => {
+      mesh.setColorAt(i, palette[i % palette.length]);
+      return {
+        x: (Math.random() - 0.5) * 34,
+        y: Math.random() * 14,
+        z: (Math.random() - 0.5) * 34,
+        speed: 0.45 + Math.random() * 0.55,
+        sway: Math.random() * Math.PI * 2,
+        freq: 0.8 + Math.random() * 0.9,
+      };
+    });
+    if (mesh.instanceColor) mesh.instanceColor.needsUpdate = true;
+    scene.add(mesh);
+    const dummy = new THREE.Object3D();
+    return {
+      mesh,
+      update: (cam: THREE.Vector3, time: number, windScale: number) => {
+        for (let i = 0; i < seeds.length; i++) {
+          const s = seeds[i];
+          const py = ((s.y - time * s.speed * windScale) % 14 + 14) % 14 + 0.2;
+          const px = cam.x + (((s.x + Math.sin(time * s.freq + s.sway) * 1.6 + time * 0.35 * windScale) % 34 + 51) % 34 - 17);
+          const pz = cam.z + (((s.z + Math.cos(time * s.freq * 0.8 + s.sway) * 1.4 + time * 0.15 * windScale) % 34 + 51) % 34 - 17);
+          dummy.position.set(px, py, pz);
+          dummy.rotation.set(time * 1.1 + s.sway, time * 0.8 + s.sway * 1.5, Math.sin(time * 1.6 + s.sway) * 0.9);
+          dummy.scale.setScalar(0.85 + (i % 3) * 0.2);
+          dummy.updateMatrix();
+          mesh.setMatrixAt(i, dummy.matrix);
+        }
+        mesh.instanceMatrix.needsUpdate = true;
+      },
+    };
+  })() : null;
+  // 平面反射（僅桌面且 level === 0）：只用在水池與雨天積水，限制解析度 256×256 與 65 m 可見範圍
+  const reflectors: Array<{ mesh: Reflector; x: number; z: number; rainOnly: boolean }> = [];
+  if (!touch) {
+    const pondBox = new THREE.Box3();
+    const puddleSpots: Array<[number, number, number]> = [
+      [1.2, -7.5, 2.3],   // 第一校門進入前庭積水
+      [8.5, 16.5, 2.6],   // 明道樓前庭積水
+      [0.5, 62.0, 2.4],   // 中央廣場積水
+    ];
+    for (const [px, pz, r] of puddleSpots) {
+      const ref = new Reflector(new THREE.CircleGeometry(r, 20), {
+        clipBias: 0.004,
+        textureWidth: 256,
+        textureHeight: 256,
+        multisample: 0,
+        color: 0x7ba1b8,
+      });
+      ref.rotation.x = -Math.PI / 2;
+      ref.position.set(px, 0.032, pz);
+      ref.userData.noAO = true;
+      ref.visible = false;
+      scene.add(ref);
+      reflectors.push({ mesh: ref, x: px, z: pz, rainOnly: true });
+    }
+    const foundWater: THREE.Mesh[] = [];
+    scene.traverse((o) => {
+      if (!(o instanceof THREE.Mesh) || o.renderOrder >= 0) return;
+      const m = o.material;
+      if (m instanceof THREE.MeshStandardMaterial && m.roughness < 0.15) foundWater.push(o);
+    });
+    for (const wm of foundWater) {
+      wm.geometry.computeBoundingBox();
+      pondBox.copy(wm.geometry.boundingBox!);
+      const size = pondBox.getSize(new THREE.Vector3());
+      const center = pondBox.getCenter(new THREE.Vector3());
+      if (size.x < 1.5 || size.z < 1.5 || size.x > 60 || size.z > 60) continue;
+      const ref = new Reflector(new THREE.PlaneGeometry(size.x * 0.9, size.z * 0.9), {
+        clipBias: 0.004,
+        textureWidth: 256,
+        textureHeight: 256,
+        multisample: 0,
+        color: 0x6ea3be,
+      });
+      ref.rotation.x = -Math.PI / 2;
+      ref.position.set(center.x, Math.max(0.03, center.y + 0.025), center.z);
+      ref.userData.noAO = true;
+      ref.visible = false;
+      scene.add(ref);
+      reflectors.push({ mesh: ref, x: center.x, z: center.z, rainOnly: false });
+    }
+  }
   const beams = !touch ? buildLightBeams() : null;
   if (beams) {
     beams.group.userData.noAO = true;
@@ -369,11 +472,16 @@ if (sssStrength > 0.0) {
       // 讀不到就從原畫質開始
     }
   }
-  const syncExtraEffects = () => {
+  const syncExtraEffects = (px = 0, pz = 0) => {
     const L = LOOK[weather];
     const allowExtra = level === 0;
     if (dust) dust.mesh.visible = allowExtra && L.dust > 0;
+    if (leaves) leaves.mesh.visible = allowExtra;
     if (beams) beams.group.visible = allowExtra && L.beams > 0;
+    for (const r of reflectors) {
+      const near = Math.hypot(px - r.x, pz - r.z) < 65;
+      r.mesh.visible = allowExtra && near && (!r.rainOnly || weather === 'rain');
+    }
   };
 
   let weather: Weather = 'sunny';
@@ -540,6 +648,12 @@ if (sssStrength > 0.0) {
       if (dust && dust.mesh.visible) {
         dust.uniforms.time.value = t;
         dust.uniforms.cam.value.copy(camera.position);
+      }
+      if (leaves && leaves.mesh.visible) {
+        leaves.update(camera.position, t, weather === 'rain' ? 1.8 : 1.0);
+      }
+      if (reflectors.length) {
+        syncExtraEffects(x, z);
       }
     },
   };
