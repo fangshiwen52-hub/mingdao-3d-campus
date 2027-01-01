@@ -21,6 +21,8 @@ export interface CampusEnvironment {
   getWeather: () => Weather;
   getQualityLevel: () => number;
   getColorGrade: () => ColorGradeConfig;
+  getSunDirection: () => THREE.Vector3;
+  getDuskGlow: () => number;
 }
 
 // 天空著色器與日光共用同一個方向，換天氣時一起改
@@ -70,29 +72,42 @@ function buildSky(): { mesh: THREE.Mesh; uniforms: Record<string, THREE.IUniform
     time: { value: 0 },
   };
   const mesh = new THREE.Mesh(
-    new THREE.SphereGeometry(1800, 48, 32),
+    new THREE.SphereGeometry(1000, 48, 32),
     new THREE.ShaderMaterial({
       side: THREE.BackSide,
+      depthTest: false,
       depthWrite: false,
       fog: false,
       uniforms,
       vertexShader:
         'varying vec3 v; void main(){ v = normalize(position); gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.); }',
-      fragmentShader: `varying vec3 v; uniform vec3 top, hor, sun, cloud; uniform float cover, glow, time;
-float h(vec2 p){ return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5); }
-float n(vec2 p){ vec2 i = floor(p), f = fract(p); f = f*f*(3.-2.*f); return mix(mix(h(i), h(i+vec2(1,0)), f.x), mix(h(i+vec2(0,1)), h(i+1.), f.x), f.y); }
-float fb(vec2 p){ float a = .5, s = 0.; for (int i = 0; i < 5; i++) { s += a*n(p); p = p*2.1 + 3.; a *= .5; } return s; }
+      fragmentShader: `precision highp float;
+varying vec3 v; uniform vec3 top, hor, sun, cloud; uniform float cover, glow, time;
+// 平滑三角波雲層雜訊：完全避免低精度 fract(sin(...)*43758.5) 造成天空矩形閃爍與條紋
+float wave(vec2 p){
+  return sin(p.x + sin(p.y * 0.87 + 1.3)) * cos(p.y - sin(p.x * 0.79 - 0.7));
+}
+float fb(vec2 p){
+  float s = 0.5, a = 0.25;
+  mat2 rot = mat2(0.80, -0.60, 0.60, 0.80);
+  for (int i = 0; i < 6; i++) {
+    s += a * wave(p);
+    p = rot * p * 2.03 + vec2(3.1, 1.7);
+    a *= 0.56;
+  }
+  return clamp(s, 0.0, 1.0);
+}
 void main(){
   vec3 d = normalize(v); float y = max(d.y, 0.); vec3 c = mix(hor, top, pow(y, .5));
-  float s = max(dot(d, sun), 0.); c += vec3(1., .95, .85) * (pow(s, 900.) * 6. + pow(s, 12.) * .14) * glow;
+  float s = max(dot(d, sun), 0.); c += vec3(1., .95, .85) * (pow(s, 900.) * 6. + pow(s, 14.) * .18) * glow;
   if (d.y > .02) {
-    // 使用平滑徑向衰減，徹底消除天頂雲層投影接縫與低多邊形折角
-    vec2 q = d.xz / (d.y + .28) * 1.45 + vec2(2. + time * .004, 7.);
-    float zenithFade = smoothstep(.96, .52, d.y);
-    float horizonFade = smoothstep(.02, .26, d.y);
-    float f = fb(q), k = smoothstep(.52 - cover * .5, .82 - cover * .3, f) * horizonFade * zenithFade;
-    float shade = 1. - .28 * smoothstep(.55, .95, fb(q + sun.xz * .22)); // 雲的背光面暗一點
-    c = mix(c, cloud * shade, k * .82);
+    vec2 q = d.xz / (d.y + .34) * 1.35 + vec2(2. + time * .004, 7.);
+    float zenithFade = smoothstep(.95, .48, d.y);
+    float horizonFade = smoothstep(.02, .25, d.y);
+    float f = fb(q);
+    float k = smoothstep(.52 - cover * .42, .80 - cover * .25, f) * horizonFade * zenithFade;
+    float shade = 1. - .24 * smoothstep(.52, .90, fb(q + sun.xz * .18));
+    c = mix(c, cloud * shade, k * .76);
   }
   gl_FragColor = vec4(c, 1.);
   #include <tonemapping_fragment>
@@ -587,6 +602,8 @@ if (sssStrength > 0.0) {
     getWeather: () => weather,
     getQualityLevel: () => level,
     getColorGrade: () => LOOK[weather].grade,
+    getSunDirection: () => SUN_DIR,
+    getDuskGlow: () => (weather === 'dusk' && level === 0 ? 1 : 0),
     setViewDistance: (d) => {
       viewDist.value = d;
     },

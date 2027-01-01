@@ -164,9 +164,16 @@ export class CampusEngine {
   private renderer: THREE.WebGLRenderer;
   private composer: EffectComposer | null = null;
   private gtaoPass: GTAOPass | null = null;
+  private atmosphereFxPass: ShaderPass | null = null;
   private colorGradePass: ShaderPass | null = null;
   private usePost = false;
   private aoEnabled = true;
+  private motionBlurEnabled = false;
+  private prevCamYaw = CAMPUS_META.spawn.facingRad;
+  private prevCamPitch = 0.16;
+  private blurVel = new THREE.Vector2();
+  private sunProjVec = new THREE.Vector3();
+  private camFwdVec = new THREE.Vector3();
   private world!: CampusWorld;
   private nav!: CampusNav;
   private goals = new Map<string, { x: number; y: number; z: number }>();
@@ -313,13 +320,16 @@ export class CampusEngine {
     this.environment = buildEnvironment(this.scene, this.renderer, this.world);
     if (new URLSearchParams(window.location.search).get('sky') !== '0') applySkylight(this.scene, this.world);
 
-    // 桌面版啟用輕量後製（GTAOPass 自帶法線／深度＋色彩分級）；觸控手機與自動降畫質時關閉直接渲染
+    // 桌面版啟用輕量後製（GTAOPass 自帶法線／深度＋傍晚無邊緣霧光與可選動態模糊＋色彩分級）；觸控手機與自動降畫質時關閉直接渲染
     const isTouch = window.matchMedia('(pointer: coarse)').matches;
     const qsAo = new URLSearchParams(window.location.search).get('ao');
+    const qsMblur = new URLSearchParams(window.location.search).get('mblur');
     try {
       this.aoEnabled = qsAo !== null ? qsAo !== '0' : localStorage.getItem('mingdao-ao') !== '0';
+      this.motionBlurEnabled = !isTouch && (qsMblur !== null ? qsMblur === '1' : localStorage.getItem('mingdao-mblur') === '1');
     } catch {
       this.aoEnabled = qsAo !== '0';
+      this.motionBlurEnabled = !isTouch && qsMblur === '1';
     }
     if (!isTouch) {
       this.usePost = true;
@@ -378,6 +388,74 @@ export class CampusEngine {
       gtao.enabled = this.aoEnabled;
       this.gtaoPass = gtao;
       this.composer.addPass(gtao);
+
+      // 傍晚朝太陽方向的無邊緣體積霧光（螢幕空間散射，完全不用光片／卡片）＋預設關閉的鏡頭旋轉動態模糊
+      this.atmosphereFxPass = new ShaderPass({
+        uniforms: {
+          tDiffuse: { value: null },
+          uSunScreen: { value: new THREE.Vector2(0.5, 0.5) },
+          uAspect: { value: Math.max(0.5, w / Math.max(1, h)) },
+          uDuskGlow: { value: 0.0 },
+          uSunColor: { value: new THREE.Vector3(1.0, 0.72, 0.44) },
+          uBlurVec: { value: new THREE.Vector2(0, 0) },
+          uBlurAmp: { value: 0.0 },
+        },
+        vertexShader:
+          'varying vec2 vUv; void main(){ vUv = uv; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.); }',
+        fragmentShader: `uniform sampler2D tDiffuse;
+uniform vec2 uSunScreen, uBlurVec;
+uniform float uAspect, uDuskGlow, uBlurAmp;
+uniform vec3 uSunColor;
+varying vec2 vUv;
+void main(){
+  vec4 base = texture2D(tDiffuse, vUv);
+  vec3 c = max(base.rgb, vec3(0.0));
+  if (uBlurAmp > 0.0005) {
+    vec3 acc = c * 0.24;
+    acc += max(texture2D(tDiffuse, clamp(vUv + uBlurVec * 0.35, 0.001, 0.999)).rgb, vec3(0.0)) * 0.16;
+    acc += max(texture2D(tDiffuse, clamp(vUv - uBlurVec * 0.35, 0.001, 0.999)).rgb, vec3(0.0)) * 0.16;
+    acc += max(texture2D(tDiffuse, clamp(vUv + uBlurVec * 0.72, 0.001, 0.999)).rgb, vec3(0.0)) * 0.12;
+    acc += max(texture2D(tDiffuse, clamp(vUv - uBlurVec * 0.72, 0.001, 0.999)).rgb, vec3(0.0)) * 0.12;
+    acc += max(texture2D(tDiffuse, clamp(vUv + uBlurVec, 0.001, 0.999)).rgb, vec3(0.0)) * 0.10;
+    acc += max(texture2D(tDiffuse, clamp(vUv - uBlurVec, 0.001, 0.999)).rgb, vec3(0.0)) * 0.10;
+    c = acc;
+  }
+  if (uDuskGlow > 0.001) {
+    vec2 diff = (vUv - uSunScreen) * vec2(uAspect, 1.0);
+    float d = length(diff);
+    // 柔和指數衰減米氏散射光暈：完全沒有平面邊緣
+    // 太陽被大樓或樹擋住時收掉光暈，才不會像光穿過牆
+    float seen = 0.0;
+    for (int i = 0; i < 5; i++) {
+      vec2 o = i == 0 ? vec2(0.0) : vec2(i < 3 ? (i == 1 ? 0.012 : -0.012) : 0.0, i < 3 ? 0.0 : (i == 3 ? 0.016 : -0.016));
+      vec2 q = uSunScreen + o;
+      float off = step(q.x, 0.0) + step(1.0, q.x) + step(q.y, 0.0) + step(1.0, q.y);
+      float l = dot(max(texture2D(tDiffuse, clamp(q, 0.002, 0.998)).rgb, vec3(0.0)), vec3(0.2126, 0.7152, 0.0722));
+      seen += (off > 0.5 ? 0.4 : smoothstep(0.9, 1.8, l)) * 0.2;
+    }
+    float mie = mix(0.1, 1.0, seen) * (exp(-d * 1.9) * 0.14 + exp(-d * 5.0) * 0.18) * uDuskGlow;
+    // 沿太陽方向 10 階徑向取樣，只採集亮天空／地平線光，讓建築與樹木自然遮出黃昏霧光
+    vec2 rayStep = (uSunScreen - vUv) * (0.62 / 10.0);
+    vec2 p = vUv;
+    float weight = 0.22;
+    float scatter = 0.0;
+    for (int i = 0; i < 10; i++) {
+      p += rayStep;
+      vec2 cp = clamp(p, 0.002, 0.998);
+      vec3 sCol = max(texture2D(tDiffuse, cp).rgb, vec3(0.0));
+      float lum = dot(sCol, vec3(0.2126, 0.7152, 0.0722));
+      float mask = smoothstep(0.46, 0.96, lum);
+      float inFrame = smoothstep(0.0, 0.08, p.x) * (1.0 - smoothstep(0.92, 1.0, p.x)) * smoothstep(0.0, 0.08, p.y) * (1.0 - smoothstep(0.92, 1.0, p.y));
+      scatter += mask * weight * inFrame;
+      weight *= 0.87;
+    }
+    float rayGlow = scatter * exp(-d * 1.25) * 0.18 * uDuskGlow;
+    c += uSunColor * (mie + rayGlow);
+  }
+  gl_FragColor = vec4(c, base.a);
+}`,
+      });
+      this.composer.addPass(this.atmosphereFxPass);
 
       this.colorGradePass = new ShaderPass({
         uniforms: {
@@ -976,6 +1054,20 @@ void main(){
     return this.aoEnabled;
   }
 
+  public setMotionBlurEnabled(enabled: boolean) {
+    const isTouch = window.matchMedia('(pointer: coarse)').matches;
+    this.motionBlurEnabled = !isTouch && enabled;
+    try {
+      localStorage.setItem('mingdao-mblur', enabled ? '1' : '0');
+    } catch {
+      // 無痕模式等不能存就算了
+    }
+  }
+
+  public isMotionBlurEnabled(): boolean {
+    return this.motionBlurEnabled;
+  }
+
   public getWeather(): Weather {
     return this.environment.getWeather();
   }
@@ -1501,6 +1593,46 @@ void main(){
 
     if (this.usePost && this.composer && this.colorGradePass && this.environment.getQualityLevel() === 0) {
       if (this.gtaoPass) this.gtaoPass.enabled = this.aoEnabled;
+      if (this.atmosphereFxPass) {
+        const u = this.atmosphereFxPass.uniforms;
+        u.uAspect.value = Math.max(0.5, this.camera.aspect);
+        const duskBase = this.environment.getDuskGlow();
+        if (duskBase > 0.001) {
+          const sunDir = this.environment.getSunDirection();
+          this.camera.getWorldDirection(this.camFwdVec);
+          const facing = THREE.MathUtils.smoothstep(this.camFwdVec.dot(sunDir), 0.02, 0.52);
+          this.sunProjVec.copy(this.camera.position).addScaledVector(sunDir, 900).project(this.camera);
+          const sx = this.sunProjVec.x * 0.5 + 0.5;
+          const sy = this.sunProjVec.y * 0.5 + 0.5;
+          const offFade =
+            THREE.MathUtils.smoothstep(sx, -0.45, 0.05) *
+            THREE.MathUtils.smoothstep(1.45 - sx, 0.0, 0.5) *
+            THREE.MathUtils.smoothstep(sy, -0.35, 0.08) *
+            THREE.MathUtils.smoothstep(1.45 - sy, 0.0, 0.5);
+          u.uSunScreen.value.set(sx, sy);
+          u.uDuskGlow.value = duskBase * facing * offFade;
+        } else {
+          u.uDuskGlow.value = 0;
+        }
+        const safeDt = Math.max(0.008, dt);
+        const dYaw = Math.atan2(Math.sin(this.camYaw - this.prevCamYaw), Math.cos(this.camYaw - this.prevCamYaw));
+        const dPitch = this.camPitch - this.prevCamPitch;
+        this.prevCamYaw = this.camYaw;
+        this.prevCamPitch = this.camPitch;
+        if (this.motionBlurEnabled) {
+          const tx = THREE.MathUtils.clamp((dYaw / safeDt) * 0.0011, -0.011, 0.011);
+          const ty = THREE.MathUtils.clamp((dPitch / safeDt) * 0.0011, -0.007, 0.007);
+          const k = 1 - Math.exp(-14 * safeDt);
+          this.blurVel.x += (tx - this.blurVel.x) * k;
+          this.blurVel.y += (ty - this.blurVel.y) * k;
+          const amp = this.blurVel.length();
+          u.uBlurVec.value.copy(this.blurVel);
+          u.uBlurAmp.value = amp > 0.0005 ? amp : 0;
+        } else {
+          this.blurVel.set(0, 0);
+          u.uBlurAmp.value = 0;
+        }
+      }
       const g = this.environment.getColorGrade();
       this.colorGradePass.uniforms.uContrast.value = g.contrast;
       this.colorGradePass.uniforms.uSaturation.value = g.saturation;

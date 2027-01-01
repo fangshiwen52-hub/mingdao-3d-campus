@@ -142,7 +142,25 @@ const FACADES = {
   g(g, w, h) { const C = ['#4f656d', '#5c7278', '#83917f', '#6b8082', '#646f7d', '#8e9682', '#56706d', '#475c65']; for (let y = 0; y < 4; y++) for (let x = 0; x < 5; x++) { g.fillStyle = C[(R() * 8) | 0]; g.fillRect(x * 52, y * 64, 52, 64); g.fillStyle = 'rgba(225,240,248,.18)'; g.fillRect(x * 52, y * 64, 52, 24); } g.fillStyle = '#c2c7ca'; for (let x = 0; x <= 5; x++) g.fillRect(x * 51.2 - 2, 0, 4, h); for (let y = 0; y <= 4; y++) g.fillRect(0, y * 64 - 2, w, 4); return [[0, 0, w, h]]; },
   k(g, w, h) { g.fillStyle = '#152029'; g.fillRect(0, 0, w, h); for (let y = 0; y < 4; y++) for (let x = 0; x < 3; x++) { g.fillStyle = `hsl(205 ${22 + R() * 14}% ${17 + R() * 12}%)`; g.fillRect(x * 85 + 3, y * 64 + 3, 80, 58); } return [[0, 0, w, h]]; },
   B(g, w, h) { noise(g, w, h, '#ece4d3', .04, 800); g.fillStyle = '#c0a884'; g.fillRect(0, 150, w, 44); g.fillStyle = 'rgba(0,0,0,.08)'; g.fillRect(0, 194, w, 4); return []; },
-  D(g, w, h) { g.fillStyle = '#f4f4f1'; g.fillRect(0, 0, w, h); pane(g, 0, 14, 256, 128, '#141b22', '#35434e', '#59636b', 6); g.fillStyle = '#2a333b'; for (let x = 10; x < 256; x += 43) g.fillRect(x, 162, 24, 18); return [[0, 14, 256, 128]]; },
+  // 明道樓圓樓（對照圖 02）：深藍灰長條窗加清晰鋁框與直向分隔、玻璃反光感，以及下方整齊的小方孔通風窗帶
+  D(g, w, h) {
+    g.fillStyle = '#f2f2ee'; g.fillRect(0, 0, w, h);
+    g.fillStyle = '#20262c'; g.fillRect(0, 10, w, 134);
+    pane(g, 2, 14, 252, 126, '#1f2b35', '#4b6172', '#b9c0c6', 6, 1);
+    // 上下窗框壓條與橫向分割，避免遠看變成整片死黑
+    g.fillStyle = 'rgba(205,214,222,.55)'; g.fillRect(0, 44, w, 3);
+    g.fillStyle = '#c8cdd1'; for (let x = 0; x <= 256; x += 42.66) g.fillRect(x - 2, 12, 4, 130);
+    g.fillStyle = 'rgba(0,0,0,.38)'; g.fillRect(0, 144, w, 8);
+    g.fillStyle = '#d4d6d1'; g.fillRect(0, 152, w, 12);
+    // 小方孔灰框凹洞（立體感增強）
+    for (let x = 8; x < 252; x += 31) {
+      g.fillStyle = '#b4b8b5'; g.fillRect(x - 2, 170, 22, 22);
+      g.fillStyle = '#1f262c'; g.fillRect(x + 1, 173, 16, 16);
+      g.fillStyle = 'rgba(255,255,255,.16)'; g.fillRect(x - 2, 192, 22, 2);
+    }
+    g.fillStyle = 'rgba(0,0,0,.18)'; g.fillRect(0, 238, w, 18);
+    return [[2, 14, 252, 126]];
+  },
   e(g, w, h) { pane(g, 0, 0, 256, 256, '#2f6f86', '#8cc3cf', '#d6d9d6', 4, 3); g.fillStyle = '#b9b2a4'; g.fillRect(0, 226, w, 30); return [[0, 0, 256, 220]]; },
   d(g, w, h) { noise(g, w, h, '#575049', .06, 900); pane(g, 20, 40, 216, 190, '#1c262b', '#46565c', '#8a867e', 4, 2); return [[20, 40, 216, 190]]; },
   p(g, w, h) { noise(g, w, h, '#eeeeeb', .035, 900); return []; },

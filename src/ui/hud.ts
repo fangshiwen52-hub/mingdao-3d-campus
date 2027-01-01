@@ -158,6 +158,10 @@ export class CampusHUD {
       <div class="hud-card drawer hidden" id="search-drawer">
         <input class="search-input" id="search-input" type="text" placeholder="搜尋：國三8、第五電腦教室、學務處、廁所…" />
         <div class="dest-list" id="dest-list"></div>
+        <label class="drawer-opt" title="轉動視角時加上輕微殘影（預設關閉，僅電腦版）">
+          <input type="checkbox" id="opt-mblur" />
+          <span>動態模糊（預設關閉）</span>
+        </label>
       </div>
 
       <div class="hud-card info-card hidden" id="info-card"></div>
@@ -262,6 +266,14 @@ export class CampusHUD {
     this.searchInput.addEventListener('input', () => {
       this.renderDestList(this.searchInput.value.trim());
     });
+    const mblurBox = this.root.querySelector('#opt-mblur') as HTMLInputElement | null;
+    if (mblurBox) {
+      mblurBox.checked = this.engine.isMotionBlurEnabled();
+      mblurBox.addEventListener('change', () => {
+        this.engine.setMotionBlurEnabled(mblurBox.checked);
+        this.showToast(mblurBox.checked ? '已開啟轉頭動態模糊（僅電腦版）' : '已關閉動態模糊');
+      });
+    }
 
     this.initJoystick();
   }
