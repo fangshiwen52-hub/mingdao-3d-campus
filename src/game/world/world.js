@@ -191,15 +191,22 @@ export function buildWorld(D, scene) {
           }
         }
       }
-      if (s === 'e') for (let l = B + (pt.dark || 0); l <= B + F; l++) { const c = at(i, .5, .35); S.box(W, c[0], c[1], L + .7, 1.7, y(l) - .22, y(l), ...u); }
+      if (s === 'e') for (let l = B + (pt.dark || 0); l <= B + F; l++) {
+        const c = at(i, .5, .42);
+        S.box(W, c[0], c[1], L + .8, 1.85, y(l) - .28, y(l) + .04, ...u);
+        if (!LOW && l > B + (pt.dark || 0)) {
+          const cs = at(i, .5, .44);
+          S.box('metal', cs[0], cs[1], L + .84, .1, y(l) + .04, y(l) + .1, ...u);
+        }
+      }
       if (s === 's') for (let l = B + V; l < B + F; l++) { const c = at(i, .5, .3); S.box('white', c[0], c[1], L, .8, y(l) + 3.05, y(l) + 3.25, ...u); S.box('white', c[0], c[1], L, .5, y(l) - .1, y(l) + .95, ...u); if (!l && !holes0(i)) solid(rect(c[0], c[1], L, .5, ...u), 0, 1);
         if (!LOW && L > 3) { const k = Math.max(1, Math.round(L / 4.2)) * 4; for (let j = 0; j <= k; j++) { const c = at(i, Math.min(1 - .08 / L, Math.max(.08 / L, j / k)), .08); S.box('white', c[0], c[1], .15, .46, y(l) + .95, y(l) + 3.05, ...u); if (l === B + V) { const d = at(i, Math.min(1 - .08 / L, Math.max(.08 / L, j / k)), .42); S.box('white', d[0], d[1], .22, .5, y(l) - .42, y(l) - .1, ...u); } } } } // 窗間直立遮陽板與樑頭（照片 01）
-      if (s === 'G' && !LOW) { // 明遠大樓（照片 14）：白色格柵框架掛在牆外，底層深色石柱；間距為目視推估
+      if (s === 'G' && !LOW) { // 明遠大樓（照片 07、14）：白色格柵框架明顯浮出牆外（0.76m）並投射陰影，底層深色石柱；間距為目視推估
         const k = Math.max(1, Math.round(L / 1.7)), lo = y(B + (pt.dark || 0)), hi = y(B + F - 1) + 1.2;
-        for (let j = 0; j <= k; j++) { const c = at(i, j / k, .55); S.box('white', c[0], c[1], .1, .12, lo + .3, hi, ...u); }
-        for (let l = B + (pt.dark || 0); l < B + F; l++) for (const h of [.6, 1.5, 2.9]) { if (y(l) + h > hi + .05) continue; const c = at(i, .5, .55); S.box('white', c[0], c[1], L + .1, .1, y(l) + h, y(l) + h + .09, ...u); }
-        for (let j = 0; j <= k; j += 3) for (let l = B + (pt.dark || 0) + 1; l < B + F; l += 2) { const c = at(i, j / k, .25); S.box('metal', c[0], c[1], .06, .6, y(l) + .6, y(l) + .68, ...u); } }
-      if (pt.dark && 'GeH'.includes(s)) { const k = Math.max(1, Math.round(L / 5)); for (let j = 0; j <= k; j++) { const c = at(i, Math.min(1 - .4 / L, Math.max(.4 / L, j / k)), .1); upright(c, .45, (y0, y1) => { S.box('darkstone', c[0], c[1], .8, .55, y0, y1, ...u); if (y0 < .1) solid(rect(c[0], c[1], .8, .55, ...u), y0, y1); }, 0, y(B + pt.dark)); } S.box('darkstone', ...at(i, .5, .1), L, .5, y(B + pt.dark) - .55, y(B + pt.dark) + .1, ...u); }
+        for (let j = 0; j <= k; j++) { const c = at(i, j / k, .76); S.box('white', c[0], c[1], .13, .16, lo + .25, hi, ...u); }
+        for (let l = B + (pt.dark || 0); l < B + F; l++) for (const h of [.6, 1.5, 2.9]) { if (y(l) + h > hi + .05) continue; const c = at(i, .5, .76); S.box('white', c[0], c[1], L + .14, .14, y(l) + h, y(l) + h + .12, ...u); }
+        for (let j = 0; j <= k; j += 3) for (let l = B + (pt.dark || 0) + 1; l < B + F; l += 2) { const c = at(i, j / k, .36); S.box('metal', c[0], c[1], .07, .82, y(l) + .6, y(l) + .69, ...u); } }
+      if (pt.dark && 'GeH'.includes(s)) { const k = Math.max(1, Math.round(L / 5)); for (let j = 0; j <= k; j++) { const c = at(i, Math.min(1 - .4 / L, Math.max(.4 / L, j / k)), .1); upright(c, .45, (y0, y1) => { S.box('darkstone', c[0], c[1], .8, .55, y0, y1, ...u); if (y0 < .1) solid(rect(c[0], c[1], .8, .55, ...u), y0, y1); }, 0, y(B + pt.dark)); } S.box('darkstone', ...at(i, .5, .14), L + .1, .6, y(B + pt.dark) - .58, y(B + pt.dark) + .12, ...u); if (!LOW) S.box('metal', ...at(i, .5, .42), L + .14, .08, y(B + pt.dark) + .06, y(B + pt.dark) + .13, ...u); }
       // 走廊天花下的橫樑（照片 05、07、13）：每根柱子一支，從外牆伸到欄板；手機省略
       if (!LOW && 'cCk'.includes(s) && !pt.deck && L > 3) { const d = -RECESS[s], mr = bd.id === 'mingren', k = Math.max(1, Math.round(L / (s === 'C' ? 6.2 : 4.2))); for (let j = 0; j <= k; j++) { const c = at(i, Math.min(1 - .25 / L, Math.max(.25 / L, j / k)), -d / 2); if (gaps.some(g => Math.hypot(c[0] - g[0], c[1] - g[1]) < g[2] + 1.5)) continue; for (let l = B + V + 1; l <= B + F; l++) S.box(W, c[0], c[1], mr ? .34 : .28, d, y(l) - (mr ? .74 : .62), y(l) - .27, ...u); } }
       // 明謹大樓（照片 06、13、22）：外推立體白色百葉與冷灰玻璃塔鋁框

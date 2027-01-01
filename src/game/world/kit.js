@@ -176,7 +176,8 @@ const FACADES = {
     g.fillStyle = 'rgba(0,0,0,.18)'; g.fillRect(0, 238, w, 18);
     return [[2, 14, 252, 126]];
   },
-  e(g, w, h) { pane(g, 0, 0, 256, 256, '#2f6f86', '#8cc3cf', '#d6d9d6', 4, 3); g.fillStyle = '#b9b2a4'; g.fillRect(0, 226, w, 30); return [[0, 0, 256, 220]]; },
+  // 明遠大樓（對照圖 07）：加深正面青綠反光玻璃帷幕與細鋁框對比
+  e(g, w, h) { pane(g, 0, 0, 256, 256, '#1a5f7a', '#64b6c6', '#c8ced0', 4, 3); g.fillStyle = 'rgba(18,28,36,.3)'; g.fillRect(0, 0, w, 10); g.fillStyle = '#b4aca0'; g.fillRect(0, 224, w, 32); return [[0, 0, 256, 220]]; },
   d(g, w, h) { noise(g, w, h, '#575049', .06, 900); pane(g, 20, 40, 216, 190, '#1c262b', '#46565c', '#8a867e', 4, 2); return [[20, 40, 216, 190]]; },
   p(g, w, h) { noise(g, w, h, '#eeeeeb', .035, 900); return []; },
   a(g, w, h, coloured, door) { // 明倫堂：紅磚、白色拱線
