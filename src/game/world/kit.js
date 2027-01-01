@@ -106,12 +106,54 @@ function weather(g, w, h, key) {
   const top = g.createLinearGradient(0, 0, 0, h * .22); top.addColorStop(0, 'rgba(24,28,36,.34)'); top.addColorStop(.35, 'rgba(24,28,36,.13)'); top.addColorStop(1, 'rgba(24,28,36,0)'); g.fillStyle = top; g.fillRect(0, 0, w, h * .22);
   const low = g.createLinearGradient(0, h * .86, 0, h); low.addColorStop(0, 'rgba(58,50,40,0)'); low.addColorStop(1, 'rgba(58,50,40,.24)'); g.fillStyle = low; g.fillRect(0, h * .86, w, h * .14);
 }
-// 由立面畫布算出凹凸圖：亮處凸、暗處凹，玻璃壓平並往內退，窗框留一圈凸邊
+// 由立面畫布算出切線空間法線貼圖（Sobel 梯度）：磚縫、窗框與百葉斜光更銳利，玻璃退後平整
 function relief(c, w, h, lit, key) {
-  const t = tex(cv(w, h, g => {
-    g.fillStyle = '#9a9a9a'; g.fillRect(0, 0, w, h); g.globalAlpha = 'aLBm'.includes(key) ? .8 : .45; g.filter = 'grayscale(1) contrast(1.5)'; g.drawImage(c, 0, 0, w, h); g.filter = 'none'; g.globalAlpha = 1; if (key === 'L') return;
-    for (const [x, y, W, H] of lit) { g.fillStyle = '#e2e2e2'; g.fillRect(x - 3, y - 3, W + 6, H + 6); g.fillStyle = '#3c3c3c'; g.fillRect(x, y, W, H); g.fillStyle = '#b4b4b4'; const n = Math.max(1, Math.round(W / 50)); for (let k = 1; k < n; k++) g.fillRect(x + W * k / n - 1.5, y, 3, H); }
-  })); t.colorSpace = THREE.NoColorSpace; return t;
+  const heightCanvas = cv(w, h, g => {
+    g.fillStyle = '#9a9a9a'; g.fillRect(0, 0, w, h);
+    g.globalAlpha = 'aLBm'.includes(key) ? .75 : .28; // 壓低粉刷牆斑駁噪點，保留磚縫與格柵細節
+    g.filter = 'grayscale(1) contrast(1.35)';
+    g.drawImage(c, 0, 0, w, h);
+    g.filter = 'none'; g.globalAlpha = 1;
+    if (key === 'L') return;
+    for (const [x, y, W, H] of lit) {
+      g.fillStyle = '#ececec'; g.fillRect(x - 3, y - 3, W + 6, H + 6);
+      g.fillStyle = '#383838'; g.fillRect(x, y, W, H);
+      g.fillStyle = '#c0c0c0';
+      const n = Math.max(1, Math.round(W / 50));
+      for (let k = 1; k < n; k++) g.fillRect(x + W * k / n - 1.5, y, 3, H);
+    }
+  });
+  const src = heightCanvas.getContext('2d').getImageData(0, 0, w, h).data;
+  const strength = 'gkeDG'.includes(key) ? 1.4 : 'aLBm'.includes(key) ? 2.6 : 1.8;
+  const normCanvas = cv(w, h, g => {
+    const out = g.createImageData(w, h);
+    const dst = out.data;
+    const at = (x, y) => {
+      const cx = (x + w) % w;
+      const cy = Math.max(0, Math.min(h - 1, y));
+      return src[(cy * w + cx) * 4] / 255;
+    };
+    for (let y = 0; y < h; y++) {
+      for (let x = 0; x < w; x++) {
+        const tl = at(x - 1, y - 1), tc = at(x, y - 1), tr = at(x + 1, y - 1);
+        const ml = at(x - 1, y),                         mr = at(x + 1, y);
+        const bl = at(x - 1, y + 1), bc = at(x, y + 1), br = at(x + 1, y + 1);
+        const dx = ((tr + 2 * mr + br) - (tl + 2 * ml + bl)) * strength;
+        const dy = ((bl + 2 * bc + br) - (tl + 2 * tc + tr)) * strength;
+        const dz = 1.0;
+        const inv = 1 / Math.hypot(dx, dy, dz);
+        const idx = (y * w + x) * 4;
+        dst[idx] = Math.round((-dx * inv * 0.5 + 0.5) * 255);
+        dst[idx + 1] = Math.round((-dy * inv * 0.5 + 0.5) * 255);
+        dst[idx + 2] = Math.round((dz * inv * 0.5 + 0.5) * 255);
+        dst[idx + 3] = 255;
+      }
+    }
+    g.putImageData(out, 0, 0);
+  });
+  const t = tex(normCanvas);
+  t.colorSpace = THREE.NoColorSpace;
+  return t;
 }
 function shade(g, w, h, a) { const s = g.createLinearGradient(0, 0, 0, h * .8); s.addColorStop(0, `rgba(20,25,32,${a})`); s.addColorStop(1, 'rgba(20,25,32,0)'); g.fillStyle = s; g.fillRect(0, 0, w, h); }
 function stain(g, w, h) { for (let i = 0; i < 26; i++) { g.fillStyle = `rgba(50,45,40,${R() * .09})`; g.fillRect(R() * w, 0, 2 + R() * 8, h * R()); } }
@@ -127,8 +169,14 @@ export function makeMaterials() {
     const draw = k0 => { const lit = [], c = cv(w * HD * N, h * HD, g => { g.scale(HD, HD); for (let k = 0; k < N; k++) { CURT = [.16, .5, .3, .72][(k + k0) % 4]; g.save(); g.translate(k * w, 0); g.beginPath(); g.rect(0, 0, w, h); g.clip(); for (const q of FACADES[key[0]](g, w, h, ...arg)) lit.push([q[0] + k * w, ...q.slice(1)]); weather(g, w, h, key[0]); g.restore(); } }); CURT = .3; return [c, lit]; };
     const sheet = (bg, fg, lit, blur, srgb = true) => { const t = tex(cv(w * N, h, g => { g.fillStyle = bg; g.fillRect(0, 0, w * N, h); if (blur) g.filter = 'blur(3px)'; g.fillStyle = fg; for (const r of lit) g.fillRect(...r); g.filter = 'none'; })); if (!srgb) t.colorSpace = THREE.NoColorSpace; return rep(t); };
     const [a, lit] = draw(0), gloss = lit.length ? { roughness: 1, roughnessMap: sheet('#d9d9d9', glassy ? '#262626' : '#303030', lit, false, false) } : { roughness: .85 };
-    // 凹凸：牆面顆粒、磚縫與百葉取自畫面明暗，玻璃往內退；手機不做，省記憶體與運算
-    if (!LOW) Object.assign(gloss, { bumpMap: rep(relief(a, w * N, h, lit, key[0])), bumpScale: glassy ? 1.2 : 2.2 });
+    // 切線空間法線貼圖：磚縫、窗框與百葉斜光更銳利；手機 LOW 檔自動關閉省記憶體與運算
+    if (!LOW) {
+      const ns = glassy ? 0.55 : 0.9;
+      Object.assign(gloss, {
+        normalMap: rep(relief(a, w * N, h, lit, key[0])),
+        normalScale: new THREE.Vector2(ns, ns),
+      });
+    }
     const map = rep(tex(a)); M[key] = std({ map, ...gloss });
     M[key + '*'] = std({ map, ...gloss, emissive: 0xffffff, emissiveMap: sheet('#000', '#e8b877', lit, true), emissiveIntensity: 0 }); night.push(M[key + '*']);
   };
