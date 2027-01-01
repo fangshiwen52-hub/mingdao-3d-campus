@@ -766,7 +766,20 @@ export class CampusEngine {
     this.smoothPlayerY = node.y;
     this.smoothCamY = node.y;
     // 抵達後面向建築；第一校門則面向校園內
-    const lookYaw = Math.atan2(-(found.x - node.x), -(found.z - node.z));
+    let lookYaw = Math.atan2(-(found.x - node.x), -(found.z - node.z));
+    // 走廊裡背後就是牆或欄杆時，改挑背後最空的方向，鏡頭才看得到人和路
+    const facing = lookYaw;
+    let best = -Infinity;
+    for (let k = 0; k < 16; k++) {
+      this.camYaw = facing + (k * Math.PI) / 8;
+      this.computeSafeCameraPos(true);
+      if (k === 0 && this.lastSafeDist > 3) break;
+      const score = Math.min(this.lastSafeDist, 4.5) + Math.cos(this.camYaw - facing) * 0.8;
+      if (score > best) {
+        best = score;
+        lookYaw = this.camYaw;
+      }
+    }
     this.playerYaw = lookYaw;
     this.camYaw = lookYaw;
     this.currentCamDist = this.camDist;

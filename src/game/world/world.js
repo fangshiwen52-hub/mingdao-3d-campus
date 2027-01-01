@@ -148,7 +148,14 @@ export function buildWorld(D, scene) {
       if (s === 'D') for (let l = B; l <= B + F; l++) { band(i, y(l) - .45, y(l) + .3);
         if (l < B + F) { band(i, y(l) - .45, y(l) - .2, W, offset(p, .42), lipB); } } // 圓樓每層下緣外凸一圈（照片 03、27）
       if (s === 'e') for (let l = B + (pt.dark || 0); l <= B + F; l++) { const c = at(i, .5, .35); S.box(W, c[0], c[1], L + .7, 1.7, y(l) - .22, y(l), ...u); }
-      if (s === 's') for (let l = B + V; l < B + F; l++) { const c = at(i, .5, .3); S.box('white', c[0], c[1], L, .8, y(l) + 3.05, y(l) + 3.25, ...u); S.box('white', c[0], c[1], L, .5, y(l) - .1, y(l) + .95, ...u); }
+      if (s === 's') for (let l = B + V; l < B + F; l++) { const c = at(i, .5, .3); S.box('white', c[0], c[1], L, .8, y(l) + 3.05, y(l) + 3.25, ...u); S.box('white', c[0], c[1], L, .5, y(l) - .1, y(l) + .95, ...u);
+        if (!LOW && L > 3) { const k = Math.max(1, Math.round(L / 4.2)) * 4; for (let j = 0; j <= k; j++) { const c = at(i, Math.min(1 - .08 / L, Math.max(.08 / L, j / k)), .08); S.box('white', c[0], c[1], .15, .46, y(l) + .95, y(l) + 3.05, ...u); if (l === B + V) { const d = at(i, Math.min(1 - .08 / L, Math.max(.08 / L, j / k)), .42); S.box('white', d[0], d[1], .22, .5, y(l) - .42, y(l) - .1, ...u); } } } } // 窗間直立遮陽板與樑頭（照片 01）
+      if (s === 'G' && !LOW) { // 明遠大樓（照片 14）：白色格柵框架掛在牆外，底層深色石柱；間距為目視推估
+        const k = Math.max(1, Math.round(L / 1.7)), lo = y(B + (pt.dark || 0)), hi = y(B + F - 1) + 1.2;
+        for (let j = 0; j <= k; j++) { const c = at(i, j / k, .55); S.box('white', c[0], c[1], .1, .12, lo + .3, hi, ...u); }
+        for (let l = B + (pt.dark || 0); l < B + F; l++) for (const h of [.6, 1.5, 2.9]) { if (y(l) + h > hi + .05) continue; const c = at(i, .5, .55); S.box('white', c[0], c[1], L + .1, .1, y(l) + h, y(l) + h + .09, ...u); }
+        for (let j = 0; j <= k; j += 3) for (let l = B + (pt.dark || 0) + 1; l < B + F; l += 2) { const c = at(i, j / k, .25); S.box('metal', c[0], c[1], .06, .6, y(l) + .6, y(l) + .68, ...u); } }
+      if (pt.dark && 'GeH'.includes(s)) { const k = Math.max(1, Math.round(L / 5)); for (let j = 0; j <= k; j++) { const c = at(i, Math.min(1 - .4 / L, Math.max(.4 / L, j / k)), .1); if (I?.openings.some(o => o.levels.includes(0) && Math.hypot((o.a[0] + o.b[0]) / 2 - c[0], (o.a[1] + o.b[1]) / 2 - c[1]) < 2.4)) continue; S.box('darkstone', c[0], c[1], .8, .55, 0, y(B + pt.dark), ...u); } S.box('darkstone', ...at(i, .5, .1), L, .5, y(B + pt.dark) - .55, y(B + pt.dark) + .1, ...u); }
       if (s === 'n' && L > 2) for (let l = B + 1; l <= B + F; l++) { const c = at(i, .5, .05); S.box(W, c[0], c[1], L, .3, y(l) - .22, y(l), ...u); }
     }
     // 一樓人看得到的細節：踢腳、落水管（位置為示意）；手機省略
@@ -172,7 +179,7 @@ export function buildWorld(D, scene) {
     if (rf === 'garden') { const gA = offset(p, 2.3), gB = offset(p, -.9); if (I?.roofWalk) for (let i = 0; i < n; i++) { const j = (i + 1) % n; band(i, top, top + 1.25, 'white', gA, gB); solid(orient([gA[i], gA[j], gB[j], gB[i]]), top, top + 1.3); } else S.prism(gA, top, top + 1.25, 'white', 'roof', 'slabUnder'); const o1 = offset(p, 1.7), o0 = offset(p, .3); for (let i = 0; i < n; i++) if (st[i] === 'h') { const L = len(i), u = dir(i); for (let s = .5; s < L; s += .85) { const c = at(i, s / L, .5 + R() * 1.4), h = R(), big = Math.sin(s * .16 + i) > .1; roofTrees.push([c[0], c[1], h > (big ? .72 : .95) ? (h > .93 ? 'slim' : 'broad') : 'shrub', h > (big ? .72 : .95) ? 3.6 + R() * 3.2 : (big ? 2 : 1.5) + R() * 1.2, top + 1.15]); if (big && R() < .3) { const e = at(i, s / L, 2.2); roofTrees.push([e[0], e[1], 'shrub', 1.1 + R() * .5, top + .55]); } } } }
     if (rf === 'slate') { const b3 = pt === D.buildings.find(q => q.id === 'mingheng').model.parts[0], a = offset(p, .7), b = offset(p, -3.4); for (let i = 0; i < n; i++) { const j = (i + 1) % n, L = Math.hypot(a[j][0] - a[i][0], a[j][1] - a[i][1]) / 3; S.quad(b3 ? 'metalroof' : 'slate', [a[j][0], top, a[j][1]], [a[i][0], top, a[i][1]], [b[i][0], top + 1.7, b[i][1]], [b[j][0], top + 1.7, b[j][1]], [0, 0, L, 0, L, 1, 0, 1]); } S.cap(b3 ? 'metalroof' : 'roof', b, top + 1.7); S.cap('concrete', a, top - .01, false); }
     if (rf === 'white') { S.prism(offset(p, 1.1), top, top + .95, 'white', 'rooflight', 'slabUnder'); }
-    if (rf === 'tower') { S.prism(offset(p, 1.3), top, top + .3, W, W, 'slabUnder'); S.prism(offset(p, -.9), top + .3, top + 3.4, W, 'roof'); }
+    if (rf === 'tower') { S.prism(offset(p, 1.3), top, top + .3, W, W, 'slabUnder'); if (!LOW) for (let i = 0; i < n; i++) { const L = len(i), k = Math.round(L / 1.9); for (let j = 0; j < k; j++) { const c = at(i, (j + .5) / k, .6); S.box('concrete', c[0], c[1], .18, 1.3, top - .32, top, ...dir(i)); } } S.prism(offset(p, -.9), top + .3, top + 3.4, W, 'roof'); }
     if (rf === 'hip') { const c = [0, 1].map(k => p.reduce((s, v) => s + v[k], 0) / n), e = offset(p, 1.5), q = e.map(v => [c[0] + (v[0] - c[0]) * .3, c[1] + (v[1] - c[1]) * .55]); for (let i = 0; i < n; i++) { const j = (i + 1) % n; S.quad('tile', [e[j][0], top - .1, e[j][1]], [e[i][0], top - .1, e[i][1]], [q[i][0], top + 2.6, q[i][1]], [q[j][0], top + 2.6, q[j][1]]); } S.cap('tile', q, top + 2.6); }
     if (pt.gate) { for (let l = B + V; l < B + F; l++); }
     function luntang(a, b, N, L) { // 明倫堂正面 7 開間
@@ -411,7 +418,9 @@ export function buildWorld(D, scene) {
     const s0 = l.shops[0].fromM, s1 = l.shops.at(-1).toM, c = at((s0 + s1) / 2, 1.9); for (let q = s0; q < s1; q += .3) { const y = o => 4.22 - o * .07, h = k => .045 * Math.sin(k * 7), A = at(q, .2), B = at(Math.min(s1, q + .3), .2), C = at(Math.min(s1, q + .3), 3.6), E = at(q, 3.6); S.quad('awning', [A[0], y(.2) + h(q), A[1]], [B[0], y(.2) + h(q + .3), B[1]], [C[0], y(3.6) + h(q + .3), C[1]], [E[0], y(3.6) + h(q), E[1]]); } for (let s = s0; s <= s1; s += 4) { const p = at(s, 1.9); S.box('metal', p[0], p[1], .08, 3.5, 3.9, 4, ...u); } for (const o of [.3, 3.5]) { const p = at((s0 + s1) / 2, o); S.box('metal', p[0], p[1], s1 - s0, .1, 3.86, 4, ...u); }
   }
   // ---------- 第一校門柵門（開啟）與警衛亭 ----------
-  for (const [x, w] of [[-7.4, 2.2], [7.6, 2.2]]) { S.box('white', x, -7.2, w, .1, .3, 1.3); for (let k = -1; k <= 1; k += .25) S.box('red', x + k * w / 2, -7.2, .06, .06, 0, 1.7); solid(rect(x, -7.2, w, .3), 0, 1.7); }
+  for (const [x, w] of [[-7.4, 2.2], [7.6, 2.2]]) { // 紅色鐵門加白色波浪造型板（照片 01）；遊戲裡門是開著的，只做兩側收起的門片
+    for (const h of [.1, .85, 1.62]) S.box('red', x, -7.2, w, .07, h, h + .08); for (let k = -1; k <= 1.01; k += .125) S.box('red', x + k * w / 2, -7.2, .04, .04, .05, 1.7);
+    const o = x < 0 ? 1 : -1, N = 14, top = t => .75 + .25 * t + 1.35 * t ** 5, low = t => .62 - .5 * Math.sin(Math.PI * Math.min(1, t * 1.05)) * .35 - .35 * t; for (let k = 0; k < N; k++) { const a = k / N, b = (k + 1) / N, X = t => x + o * (t - .5) * w; for (const [z, f] of [[-7.27, 1], [-7.13, -1]]) { const q = [[X(a), low(a), z], [X(b), low(b), z], [X(b), top(b), z], [X(a), top(a), z]]; S.quad('white', ...(f * o < 0 ? q : [q[1], q[0], q[3], q[2]]), [0, 0, 1, 0, 1, 1, 0, 1]); } } solid(rect(x, -7.2, w, .3), 0, 1.7); }
 
   // ---------- 小型建物 ----------
   for (const s of D.structures) {
