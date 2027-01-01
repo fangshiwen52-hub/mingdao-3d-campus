@@ -168,10 +168,12 @@ function buildRoomSigns(world: CampusWorld): THREE.Mesh {
   const pos: number[] = [];
   const uv: number[] = [];
   const index: number[] = [];
-  const used: Array<{ x: number; y: number; z: number; slot: number }> = [];
+  const used: Array<{ name: string; x: number; y: number; z: number; slot: number }> = [];
 
   rooms.forEach(({ r, spot }, n) => {
     const { x, y, z } = spot!;
+    // 轉角兩側走廊各標了一次的同一間，只掛一塊牌子
+    if (used.some((o) => o.name === r.name && o.y === y && Math.hypot(o.x - x, o.z - z) < 5)) return;
     // 附近沒有牆的大空間（地下室球場等），改從天花板垂掛在目的地正上方
     const found = nearestWall(world, x, y, z);
     const wall = found ?? { nx: 1, nz: 0, d: 0.595 };
@@ -189,20 +191,20 @@ function buildRoomSigns(world: CampusWorld): THREE.Mesh {
     while (g.measureText(text).width > W - 20 && --size > 12);
     g.fillText(text, u0 + W / 2, v0 + H / 2 + 2);
 
-    // 1.3 m 內已有別間的牌子就往下排一格，兩塊牌子才不會疊在一起
-    const taken = used.filter((o) => o.y === y && Math.hypot(o.x - x, o.z - z) < 1.3).map((o) => o.slot);
+    // 1.9 m 內已有別間的牌子就往下排一格，兩塊牌子才不會疊在一起
+    const taken = used.filter((o) => o.y === y && Math.hypot(o.x - x, o.z - z) < 1.9).map((o) => o.slot);
     let slot = 0;
     while (taken.includes(slot)) slot++;
-    used.push({ x, y, z, slot });
-    const top = y + 2.75 - slot * 0.32;
+    used.push({ name: r.name, x, y, z, slot });
+    const top = y + 2.75 - slot * 0.27;
     const near = [x + wall.nx * (wall.d - 0.02), z + wall.nz * (wall.d - 0.02)];
-    const far = [near[0] - wall.nx * 1.15, near[1] - wall.nz * 1.15];
-    // 貼在牆上的一面，站在走廊正對教室或從中庭往上看都讀得到
-    const flat = (t: number) => [near[0] - wall.nx * 0.24 + wall.nz * t, near[1] - wall.nz * 0.24 - wall.nx * t];
+    const far = [near[0] - wall.nx * 0.96, near[1] - wall.nz * 0.96];
+    // 貼在牆上的一面，和垂直牌隔開一段才不會看成兩塊交叉；站在走廊正對教室或從中庭往上看都讀得到
+    const flat = (t: number) => [near[0] - wall.nx * 0.14 + wall.nz * t, near[1] - wall.nz * 0.14 - wall.nx * t];
     // 垂直牌正反兩面各一個四邊形，字才不會左右相反
-    for (const [a, b] of [[near, far], [far, near], [flat(1.25), flat(0.09)]].slice(0, found ? 3 : 2)) {
+    for (const [a, b] of [[near, far], [far, near], [flat(1.34), flat(0.38)]].slice(0, found ? 3 : 2)) {
       const k = pos.length / 3;
-      pos.push(a[0], top - 0.29, a[1], b[0], top - 0.29, b[1], b[0], top, b[1], a[0], top, a[1]);
+      pos.push(a[0], top - 0.24, a[1], b[0], top - 0.24, b[1], b[0], top, b[1], a[0], top, a[1]);
       const [l, t] = [u0 / canvas.width, 1 - v0 / canvas.height];
       const [rr, bb] = [(u0 + W) / canvas.width, 1 - (v0 + H) / canvas.height];
       uv.push(l, bb, rr, bb, rr, t, l, t);
@@ -221,8 +223,25 @@ function buildRoomSigns(world: CampusWorld): THREE.Mesh {
   return new THREE.Mesh(geometry, new THREE.MeshBasicMaterial({ map, color: 0xdddddd }));
 }
 
+/** 走廊上某一段牆後面是什麼空間，決定窗內畫課桌椅、霧面玻璃還是百葉簾；依最近的一間判斷 */
+const SPOTS = ROOMS.flatMap((r) => {
+  const s = getRoomSpot(r.id);
+  const kind = r.name.includes('廁') ? 1 : /教室|實驗室/.test(r.name) || !/辦公室|處|會|董事長室|校長室|稽核|休息室|中心|館|庫|廳|堂|儲藏|準備室|掃具|哺乳|維修|閱覽|收發|警衛|露臺|空間|討論|共學|諮|晤談|台$|門$|7-11|社$|喬比斯|日新|飽飽|珍饌|Finga/.test(r.name) ? 0 : 2;
+  return s ? [{ ...s, kind }] : [];
+});
+function roomKind(x: number, z: number, y: number): number {
+  let best = 6;
+  let kind = 0;
+  for (const s of SPOTS) {
+    if (Math.abs(s.y - y) > 1) continue;
+    const d = Math.hypot(s.x - x, s.z - z) + (s.kind === 1 ? -1 : 0);
+    if (d < best) [best, kind] = [d, s.kind];
+  }
+  return kind;
+}
+
 export function buildCampus(scene: THREE.Scene): CampusBuildResult {
-  const world = buildWorld(layout, scene);
+  const world = buildWorld(layout, scene, roomKind);
   const nav = new CampusNav(world);
   scene.add(buildRoomSigns(world));
 

@@ -85,14 +85,14 @@ function seeThrough(mat) {
     shader.fragmentShader = shader.fragmentShader.replace('#include <common>', `#include <common>
 varying vec2 vTile;
 float rmBox(vec2 p, vec2 a, vec2 b) { vec2 q = step(a, p) * step(p, b); return q.x * q.y; }
-vec3 rmColor(vec2 px, vec3 wp, vec3 d, vec3 T, vec3 N, float far) {
+vec3 rmColor(vec2 px, vec3 wp, vec3 d, vec3 T, vec3 N, float far, float desks) {
   vec3 o = vec3(dot(wp, T), (256. - px.y) / 256. * 3.6, 0.), r = vec3(dot(d, T), d.y, max(.02, -dot(d, N)));
   float tb = 7. / r.z, tf = r.y < -.001 ? (.06 - o.y) / r.y : 1e4, tc = r.y > .001 ? (3.15 - o.y) / r.y : 1e4, t = min(tb, min(tf, tc));
   vec3 h = o + r * t, c; float glow = mix(.6, 1., smoothstep(.0, 7., h.z));
   if (t == tb) { float m = mod(h.x, 1.4); c = vec3(.58, .56, .5); float win = step(.95, h.y) * step(h.y, 2.55); c = mix(c, vec3(.78, .88, .95) * 1.25, win * step(.07, m)); c *= mix(1., .8, step(h.y, .9)); }
   else if (t == tf) { vec2 g = abs(fract(h.xz / .6) - .5); c = vec3(.4, .39, .36) * glow * (1. - .12 * step(.47, max(g.x, g.y))); }
   else { float L = rmBox(vec2(mod(h.x, 2.8), mod(h.z, 2.3)), vec2(.7, 1.), vec2(1.9, 1.2)); c = mix(vec3(.52, .52, .5) * glow, vec3(1.2, 1.2, 1.12), L); }
-  float fade = (1. - smoothstep(14., 34., far)) * smoothstep(.1, .34, r.z), tt = r.y < -.001 ? (.75 - o.y) / r.y : 1e4; vec3 tp = o + r * tt; float tx = mod(tp.x + .2, 1.3);
+  float fade = desks * (1. - smoothstep(14., 34., far)) * smoothstep(.1, .34, r.z), tt = r.y < -.001 ? (.75 - o.y) / r.y : 1e4; vec3 tp = o + r * tt; float tx = mod(tp.x + .2, 1.3);
   for (int k = 3; k >= 0; k--) {
     float z = 1.3 + float(k) * 1.35, q = z / r.z; if (q > t || fade <= 0.) continue;
     vec3 a = o + r * q; float x = mod(a.x + .2, 1.3), y = a.y; vec3 wood = vec3(.5, .36, .21), steel = vec3(.2, .22, .23);
@@ -101,17 +101,20 @@ vec3 rmColor(vec2 px, vec3 wp, vec3 d, vec3 T, vec3 N, float far) {
     float back = rmBox(vec2(ex, e.y), vec2(.33, .62), vec2(.73, .84)), post = max(rmBox(vec2(ex, e.y), vec2(.34, .06), vec2(.365, .84)), rmBox(vec2(ex, e.y), vec2(.695, .06), vec2(.72, .84)));
     float li = mix(.62, .95, z / 6.);
     c = mix(c, steel * li, post * fade); c = mix(c, wood * .72 * li, back * fade); c = mix(c, steel * .8 * li, max(leg, box) * fade); c = mix(c, wood * 1.1 * li, top * fade);
-    c = mix(c, wood * 1.45 * li, rmBox(vec2(tx, tp.z), vec2(.2, z), vec2(.86, z + .44)) * step(tt, t) * (1. - smoothstep(16., 40., far))); // 桌面：從上往下看得到的那一面
+    c = mix(c, wood * 1.45 * li, rmBox(vec2(tx, tp.z), vec2(.2, z), vec2(.86, z + .44)) * step(tt, t) * desks * (1. - smoothstep(16., 40., far))); // 桌面：從上往下看得到的那一面
   }
   return mix(c, vec3(.3, .33, .34), smoothstep(30., 75., far) * .75) * .8;
 }`).replace('#include <map_fragment>', `#include <map_fragment>
-  float rmGlass = 0., rmLum = 1.;
+  float rmGlass = 0., rmLum = 1., kind = floor(vTile.x / 64.);
   { vec2 px = vec2(fract(vTile.x) * 256., (1. - vTile.y) * 256.); float sx = mod(px.x - 16., 50.), sash = floor((px.x - 16.) / 50.), inW = step(16., px.x) * step(px.x, 166.) * step(2.6, sx) * step(sx, 47.4);
     float big = inW * step(85., px.y) * step(px.y, 165.), up = inW * step(51., px.y) * step(px.y, 71.); rmGlass = max(max(big, up), rmBox(px, vec2(202., 102.), vec2(224., 144.)));
     if (rmGlass > 0.) {
       mat3 toW = transpose(mat3(viewMatrix)); vec3 rel = toW * -vViewPosition, N = normalize(toW * vNormal); N = normalize(vec3(N.x, 0., N.z)); float far = length(rel);
-      vec3 c = rmColor(px, cameraPosition + rel, rel / far, vec3(N.z, 0., -N.x), N, far);
-      float v = mod(floor(vTile.x), 4.), cur = big * step(abs(sash - mod(v * 1.7 + 1., 4.)), .5); // 每四格窗有三格拉上一片窗簾
+      vec3 c = rmColor(px, cameraPosition + rel, rel / far, vec3(N.z, 0., -N.x), N, far, 1. - step(.5, kind));
+      if (kind > .5 && kind < 1.5) c = vec3(.66, .7, .71) * (.9 + .1 * sin(px.x * .9) * sin(px.y * 1.1)) * mix(1.06, .9, smoothstep(51., 165., px.y)); // 廁所：霧面玻璃
+      float v = mod(floor(vTile.x), 4.), cur = big * step(abs(sash - mod(v * 1.7 + 1., 4.)), .5) * (1. - step(.5, kind)), blind = big * step(1.5, kind) * step(.5, abs(sash - mod(v, 3.)));
+      c = mix(c, vec3(.6, .6, .56) * (.8 + .2 * smoothstep(0., .5, abs(fract(px.y / 5.) - .5))), blind); // 辦公室等：橫式百葉簾，不擺課桌椅
+      // // 每四格窗有三格拉上一片窗簾
       c = mix(c, vec3(.56, .55, .5) * (.86 + .14 * sin(sx * 1.05)), cur);
       c += vec3(.05, .06, .07) * smoothstep(.0, .25, .25 - abs(fract((px.x + px.y * .45) / 62.) - .5)); // 玻璃上淡淡的斜向反光
       diffuseColor.rgb = c; rmLum = .25 + 1.5 * dot(c, vec3(.33));
@@ -337,6 +340,7 @@ export function makeMaterials() {
     mosaicart: std({ roughness: .5, map: tex(cv(1024, 96, g => { g.fillStyle = '#dfe3e2'; g.fillRect(0, 0, 1024, 96); const c = ['#6fa9c9', '#c98f6a', '#8d9aa0', '#e6d3b3', '#4f7f9c', '#b7c9c4']; for (let k = 0; k < 46; k++) { g.fillStyle = c[k % 6]; g.beginPath(); g.ellipse(R() * 1024, R() * 96, 18 + R() * 55, 8 + R() * 26, R() * 3, 0, 6.3); g.fill(); } g.fillStyle = 'rgba(255,255,255,.35)'; for (let x = 0; x < 1024; x += 8) g.fillRect(x, 0, 1, 96); for (let y = 0; y < 96; y += 8) g.fillRect(0, y, 1024, 1); }), false) }),
     darktile: std({ color: 0x243a78, roughness: .3 }),
     railpaint: std({ color: 0xe9ecec, roughness: .32, metalness: .15 }), stagefloor: std({ roughness: .8, map: tex(cv(256, 256, g => { noise(g, 256, 256, '#b9b7b0', .07, 4000, 2); stain(g, 256, 256); g.strokeStyle = 'rgba(70,66,60,.45)'; g.lineWidth = 2; g.strokeRect(1, 1, 254, 254); })) }),
+    gatestone: std({ color: 0x5f3a36, roughness: .45 }), gateblue: std({ color: 0x2f7fc0, roughness: .6 }),
     bluesign: std({ color: 0x1d4f91, roughness: .6 }),
     poolwater: std({ color: 0x39a9d6, roughness: .12, metalness: .1, emissive: 0x0b4a66, emissiveIntensity: .35 }),
     terrace: std({ map: tex(cv(256, 128, g => { g.fillStyle = '#5d564b'; g.fillRect(0, 0, 256, 128); for (let y = 0; y < 3; y++) for (let x = -1; x < 5; x++) { const v = 128 + R() * 46 | 0; g.fillStyle = `rgb(${v},${v - 9},${v - 24})`; g.fillRect(x * 64 + (y % 2) * 32 + 2, y * 43 + 2, 60, 39); } for (let i = 0; i < 1500; i++) { g.fillStyle = `rgba(30,28,20,${R() * .22})`; g.fillRect(R() * 256, R() * 128, 3, 2); } })), roughness: .95 }),
