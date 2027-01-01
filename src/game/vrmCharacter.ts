@@ -217,7 +217,7 @@ export function createDualPlayerRig(initialGender: PlayerGender = 'male'): DualP
   let idle = 0;
   let gait = 0;
   let air = 0;
-  let baseHipsY: number | null = null;
+  const hipsHeight = new Map<PlayerGender, number>(); // 男女模型骨盆高度不同，各記一份
   let prevGrounded = true;
   let landingRecoil = 0;
   let prevYaw = root.rotation.y;
@@ -269,7 +269,8 @@ export function createDualPlayerRig(initialGender: PlayerGender = 'male'): DualP
     // 骨盆：走路細微上下起伏 + 左右畫 8 字擺動；跑步高彈跳；待機自然重心偏移 (Contrapposto)
     const hips = bone('hips');
     if (hips) {
-      if (baseHipsY === null) baseHipsY = hips.position.y;
+      const baseHipsY = hipsHeight.get(gender) ?? hips.position.y;
+      hipsHeight.set(gender, baseHipsY);
       const walkBob = Math.abs(c) * 0.022 * walk * (1 - run * 0.35);
       const runBounce = Math.max(0, Math.abs(c) - 0.15) * 0.068 * run;
       const crouch = landingRecoil * 0.085;
