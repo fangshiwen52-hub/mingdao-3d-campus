@@ -130,8 +130,22 @@ const FACADES = {
   n(g, w, h) { noise(g, w, h, '#dcdbd6', .045, 700); pane(g, 28, 74, 200, 88, '#28333a', '#4f5f68', '#c6cac9', 4); g.fillStyle = '#eeede9'; g.fillRect(0, 0, w, 40); g.fillStyle = 'rgba(0,0,0,.32)'; g.fillRect(0, 40, w, 10); return [[28, 74, 200, 88]]; },
   // 弘道大樓（對照圖 09）：直柱間的深色窗帶極深、幾乎全暗，突出白色窗台板與外推遮陽板
   h(g, w, h) { noise(g, w, h, '#d7d6d0', .05, 700); g.fillStyle = '#0c1114'; g.fillRect(6, 12, 244, 132); pane(g, 10, 22, 236, 114, '#0c1418', '#1e2a30', '#7e8382', 6); g.fillStyle = 'rgba(0,0,0,.78)'; g.fillRect(6, 12, 244, 46); g.fillStyle = 'rgba(0,0,0,.5)'; g.fillRect(6, 12, 18, 132); g.fillRect(232, 12, 18, 132); return [[10, 46, 236, 86]]; },
-  // 明衡大樓：洗石子灰牆加深雨痕與窗下遮雨陰影，貼合對照圖 10
-  H(g, w, h) { noise(g, w, h, '#9f9a91', .11, 2800, 3); stain(g, w, h); stain(g, w, h); g.fillStyle = 'rgba(20,24,28,.36)'; g.fillRect(22, 46, 212, 10); pane(g, 26, 52, 204, 104, '#366866', '#6da19d', '#c3c6c0', 4, 2); g.fillStyle = 'rgba(20,22,24,.34)'; g.fillRect(22, 158, 212, 10); g.fillStyle = '#858078'; g.fillRect(26, 162, 204, 46); return [[26, 52, 204, 104]]; },
+  // 明衡大樓（對照圖 10）：洗石子灰牆加深雨痕色差與窗上下遮雨陰影
+  H(g, w, h) {
+    noise(g, w, h, '#948e84', .14, 3400, 3);
+    stain(g, w, h); stain(g, w, h); stain(g, w, h);
+    for (let x = 14; x < 248; x += 38) {
+      const gr = g.createLinearGradient(0, 158, 0, 248);
+      gr.addColorStop(0, `rgba(48,44,38,${.22 + R() * .16})`);
+      gr.addColorStop(1, 'rgba(48,44,38,0)');
+      g.fillStyle = gr; g.fillRect(x, 158, 12 + R() * 14, 90);
+    }
+    g.fillStyle = 'rgba(18,22,26,.48)'; g.fillRect(20, 44, 216, 12);
+    pane(g, 26, 52, 204, 104, '#2f5f5e', '#639794', '#bdc0ba', 4, 2);
+    g.fillStyle = 'rgba(16,18,20,.44)'; g.fillRect(20, 158, 216, 12);
+    g.fillStyle = '#7b766e'; g.fillRect(26, 162, 204, 46);
+    return [[26, 52, 204, 104]];
+  },
   // 明謹大樓弧翼：強化白色百葉格柵立體陰影，對照圖 06
   // 明謹大樓弧翼（對照圖 06）：明亮細緻的白色水平百葉與深暗窗帶陰影
   L(g, w, h) { noise(g, w, h, '#999488', .07, 900); pane(g, 14, 38, 228, 134, '#223136', '#4a6066', '#b8b8b0', 4, 2); for (let y = 4; y < h; y += 16) { g.fillStyle = '#e7e5de'; g.fillRect(0, y, w, 6.2); g.fillStyle = 'rgba(0,0,0,.56)'; g.fillRect(0, y + 6.2, w, 4.4); } return [[14, 38, 228, 134]]; },

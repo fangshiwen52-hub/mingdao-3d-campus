@@ -176,6 +176,14 @@ export function buildWorld(D, scene) {
           for (const t of [-.24, .24]) { const c = at(i, T + t / k, 1.25); S.box(W, c[0], c[1], .28, 2.45, top - .62, top + .12, ...u); } } }
       if ((s === 'w' || s === 'H' || s === 'h') && L > 3 && pt.palette !== 'gray') {
         const bay = s === 'h' ? 5.7 : 4.2, k = Math.max(1, Math.round(L / bay)), rec = s === 'w' ? -.35 : s === 'H' ? -.3 : -.2;
+        if (s === 'H' && bd.id === 'mingheng' && !LOW) {
+          // 明衡大樓（照片 10、23）：立體窗上雨遮與窗台出挑，讓洗石子灰牆出現真實陰影條帶
+          for (let l = B + Math.max(V, 0); l < B + F; l++) {
+            const hood = at(i, .5, .14), sil = at(i, .5, .08);
+            S.box('concrete', hood[0], hood[1], L - .2, .56, y(l) + 2.74, y(l) + 2.94, ...u);
+            S.box('concrete', sil[0], sil[1], L - .2, .42, y(l) + 1.24, y(l) + 1.38, ...u);
+          }
+        }
         for (let l = B + Math.max(V, 1); l < B + F; l++) for (let j = 0; j < k; j++) if (R() < .62) { const c = at(i, (j + (s === 'h' ? .5 : .7) + (R() - .5) * .12) / k, rec + .24), h0 = s === 'h' ? y(l) + 1.56 : y(l) + .55; if (doorAt(c, l, .6)) continue; S.box('metal', c[0], c[1], .95, .44, h0 - .05, h0, ...u); S.box('neutral', c[0], c[1], .84, .36, h0, h0 + .6, ...u); const f = [c[0] + N[0] * .21, c[1] + N[1] * .21], q = t => [f[0] + u[0] * t, f[1] + u[1] * t]; S.wall('acface', q(-.42), q(.42), h0, h0 + .6, [0, 0, 1, 0, 1, 1, 0, 1]); }
         if (s !== 'h') for (let j = 1; j < k; j += 2) { const c = at(i, j / k, .2); upright(c, .3, (y0, y1) => S.cyl('neutral', c[0], c[1], .06, y0, y1, 6)); }
       }
