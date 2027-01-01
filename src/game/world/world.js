@@ -365,6 +365,11 @@ export function buildWorld(D, scene) {
       }
       S.box('white', b[0] - w / 2 - .35, b[1] + .3, .6, .7, 0, l.links.at(-1)[1] + .6); solid(rect(b[0] - w / 2 - .35, b[1] + .3, .6, .7), 0, 18);
     }
+    if (l.type === 'stones') { // 景石：同一顆不規則石頭轉向、縮放成不同樣子，只多一次繪製；不刻字
+      const g = new THREE.IcosahedronGeometry(1, 3), P0 = g.getAttribute('position'), v = new THREE.Vector3(); for (let i = 0; i < P0.count; i++) { v.fromBufferAttribute(P0, i); const n = Math.sin(v.x * 2.3 + 1.1) * Math.cos(v.z * 2.7 + .4) * .13 + Math.sin(v.y * 4.1 + v.x * 3.2) * .05 + Math.sin(v.z * 7 + v.y * 5) * .022; v.multiplyScalar(1 + n); v.y = v.y < -.45 ? -.45 : v.y; P0.setXYZ(i, v.x, v.y, v.z); } g.computeVertexNormals();
+      const m = new THREE.InstancedMesh(g, new THREE.MeshStandardMaterial({ roughness: .92 }), l.items.length), o = new THREE.Object3D(), tint = ['#b9b3a6', '#a39a8b', '#c6c0b4', '#9c9690', '#b3a68f']; m.castShadow = m.receiveShadow = true;
+      l.items.forEach(([x, z, h, r], i) => { const w = h * (.42 + (i * 37 % 10) / 50), d = h * .36; o.position.set(x, h * .3, z); o.rotation.set(0, r, 0); o.scale.set(w, h * .68, d); o.updateMatrix(); m.setMatrixAt(i, o.matrix); m.setColorAt(i, new THREE.Color(tint[i % tint.length])); solid(rect(x, z, w * 1.7, d * 1.7, Math.cos(r), -Math.sin(r)), 0, h); }); m.computeBoundingSphere(); scene.add(m);
+    }
     if (l.type === 'solar') { const [x0, z0, x1, z1] = l.rect; for (let x = x0; x < x1 - 2; x += 2.3) for (let z = z0; z < z1 - 1; z += 3) { S.quad('solar', [x, l.y, z + 1.7], [x + 2.1, l.y, z + 1.7], [x + 2.1, l.y + .55, z], [x, l.y + .55, z]); S.quad('metal', [x + 2.1, l.y, z + 1.7], [x, l.y, z + 1.7], [x, l.y + .55, z], [x + 2.1, l.y + .55, z]); } }
     if (l.type === 'windturbine') { const [x, z] = l.position, y = l.y; S.cyl('white', x, z, .16, y, y + 5, 12); S.cyl('blue', x, z, .2, y + 2.6, y + 3.2, 12); for (let k = 0; k < 3; k++) { const g = k * 2.094, X = x + 1.1 * Math.cos(g), Z = z + 1.1 * Math.sin(g); S.box('white', X, Z, .07, .32, y + 3.4, y + 6, Math.cos(g), Math.sin(g)); for (const h of [3.9, 5.4]) S.box('white', x + .55 * Math.cos(g), z + .55 * Math.sin(g), 1.1, .06, y + h, y + h + .06, Math.cos(g), Math.sin(g)); } }
     if (l.type === 'foodcourt') foodcourt(l);

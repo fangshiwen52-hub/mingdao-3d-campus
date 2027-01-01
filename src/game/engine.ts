@@ -137,7 +137,7 @@ export class CampusEngine {
   private environment!: CampusEnvironment;
   private updateStudents!: (dt: number, camera: THREE.Camera, raining: boolean) => void;
   private waypoints: WaypointVisual[] = [];
-  private updateWaypoints!: (elapsed: number, unlocked: Set<string>) => void;
+  private updateWaypoints!: ReturnType<typeof buildCampus>['updateWaypoints'];
   private playerRig = createPlayerRig();
   private destinations = getAllDestinations();
 
@@ -784,6 +784,10 @@ export class CampusEngine {
     return (this.activeTarget && this.goals.get(this.activeTarget.id)) || null;
   }
 
+  public getWaypoints(): { id: string; x: number; z: number }[] {
+    return this.waypoints;
+  }
+
   public getSnapshotPublic(): EngineSnapshot {
     return this.getSnapshot();
   }
@@ -955,6 +959,18 @@ export class CampusEngine {
     this.routeMesh.instanceMatrix.needsUpdate = true;
   }
 
+  private burstWaypoint(id: string) {
+    const w = this.waypoints.find((p) => p.id === id);
+    if (w) w.burst = 1;
+  }
+
+  /** 從錨點清單傳送：只能去走到過的錨點，抵達時錨點會亮一下 */
+  public teleportToWaypoint(id: string): boolean {
+    if (!this.unlockedWaypointIds.has(id) || !this.teleportTo(id)) return false;
+    this.burstWaypoint(id);
+    return true;
+  }
+
   private markVisited(dest: DestinationItem) {
     this.visitedIds.add(dest.id);
     if (QUEST_ORDER.includes(dest.id)) {
@@ -962,6 +978,7 @@ export class CampusEngine {
     }
     if (this.waypoints.some((w) => w.id === dest.id) && !this.unlockedWaypointIds.has(dest.id)) {
       this.unlockedWaypointIds.add(dest.id);
+      this.burstWaypoint(dest.id);
       this.callbacks.onUnlockWaypoint(dest);
     }
   }
@@ -1106,8 +1123,7 @@ export class CampusEngine {
     this.updateStudents(dt, this.camera, this.environment.getWeather() === 'rain');
 
     // Animate waypoints & beacon (fade beam when camera is close so it never splits the screen)
-    this.updateWaypoints(elapsed, this.unlockedWaypointIds);
-    for (const w of this.waypoints) w.crystal.visible = Math.hypot(w.x - this.camera.position.x, w.z - this.camera.position.z) > 11;
+    this.updateWaypoints(elapsed, dt, this.unlockedWaypointIds, this.camera.position);
     if (this.beaconGroup.visible) {
       const pulse = 1 + Math.sin(elapsed * 3.5) * 0.14;
       this.beaconRing.scale.set(pulse, pulse, 1);

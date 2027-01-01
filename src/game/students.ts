@@ -30,7 +30,7 @@ export function buildStudents(scene: THREE.Scene) {
   const touch = window.matchMedia('(pointer: coarse)').matches;
   const students: Student[] = [];
   const spawn = (k: number, backpack: boolean) => {
-    const rig = createPlayerRig({ ...LOOKS[k % LOOKS.length], backpack });
+    const rig = createPlayerRig({ ...LOOKS[k % LOOKS.length], backpack, detail: false });
     rig.root.scale.setScalar(0.94 + ((k * 37) % 10) * 0.009);
     scene.add(rig.root);
     return rig;

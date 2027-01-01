@@ -319,8 +319,52 @@ body,
 }
 
 .quest-item.done {
-  color: rgba(148, 226, 170, 0.85);
-  text-decoration: line-through;
+  color: rgba(148, 226, 170, 0.95);
+}
+
+.quest-name {
+  flex: 1;
+}
+
+.quest-tp {
+  border: 1px solid rgba(85, 215, 255, 0.7);
+  border-radius: 999px;
+  background: rgba(31, 182, 232, 0.22);
+  color: #d6f5ff;
+  font: inherit;
+  font-size: 11px;
+  padding: 3px 9px;
+  cursor: pointer;
+  white-space: nowrap;
+}
+
+.quest-tp:hover {
+  background: rgba(31, 182, 232, 0.5);
+}
+
+@media (pointer: coarse) {
+  .quest-tp {
+    padding: 8px 12px;
+  }
+}
+
+.warp-veil {
+  position: fixed;
+  inset: 0;
+  z-index: 60;
+  pointer-events: none;
+  background: radial-gradient(circle, #ffffff 0%, #bdeeff 45%, #37bfe8 100%);
+  animation: warp 0.9s ease-in-out forwards;
+}
+
+@keyframes warp {
+  0% { opacity: 0; }
+  30%, 42% { opacity: 1; }
+  100% { opacity: 0; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .warp-veil { background: #17406d; }
 }
 
 /* Active target distance bar */
@@ -535,31 +579,92 @@ body,
   opacity: 1;
 }
 
-/* Virtual mobile joystick */
+/* 觸控搖桿：只要是觸控裝置就一直顯示，不看螢幕大小；離底邊留一段，避開 App 的底部工具列 */
 .joy-pad {
+  --r: clamp(104px, 30vmin, 132px);
   display: none;
   position: fixed;
-  bottom: 24px;
-  left: 20px;
-  width: 96px;
-  height: 96px;
+  bottom: calc(max(84px, 13vh) + env(safe-area-inset-bottom) + var(--hidden-bottom, 0px));
+  left: calc(18px + env(safe-area-inset-left));
+  width: var(--r);
+  height: var(--r);
   border-radius: 50%;
-  background: rgba(20, 30, 48, 0.45);
-  border: 2px solid rgba(255, 255, 255, 0.35);
+  background: radial-gradient(circle, rgba(20, 30, 48, 0.35) 35%, rgba(20, 30, 48, 0.72) 100%);
+  border: 3px solid rgba(255, 255, 255, 0.85);
+  box-shadow: 0 4px 18px rgba(0, 0, 0, 0.35);
   pointer-events: auto;
   touch-action: none;
+  z-index: 2;
+}
+
+.touch .joy-pad {
+  display: block;
+}
+
+.joy-pad.held {
+  background: rgba(20, 30, 48, 0.78);
+  border-color: #ffd95e;
+}
+
+.joy-pad i {
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  width: 0;
+  height: 0;
+  margin: -6px 0 0 -8px;
+  border: 8px solid transparent;
+  border-top-width: 0;
+  border-bottom: 11px solid rgba(255, 255, 255, 0.9);
+  transform: rotate(var(--a)) translateY(calc(var(--r) * -0.39));
 }
 
 .joy-knob {
   position: absolute;
   left: 50%;
   top: 50%;
-  width: 38px;
-  height: 38px;
-  margin-left: -19px;
-  margin-top: -19px;
+  width: 46px;
+  height: 46px;
+  margin-left: -23px;
+  margin-top: -23px;
   border-radius: 50%;
-  background: rgba(255, 225, 110, 0.85);
+  background: #ffe16e;
+  border: 2px solid #fff;
+  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.4);
+}
+
+.joy-tip {
+  position: absolute;
+  left: 0;
+  bottom: calc(100% + 12px);
+  padding: 8px 12px;
+  border-radius: 10px;
+  background: #ffe16e;
+  color: #14243c;
+  font-size: 14px;
+  font-weight: 700;
+  line-height: 1.35;
+  white-space: nowrap;
+  pointer-events: none;
+}
+
+.joy-tip::after {
+  content: '';
+  position: absolute;
+  left: 42px;
+  top: 100%;
+  border: 8px solid transparent;
+  border-top-color: #ffe16e;
+}
+
+.touch .controls-hint {
+  display: none;
+}
+
+@media (max-height: 500px) and (orientation: landscape) {
+  .joy-pad {
+    bottom: calc(44px + env(safe-area-inset-bottom) + var(--hidden-bottom, 0px));
+  }
 }
 
 @media (max-width: 720px) {
@@ -623,13 +728,6 @@ body,
   }
   .nav-name {
     white-space: nowrap;
-  }
-  .joy-pad {
-    display: block;
-    bottom: 16px;
-    left: 10px;
-    width: 84px;
-    height: 84px;
   }
   .toast {
     top: 146px;
@@ -700,13 +798,6 @@ body,
   }
   .pt-stops {
     display: none;
-  }
-  .joy-pad {
-    display: block;
-    bottom: 12px;
-    left: 12px;
-    width: 82px;
-    height: 82px;
   }
   .nav-banner {
     bottom: 14px;
@@ -1201,4 +1292,18 @@ body,
   text-shadow: 0 0 3px rgb(0 0 0 / 80%);
   white-space: nowrap;
   pointer-events: none;
+}
+
+/* 底部導航列同樣避開被外框或工具列遮住的部分 */
+.touch .nav-banner {
+  margin-bottom: calc(env(safe-area-inset-bottom) + var(--hidden-bottom, 0px));
+}
+
+/* 搖桿已往上移，導航列可以用整個寬度 */
+@media (max-width: 720px) {
+  .touch .nav-banner {
+    right: 8px;
+    left: 8px;
+    max-width: none;
+  }
 }
