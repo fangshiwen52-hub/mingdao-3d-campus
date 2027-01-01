@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { Reflector } from 'three/examples/jsm/objects/Reflector.js';
 import type { CampusWorld } from './world/world.js';
 
 export type Weather = 'sunny' | 'cloudy' | 'rain' | 'dusk';
@@ -201,6 +202,26 @@ void main(){
 }
 
 /** 輕量假體積光束：放在戶外開闊門廊與樹冠之間，避免穿牆，自動降畫質時關閉 */
+function waterShader(puddle: boolean) {
+  return {
+    name: puddle ? 'PuddleShader' : 'PondShader',
+    uniforms: { color: { value: null }, tDiffuse: { value: null }, textureMatrix: { value: null } },
+    vertexShader: `uniform mat4 textureMatrix; varying vec4 vRef; varying vec3 vW; varying vec2 vP;
+void main(){ vRef = textureMatrix * vec4(position, 1.); vW = (modelMatrix * vec4(position, 1.)).xyz; vP = uv * 2. - 1.; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.); }`,
+    fragmentShader: `uniform sampler2D tDiffuse; varying vec4 vRef; varying vec3 vW; varying vec2 vP;
+void main(){
+  vec2 rip = vec2(sin(vW.x * 5.1 + vW.z * 2.3), cos(vW.z * 4.7 - vW.x * 1.9)) * .0035;
+  vec3 ref = texture2D(tDiffuse, vRef.xy / vRef.w + rip).rgb;
+  float cosV = abs(normalize(cameraPosition - vW).y), f = .06 + .94 * pow(1. - cosV, 3.2);
+  ${puddle
+    ? 'float a = atan(vP.y, vP.x), edge = .72 + .13 * sin(a * 3. + 1.) + .08 * sin(a * 5. + 2.7), k = 1. - smoothstep(edge - .14, edge, length(vP)); gl_FragColor = vec4(ref * .9, k * (.18 + .62 * f));'
+    : 'gl_FragColor = vec4(ref * vec3(.86, .94, .96), clamp(f * .8, .08, .7));'}
+  #include <tonemapping_fragment>
+  #include <colorspace_fragment>
+}`,
+  };
+}
+
 /** 天空、日光、陰影與天氣。日光跟著玩家移動，讓近處陰影保持清楚。 */
 export function buildEnvironment(scene: THREE.Scene, renderer: THREE.WebGLRenderer, world: CampusWorld): CampusEnvironment {
   const fog = new THREE.Fog('#bcdcf2', 260, 980);
@@ -236,6 +257,86 @@ export function buildEnvironment(scene: THREE.Scene, renderer: THREE.WebGLRender
   if (dust) {
     dust.mesh.userData.noAO = true;
     scene.add(dust.mesh);
+  }
+  // 少量飄落樹葉：手機減量（16 片），桌面 42 片，降畫質與減少動態時關閉；不遮擋招牌與路線光點
+  const leafCount = calm ? 0 : touch ? 16 : 42;
+  const leaves = leafCount > 0 ? (() => {
+    const cv = document.createElement('canvas');
+    cv.width = 64;
+    cv.height = 64;
+    const g = cv.getContext('2d')!;
+    g.fillStyle = '#ffffff';
+    g.beginPath();
+    g.ellipse(32, 32, 26, 12, 0.25, 0, Math.PI * 2);
+    g.fill();
+    const map = new THREE.CanvasTexture(cv);
+    const geo = new THREE.PlaneGeometry(0.16, 0.16);
+    const mat = new THREE.MeshBasicMaterial({ map, side: THREE.DoubleSide, alphaTest: 0.25, transparent: true, opacity: 0.88, depthWrite: false });
+    const mesh = new THREE.InstancedMesh(geo, mat, leafCount);
+    mesh.userData.noAO = true;
+    mesh.frustumCulled = false;
+    mesh.renderOrder = 35;
+    const palette = [new THREE.Color('#7ca34b'), new THREE.Color('#a8ba56'), new THREE.Color('#c8a258'), new THREE.Color('#5d8c42')];
+    const seeds = Array.from({ length: leafCount }, (_, i) => {
+      mesh.setColorAt(i, palette[i % palette.length]);
+      return {
+        x: (Math.random() - 0.5) * 34,
+        y: Math.random() * 14,
+        z: (Math.random() - 0.5) * 34,
+        speed: 0.45 + Math.random() * 0.55,
+        sway: Math.random() * Math.PI * 2,
+        freq: 0.8 + Math.random() * 0.9,
+      };
+    });
+    if (mesh.instanceColor) mesh.instanceColor.needsUpdate = true;
+    scene.add(mesh);
+    const dummy = new THREE.Object3D();
+    return {
+      mesh,
+      update: (cam: THREE.Vector3, time: number, windScale: number) => {
+        for (let i = 0; i < seeds.length; i++) {
+          const s = seeds[i];
+          const py = ((s.y - time * s.speed * windScale) % 14 + 14) % 14 + 0.2;
+          const px = cam.x + (((s.x + Math.sin(time * s.freq + s.sway) * 1.6 + time * 0.35 * windScale) % 34 + 51) % 34 - 17);
+          const pz = cam.z + (((s.z + Math.cos(time * s.freq * 0.8 + s.sway) * 1.4 + time * 0.15 * windScale) % 34 + 51) % 34 - 17);
+          dummy.position.set(px, py, pz);
+          dummy.rotation.set(time * 1.1 + s.sway, time * 0.8 + s.sway * 1.5, Math.sin(time * 1.6 + s.sway) * 0.9);
+          dummy.scale.setScalar(0.85 + (i % 3) * 0.2);
+          dummy.updateMatrix();
+          mesh.setMatrixAt(i, dummy.matrix);
+        }
+        mesh.instanceMatrix.needsUpdate = true;
+      },
+    };
+  })() : null;
+  // 平面反射（僅桌面且最高畫質）：水池照池子本身的形狀，雨天積水是不規則的軟邊水灘；倒影隨視角變淡，不像鏡子
+  const reflectors: Array<{ mesh: Reflector; x: number; z: number; rainOnly: boolean }> = [];
+  if (!touch) {
+    const addReflector = (geometry: THREE.BufferGeometry, x: number, y: number, z: number, puddle: boolean) => {
+      const mesh = new Reflector(geometry, { clipBias: 0.004, textureWidth: 384, textureHeight: 384, multisample: 0, shader: waterShader(puddle) });
+      const mat = mesh.material as THREE.ShaderMaterial;
+      mat.transparent = true;
+      mat.depthWrite = false;
+      mesh.rotation.x = -Math.PI / 2;
+      mesh.position.set(x, y, z);
+      mesh.userData.noAO = true;
+      mesh.visible = false;
+      scene.add(mesh);
+      return mesh;
+    };
+    for (const [x, z, r] of [[1, 15, 2.6], [-4, 33, 3], [0.5, 62, 2.8]]) {
+      reflectors.push({ mesh: addReflector(new THREE.PlaneGeometry(r * 2, r * 2), x, 0.03, z, true), x, z, rainOnly: true });
+    }
+    const ponds: THREE.Mesh[] = [];
+    scene.traverse((o) => {
+      if (o instanceof THREE.Mesh && o.renderOrder < 0 && o.material instanceof THREE.MeshStandardMaterial && o.material.roughness < 0.15) ponds.push(o);
+    });
+    for (const pond of ponds) {
+      const box = new THREE.Box3().setFromObject(pond);
+      const c = box.getCenter(new THREE.Vector3());
+      const geometry = pond.geometry.clone().translate(-c.x, 0, -c.z).rotateX(Math.PI / 2);
+      reflectors.push({ mesh: addReflector(geometry, c.x, box.max.y + 0.02, c.z, false), x: c.x, z: c.z, rainOnly: false });
+    }
   }
 
   // 地面材質（在 world.js 裡用負的 renderOrder 先畫），下雨時變深、變亮面
@@ -337,10 +438,15 @@ if (sssStrength > 0.0) {
       // 讀不到就從原畫質開始
     }
   }
-  const syncExtraEffects = () => {
+  const syncExtraEffects = (px = 0, pz = 0) => {
     const L = LOOK[weather];
     const allowExtra = level === 0;
     if (dust) dust.mesh.visible = allowExtra && L.dust > 0;
+    if (leaves) leaves.mesh.visible = allowExtra;
+    for (const r of reflectors) {
+      const near = Math.hypot(px - r.x, pz - r.z) < 45;
+      r.mesh.visible = allowExtra && near && (!r.rainOnly || weather === 'rain');
+    }
   };
 
   let weather: Weather = 'sunny';
@@ -504,6 +610,12 @@ if (sssStrength > 0.0) {
       if (dust && dust.mesh.visible) {
         dust.uniforms.time.value = t;
         dust.uniforms.cam.value.copy(camera.position);
+      }
+      if (leaves && leaves.mesh.visible) {
+        leaves.update(camera.position, t, weather === 'rain' ? 1.8 : 1.0);
+      }
+      if (reflectors.length) {
+        syncExtraEffects(x, z);
       }
     },
   };
