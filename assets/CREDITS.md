@@ -10,3 +10,6 @@
 | `public/textures/pbr/concrete_*.jpg` | 1K PBR 貼圖（水泥） | [ambientCG — Concrete034](https://ambientcg.com/view?id=Concrete034) | CC0 1.0 Public Domain | 僅電腦版 `!LOW` 載入（Color / NormalGL / Roughness） |
 | `public/textures/pbr/asphalt_*.jpg` | 1K PBR 貼圖（柏油路） | [ambientCG — Asphalt033](https://ambientcg.com/view?id=Asphalt033) | CC0 1.0 Public Domain | 僅電腦版 `!LOW` 載入（Color / NormalGL / Roughness） |
 | `public/textures/pbr/grass_*.jpg` | 1K PBR 貼圖（草地） | [ambientCG — Grass004](https://ambientcg.com/view?id=Grass004) | CC0 1.0 Public Domain | 僅電腦版 `!LOW` 載入（Color / NormalGL / Roughness） |
+| `public/textures/hdri/sunny_1k.hdr` | 1K HDRI 天空（晴天 IBL） | [Poly Haven — kloofendal_48d_partly_cloudy_puresky](https://polyhaven.com/a/kloofendal_48d_partly_cloudy_puresky) | CC0 1.0 Public Domain | 僅電腦版 `!touch` 載入作為 `scene.environment`（無外地景物） |
+| `public/textures/hdri/overcast_1k.hdr` | 1K HDRI 天空（陰／雨天 IBL） | [Poly Haven — overcast_soil_puresky](https://polyhaven.com/a/overcast_soil_puresky) | CC0 1.0 Public Domain | 僅電腦版 `!touch` 載入作為 `scene.environment`（無外地景物） |
+| `public/textures/hdri/dusk_1k.hdr` | 1K HDRI 天空（傍晚 IBL） | [Poly Haven — belfast_sunset_puresky](https://polyhaven.com/a/belfast_sunset_puresky) | CC0 1.0 Public Domain | 僅電腦版 `!touch` 載入作為 `scene.environment`（無外地景物） |
