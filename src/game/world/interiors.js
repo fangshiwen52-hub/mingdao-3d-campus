@@ -253,12 +253,15 @@ export function initInteriors({ scene, M, solid, surface, basements, boxed }) {
       addBox('granite', 9.0, 11.6, d0, d1, Math.max(L['2F'], y - 0.45), y);
     }
 
-    // === 3F 走廊 + Chapel + Church表演藝術教室 ===
-    addHFloor('granite', sMin, 8.6, 1.2, 12.2, L['3F']);
-    addHFloor('granite', 8.6, 14.8, 10.4, 12.2, L['3F']);
-    addHFloor('woodtone', -14.8, -0.6, 12.2, 26.2, L['3F']);
-    addHFloor('woodtone', 0.6, 14.8, 12.2, 26.2, L['3F']);
-    addHFloor('woodtone', -0.8, 0.8, 11.8, 12.4, L['3F']);
+    // === 3F 走廊 + Chapel + Church表演藝術教室（天花板與陽台底面改乾淨淺白色）===
+    addHFloor('neutral', sMin, 8.6, 1.2, 12.2, L['3F'], 0.22);
+    addHFloor('neutral', 8.6, 14.8, 10.4, 12.2, L['3F'], 0.22);
+    addHFloor('neutral', -14.8, -0.6, 12.2, 26.2, L['3F'], 0.22);
+    addHFloor('neutral', 0.6, 14.8, 12.2, 26.2, L['3F'], 0.22);
+    addHFloor('neutral', -0.8, 0.8, 11.8, 12.4, L['3F'], 0.22);
+    // 2F/3F 上層地板鋪木紋（厚 0.04m 蓋在 neutral 結構板上方，避免從 1F 往上看成咖啡色）
+    addHFloor('woodtone', -14.8, -0.6, 12.2, 26.2, L['3F'] + 0.02, 0.04);
+    addHFloor('woodtone', 0.6, 14.8, 12.2, 26.2, L['3F'] + 0.02, 0.04);
     addBox('white', sMin, sMax, 26.15, 26.35, L['3F'], L.roof);
     addBox('white', -0.1, 0.1, 12.2, 26.2, L['3F'], L.roof);
     addBox('white', -14.8, -8.8, 12.1, 12.3, L['3F'], L.roof);
@@ -279,8 +282,40 @@ export function initInteriors({ scene, M, solid, surface, basements, boxed }) {
       group.add(m);
     }
 
-    // === InstancedMesh 座椅（大禮堂 160 張 + Chapel 48 張長椅端面 = 1 次繪製！）===
-    const seatGeo = new THREE.BoxGeometry(0.56, 0.82, 0.56).translate(0, 0.41, 0);
+    // === InstancedMesh 座椅（簡易禮堂椅造型：椅面＋椅背＋腳座，仍是 1 次繪製！）===
+    const makeChairGeo = () => {
+      const parts = [
+        new THREE.BoxGeometry(0.50, 0.08, 0.46).translate(0, 0.44, 0.02),   // 椅墊
+        new THREE.BoxGeometry(0.50, 0.46, 0.07).translate(0, 0.67, -0.18),  // 椅背
+        new THREE.BoxGeometry(0.42, 0.40, 0.08).translate(0, 0.20, -0.12),  // 椅腳支座
+      ];
+      const posArr = [];
+      const normArr = [];
+      const idxArr = [];
+      let vOff = 0;
+      for (const g of parts) {
+        const p = g.getAttribute('position');
+        const n = g.getAttribute('normal');
+        const idx = g.getIndex();
+        for (let i = 0; i < p.count; i++) {
+          posArr.push(p.getX(i), p.getY(i), p.getZ(i));
+          normArr.push(n.getX(i), n.getY(i), n.getZ(i));
+        }
+        if (idx) {
+          for (let i = 0; i < idx.count; i++) idxArr.push(idx.getX(i) + vOff);
+        } else {
+          for (let i = 0; i < p.count; i++) idxArr.push(i + vOff);
+        }
+        vOff += p.count;
+        g.dispose();
+      }
+      const geo = new THREE.BufferGeometry();
+      geo.setAttribute('position', new THREE.Float32BufferAttribute(posArr, 3));
+      geo.setAttribute('normal', new THREE.Float32BufferAttribute(normArr, 3));
+      geo.setIndex(idxArr);
+      return geo;
+    };
+    const seatGeo = makeChairGeo();
     const seatMat = new THREE.MeshStandardMaterial({ color: 0x7c312b, roughness: 0.78 });
     disposables.push(seatGeo);
     localMats.push(seatMat);
@@ -354,24 +389,33 @@ export function initInteriors({ scene, M, solid, surface, basements, boxed }) {
       const tx = nz * (W / 2);
       const tz = -nx * (W / 2);
       const p = F.pt(s, d);
-      const k = sp.length / 3;
       const v0 = 1 - ((i + 1) * sh) / (sh * signs.length);
       const v1 = 1 - (i * sh) / (sh * signs.length);
-      sp.push(
-        p[0] - tx, y - H / 2, p[1] - tz,
-        p[0] + tx, y - H / 2, p[1] + tz,
-        p[0] + tx, y + H / 2, p[1] + tz,
-        p[0] - tx, y + H / 2, p[1] - tz,
-      );
-      suv.push(0, v0, 1, v0, 1, v1, 0, v1);
-      si.push(k, k + 1, k + 2, k, k + 2, k + 3);
+      // 雙面獨立正向四邊形（相距 2cm），無論從哪一側看文字都不會鏡像！
+      const pushFace = (ox, oz, sgn) => {
+        const k = sp.length / 3;
+        const cx = p[0] + ox;
+        const cz = p[1] + oz;
+        const sx2 = tx * sgn;
+        const sz2 = tz * sgn;
+        sp.push(
+          cx - sx2, y - H / 2, cz - sz2,
+          cx + sx2, y - H / 2, cz + sz2,
+          cx + sx2, y + H / 2, cz + sz2,
+          cx - sx2, y + H / 2, cz - sz2,
+        );
+        suv.push(0, v0, 1, v0, 1, v1, 0, v1);
+        si.push(k, k + 1, k + 2, k, k + 2, k + 3);
+      };
+      pushFace(nx * 0.012, nz * 0.012, 1);
+      pushFace(-nx * 0.012, -nz * 0.012, -1);
     });
     const signGeo = new THREE.BufferGeometry();
     signGeo.setAttribute('position', new THREE.Float32BufferAttribute(sp, 3));
     signGeo.setAttribute('uv', new THREE.Float32BufferAttribute(suv, 2));
     signGeo.setIndex(si);
     signGeo.computeVertexNormals();
-    const signMat = new THREE.MeshBasicMaterial({ map: atlasTex, side: THREE.DoubleSide });
+    const signMat = new THREE.MeshBasicMaterial({ map: atlasTex, side: THREE.FrontSide });
     group.add(new THREE.Mesh(signGeo, signMat));
     disposables.push(signGeo);
     localMats.push(signMat);
