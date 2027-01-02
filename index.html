@@ -5,20 +5,36 @@
     <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
     <title>明道中學 3D 開放世界校園導覽</title>
     <style>
-      .boot { position: fixed; inset: 0; display: grid; place-content: center; justify-items: center; gap: 14px; background: #14243c; color: #fff; font: 600 18px/1.5 "Noto Sans TC", "PingFang TC", "Microsoft JhengHei", sans-serif; }
-      .boot i { width: 34px; height: 34px; border-radius: 50%; border: 4px solid rgba(255, 255, 255, 0.25); border-top-color: #ffd95e; animation: boot 1s linear infinite; }
+      .boot { position: fixed; inset: 0; display: grid; place-content: center; justify-items: center; gap: 14px; padding: 24px; text-align: center; background: #14243c; color: #f8fafc; font: 600 16px/1.5 "Noto Sans TC", "PingFang TC", "Microsoft JhengHei", sans-serif; }
+      html[data-theme="b"] .boot { background: #f5f4ef; color: #172522; }
+      .boot i { width: 34px; height: 34px; border-radius: 50%; border: 4px solid rgba(255, 255, 255, 0.25); border-top-color: #f3c64f; animation: boot 1s linear infinite; }
+      html[data-theme="b"] .boot i { border-color: rgba(23, 37, 34, 0.2); border-top-color: #245d50; }
+      .boot-sub { font-size: 13px; font-weight: 400; opacity: 0.85; max-width: 340px; }
+      .boot-reload { margin-top: 4px; min-height: 44px; padding: 10px 20px; border: 0; border-radius: 10px; background: #f3c64f; color: #172235; font: 700 14px/1.2 inherit; cursor: pointer; }
+      html[data-theme="b"] .boot-reload { background: #245d50; color: #fff; }
+      .boot-reload:hover { opacity: 0.92; }
       @keyframes boot { to { transform: rotate(1turn); } }
       @media (prefers-reduced-motion: reduce) { .boot i { animation: none; } }
     </style>
+    <script>
+      if (new URLSearchParams(location.search).get('theme') === 'b') {
+        document.documentElement.dataset.theme = 'b';
+      }
+    </script>
   </head>
   <body>
     <div id="canvas-root"></div>
     <div id="hud-root"><div class="boot" role="status"><i></i>正在蓋明道校園，請等幾秒</div></div>
     <script>
-      // 3D 起不來時不要一直轉圈
+      // 3D 起不來時不要一直轉圈，提供重新載入與簡短排除建議
       addEventListener('error', () => {
         const boot = document.querySelector('.boot');
-        if (boot) boot.textContent = '3D 畫面打不開。請更新瀏覽器，或換一台手機、電腦再試。';
+        if (!boot || boot.dataset.failed) return;
+        boot.dataset.failed = '1';
+        boot.setAttribute('role', 'alert');
+        boot.innerHTML = '<div>3D 畫面打不開。請更新瀏覽器，或換一台手機、電腦再試。</div>'
+          + '<div class="boot-sub">建議更新瀏覽器版本，並確認設定中的「硬體加速」已開啟。</div>'
+          + '<button type="button" class="boot-reload" onclick="location.reload()">重新載入</button>';
       });
     </script>
     <script type="module" src="/src/main.ts"></script>
