@@ -2199,3 +2199,17 @@ button:disabled {
   border-color: transparent;
   color: var(--hud-accent-ink);
 }
+
+/* 放在檔案最後：前面的基本樣式宣告順序較晚，會蓋掉較早的覆寫 */
+@media (pointer: coarse) {
+  .drawer-gbtn,
+  .quest-tp {
+    min-height: 44px;
+  }
+}
+
+@media (min-width: 721px) and (max-width: 1080px) {
+  .near-tip {
+    bottom: 96px;
+  }
+}
