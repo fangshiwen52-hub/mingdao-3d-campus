@@ -152,7 +152,8 @@ export function buildWorld(D, scene, roomKind = () => 0) { // roomKind(x, z, y)�
         for (const h of holes) for (let l = B + V; l < B + F; l++) if (!h.levels.includes(l)) { const c = pq((h.t[0] + h.t[1]) / 2); solid(rect(c[0], c[1], h.t[1] - h.t[0] + .3, .3, ...eu), y(l), y(l + 1));
           if (I && l < B + I.levels) { // 走廊盡頭沒有出口的樓層：外牆從裡面看是透明的，補上窗台、窗框與窗楣
             const [t0, t1] = h.t, e = .28, w = t1 - t0 + .3, c = pq((t0 + t1) / 2), box = (m, t, d, y0, y1, k = .16) => { const q = pq(t); S.box(m, q[0], q[1], d, k, y(l) + y0, y(l) + y1, ...eu); };
-            box(W, (t0 + t1) / 2, w, 0, 1.05); box(W, (t0 + t1) / 2, w, 2.5, fh); for (const t of [t0 - .15 + e / 2, t1 + .15 - e / 2]) box(W, t, e, 1.05, 2.5); for (const v of [1.05, 2.44]) box('metal', (t0 + t1) / 2, w - e * 2, v, v + .06, .1); for (const t of [t0 + e - .12, (t0 + t1) / 2, t1 - e + .12]) box('metal', t, .06, 1.05, 2.5, .1);
+            const Wd = bd.id === 'mingheng' ? 'concrete' : W; // 明衡是灰色水泥外牆，窗台補牆不能用白色
+            box(Wd, (t0 + t1) / 2, w, 0, 1.05); box(Wd, (t0 + t1) / 2, w, 2.5, fh); for (const t of [t0 - .15 + e / 2, t1 + .15 - e / 2]) box(Wd, t, e, 1.05, 2.5); for (const v of [1.05, 2.44]) box('metal', (t0 + t1) / 2, w - e * 2, v, v + .06, .1); for (const t of [t0 + e - .12, (t0 + t1) / 2, t1 - e + .12]) box('metal', t, .06, 1.05, 2.5, .1);
           } }
         if (key === 'p' || pt.palette === 'gray') { if (holes.length) { for (let l = B + V; l < B + F; l++) if (!cut(0, eL, l)) S.wall(W, a, b, y(l), y(l + 1)); } else if (gaps.some(g => g[3] && Math.hypot((a[0] + b[0]) / 2 - g[0], (a[1] + b[1]) / 2 - g[1]) < g[2])) { for (let l = B + V; l < B + F; l++) if (!gapped(a, b, l)) S.wall(W, a, b, y(l), y(l + 1)); } else S.wall(W, a, b, solidFrom, top); continue; }
         const bay = s === 'm' ? 7.4 : s === 'h' ? 5.7 : s === 'G' ? 5 : s === 'g' || s === 'D' ? 3.6 : 4.2, nb = bd.id === 'mingjin' && s === 'L' ? 4 : Math.max(1, Math.round(L / bay)), full = s === 'm';
@@ -1168,7 +1169,7 @@ export function buildWorld(D, scene, roomKind = () => 0) { // roomKind(x, z, y)�
           const t = (k + .5) / n * L, P = o => [a[0] + u[0] * t + N[0] * o, a[1] + u[1] * t + N[1] * o];
           const out = P(.3), open = k < n && !W2.some(w => { const h = w.y(...out); return Math.abs(h - y) < .7 && inside(...out, w.poly); }) && !C2.some(c => c.y0 < y + 1 && c.y1 > y + .6 && [-.15, 0, .15].some(o => inside(...P(o), c.poly)));
           if (open && from < 0) from = k;
-          if (!open && from >= 0) { const m = (from + k) / 2 / n * L, w = (k - from) / n * L + .1, x = a[0] + u[0] * m - N[0] * .1, z = a[1] + u[1] * m - N[1] * .1; S.box('white', x, z, w, .2, y - .05, y + 1.1, ...u); solid(rect(x, z, w, .3, ...u), y - .4, y + 1.1); from = -1; }
+          if (!open && from >= 0) { const m = (from + k) / 2 / n * L, w = (k - from) / n * L + .1, x = a[0] + u[0] * m - N[0] * .1, z = a[1] + u[1] * m - N[1] * .1; S.box(bd.id === 'mingheng' ? 'concrete' : 'white', x, z, w, .2, y - .05, y + 1.1, ...u); solid(rect(x, z, w, .3, ...u), y - .4, y + 1.1); from = -1; }
         }
       }
     }

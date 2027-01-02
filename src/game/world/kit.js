@@ -163,7 +163,7 @@ const FACADES = {
   n(g, w, h) { noise(g, w, h, '#dcdbd6', .045, 700); pane(g, 28, 74, 200, 88, '#28333a', '#4f5f68', '#c6cac9', 4); g.fillStyle = '#eeede9'; g.fillRect(0, 0, w, 40); g.fillStyle = 'rgba(0,0,0,.32)'; g.fillRect(0, 40, w, 10); return [[28, 74, 200, 88]]; },
   // 弘道大樓（對照圖 09）：窗帶略窄於下方白色箱形欄板，深暗凹退突出遮陽板與直柱
   h(g, w, h) { noise(g, w, h, '#d7d6d0', .05, 700); g.fillStyle = '#0c1114'; g.fillRect(26, 12, 204, 128); pane(g, 30, 22, 196, 110, '#0c1418', '#1e2a30', '#7e8382', 5); g.fillStyle = 'rgba(0,0,0,.74)'; g.fillRect(26, 12, 204, 42); g.fillStyle = 'rgba(0,0,0,.48)'; g.fillRect(26, 12, 14, 128); g.fillRect(216, 12, 14, 128); return [[30, 46, 196, 82]]; },
-  // 明衡大樓（對照圖 10）：寬青綠色玻璃窗配白框＋窗下咖啡色直紋板
+  // 明衡大樓（對照圖 10）：寬青綠色玻璃窗配白框＋窗下灰色水泥直紋板（照片 23）
   M(g, w, h) {
     noise(g, w, h, '#8c8780', .11, 2800, 2);
     stain(g, w, h);
@@ -173,11 +173,11 @@ const FACADES = {
     g.fillStyle = '#efefe9';
     g.fillRect(18, 42, 220, 5); g.fillRect(18, 154, 220, 5);
     g.fillRect(18, 42, 5, 117); g.fillRect(233, 42, 5, 117);
-    // 窗下咖啡色直紋板
-    g.fillStyle = '#5a4235'; g.fillRect(20, 160, 216, 70);
+    // 窗下灰色水泥直紋板
+    g.fillStyle = '#807d77'; g.fillRect(20, 160, 216, 70);
     for (let x = 22; x < 234; x += 10) {
-      g.fillStyle = 'rgba(28,18,12,.45)'; g.fillRect(x, 160, 3, 70);
-      g.fillStyle = 'rgba(215,180,150,.18)'; g.fillRect(x + 3, 160, 2, 70);
+      g.fillStyle = 'rgba(30,30,28,.28)'; g.fillRect(x, 160, 3, 70);
+      g.fillStyle = 'rgba(220,218,210,.18)'; g.fillRect(x + 3, 160, 2, 70);
     }
     g.fillStyle = 'rgba(16,14,12,.4)'; g.fillRect(16, 230, 224, 8);
     return [[22, 46, 212, 108]];
