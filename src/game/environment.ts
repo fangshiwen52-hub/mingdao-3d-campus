@@ -252,7 +252,9 @@ export function buildEnvironment(scene: THREE.Scene, renderer: THREE.WebGLRender
   const reach = 85;
   const sun = new THREE.DirectionalLight();
   sun.castShadow = true;
-  sun.shadow.mapSize.setScalar(touch ? 1024 : 4096);
+  const qsShadow = Number(new URLSearchParams(window.location.search).get('shadow'));
+  const pcShadow = qsShadow === 2048 || qsShadow === 4096 ? qsShadow : 4096;
+  sun.shadow.mapSize.setScalar(touch ? 1024 : pcShadow);
   // 陰影維持每三格重畫一次，微調柔和半徑與 bias 讓影子邊緣自然不鋸齒、不脫離牆腳
   renderer.shadowMap.autoUpdate = false;
   sun.shadow.bias = touch ? -0.00035 : -0.00028;

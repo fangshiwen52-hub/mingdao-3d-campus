@@ -34,7 +34,7 @@ export function buildWorld(D, scene, roomKind = () => 0) { // roomKind(x, z, y)ï
       const prevKey = m.customProgramCacheKey ? m.customProgramCacheKey() : '';
       m.customProgramCacheKey = () => `${prevKey}-hole${n}`;
       m.onBeforeCompile = (s, renderer) => {
-        if (prevCompile) prevCompile(s, renderer);
+        if (prevCompile) prevCompile.call(m, s, renderer);
         s.uniforms.hO = { value: O }; s.uniforms.hV = { value: V };
         s.vertexShader = 'varying vec2 vHole;\n' + s.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\n vHole = (modelMatrix * vec4(position, 1.)).xz;');
         s.fragmentShader = `varying vec2 vHole; uniform vec4 hO[${n}]; uniform vec2 hV[${n}];\n` + s.fragmentShader.replace('#include <clipping_planes_fragment>', `#include <clipping_planes_fragment>\n for (int i = 0; i < ${n}; i++) { vec2 d = vHole - hO[i].xy; float a = dot(d, hO[i].zw) / dot(hO[i].zw, hO[i].zw), b = dot(d, hV[i]) / dot(hV[i], hV[i]); if (a > 0. && a < 1. && b > 0. && b < 1.) discard; }`);

@@ -504,18 +504,25 @@ const _qTier = typeof location === 'object' ? new URLSearchParams(location.searc
 const LOW = _qTier === 'mobile' ? true : _qTier === 'pc' ? false : typeof matchMedia === 'function' && matchMedia('(pointer:coarse)').matches, HD = LOW ? 1 : 2;
 const PBR_BASE = `${import.meta.env.BASE_URL ?? '/'}textures/pbr/`;
 const _pbrLoader = !LOW ? new THREE.TextureLoader() : null;
+const _pbrBase = new Map();
 const _pbrCache = new Map();
 
-/** 僅電腦版（!LOW）載入免費 CC0 ambientCG 1K PBR 貼圖；手機版完全不下載、不佔記憶體。 */
+/** 僅電腦版（!LOW）載入免費 CC0 ambientCG 1K PBR 貼圖；每張圖檔僅下載並解碼一次，不同 repeat 共用同一 source。 */
 function loadPbrMap(file, isColor, repX = 1, repY = 1) {
   if (!_pbrLoader) return null;
   const key = `${file}:${repX}:${repY}`;
   if (_pbrCache.has(key)) return _pbrCache.get(key);
-  const t = _pbrLoader.load(PBR_BASE + file);
-  t.wrapS = t.wrapT = THREE.RepeatWrapping;
+  let base = _pbrBase.get(file);
+  if (!base) {
+    base = _pbrLoader.load(PBR_BASE + file);
+    base.wrapS = base.wrapT = THREE.RepeatWrapping;
+    base.anisotropy = 8;
+    base.colorSpace = isColor ? THREE.SRGBColorSpace : THREE.NoColorSpace;
+    _pbrBase.set(file, base);
+  }
+  const t = base.repeat.x === repX && base.repeat.y === repY ? base : base.clone();
   t.repeat.set(repX, repY);
-  t.anisotropy = 8;
-  t.colorSpace = isColor ? THREE.SRGBColorSpace : THREE.NoColorSpace;
+  if (t !== base) t.needsUpdate = true;
   _pbrCache.set(key, t);
   return t;
 }
@@ -542,7 +549,7 @@ function applyWorldNoise(mat, { tag, mode = 'wall', macro = 0.09, streak = 0.1, 
   const prevKey = mat.customProgramCacheKey ? mat.customProgramCacheKey() : '';
   mat.customProgramCacheKey = () => `${prevKey}|md-wn-${tag}`;
   mat.onBeforeCompile = (shader, renderer) => {
-    if (prevCompile) prevCompile(shader, renderer);
+    if (prevCompile) prevCompile.call(mat, shader, renderer);
     shader.uniforms.uWnMacro = { value: macro };
     shader.uniforms.uWnStreak = { value: streak };
     shader.uniforms.uWnGrime = { value: grime };
@@ -612,7 +619,7 @@ export function makeMaterials() {
     const draw = k0 => { const lit = [], c = cv(w * HD * N, h * HD, g => { g.scale(HD, HD); for (let k = 0; k < N; k++) { CURT = [.16, .5, .3, .72][(k + k0) % 4]; g.save(); g.translate(k * w, 0); g.beginPath(); g.rect(0, 0, w, h); g.clip(); for (const q of FACADES[key[0]](g, w, h, ...arg)) lit.push([q[0] + k * w, ...q.slice(1)]); weather(g, w, h, key[0]); g.restore(); } }); CURT = .3; return [c, lit]; };
     const sheet = (bg, fg, lit, blur, srgb = true) => { const t = tex(cv(w * N, h, g => { g.fillStyle = bg; g.fillRect(0, 0, w * N, h); if (blur) g.filter = 'blur(3px)'; g.fillStyle = fg; for (const r of lit) g.fillRect(...r); g.filter = 'none'; })); if (!srgb) t.colorSpace = THREE.NoColorSpace; return rep(t); };
     const [a, lit] = draw(0), gloss = key[0] === 's'
-      ? { roughness: .42, metalness: .08, envMapIntensity: .35 }
+      ? { roughness: 1, roughnessMap: sheet('#e2e2e2', '#3a3a3a', lit, false, false), metalness: .08, envMapIntensity: .85 }
       : lit.length
         ? { roughness: 1, roughnessMap: sheet('#e0e0e0', glassy ? '#141414' : '#1e1e1e', lit, false, false), ...(glassy ? { metalness: .24, envMapIntensity: 1.6 } : { envMapIntensity: 1.15 }) }
         : { roughness: .88 };
@@ -764,10 +771,7 @@ export function makeMaterials() {
     for (const k of ['whitebrick', 'mrbbrick']) {
       if (M[k]) applyPbr(M[k], 'brick', { repX: 1.2, repY: 1.2, useColor: false, normal: 1.15, roughness: 0.96 });
     }
-    // 明倫堂拱面保留原有彩窗與門片顏色，額外疊加真實紅磚攝影法線凹凸與粗糙度
-    for (const k of ['a', 'a*', 'ac', 'ac*', 'ad', 'ad*']) {
-      if (M[k]) applyPbr(M[k], 'brick', { repX: 2.2, repY: 3.6, useColor: false, normal: 1.45, roughness: 0.95 });
-    }
+    // 明倫堂 a/ac/ad 不覆蓋整張 brick normal/roughness（保留 relief() 分區遮罩，避免彩窗、門片與白框變粗糙磚面）
   }
   return { M, night };
 }
