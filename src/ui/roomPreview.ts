@@ -361,7 +361,7 @@ export class RoomPreviewModal {
     root.appendChild(this.el);
   }
 
-  public open(meta: RoomInteriorMeta) {
+  public open(meta: RoomInteriorMeta, canPlayHere = false, onGuideThere?: () => void) {
     this.el.innerHTML = `
       <div class="welcome-card room-preview-card" role="dialog" aria-modal="true" aria-labelledby="rp-title">
         <div class="rp-head">
@@ -373,8 +373,19 @@ export class RoomPreviewModal {
         </div>
         <canvas class="rp-canvas" width="640" height="390"></canvas>
         <div class="rp-tags">${meta.tags.map((t) => `<span class="floor-chip">${t}</span>`).join('')}</div>
+        ${
+          meta.minigame && !canPlayHere
+            ? `<div class="rp-sub" style="margin-top:8px">走到現場後即可開啟「${meta.minigameLabel}」。</div>`
+            : ''
+        }
         <div class="rp-actions">
-          ${meta.minigame ? `<button type="button" class="hud-btn primary" id="rp-play">${meta.minigameLabel}</button>` : ''}
+          ${
+            meta.minigame
+              ? canPlayHere
+                ? `<button type="button" class="hud-btn primary" id="rp-play">${meta.minigameLabel}</button>`
+                : `<button type="button" class="hud-btn primary" id="rp-guide">帶我走去現場</button>`
+              : ''
+          }
           <button type="button" class="hud-btn" id="rp-ok">回到校園</button>
         </div>
       </div>`;
@@ -406,6 +417,10 @@ export class RoomPreviewModal {
       const g = meta.minigame!;
       this.close();
       this.onLaunchMinigame?.(g);
+    });
+    this.el.querySelector('#rp-guide')?.addEventListener('click', () => {
+      this.close();
+      onGuideThere?.();
     });
   }
 

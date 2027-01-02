@@ -669,7 +669,15 @@ export class CampusHUD {
     this.infoCardEl.classList.remove('hidden');
     this.syncOverlayState();
     this.infoCardEl.querySelector('#info-interior')?.addEventListener('click', () => {
-      if (interior) this.roomPreview.open(interior);
+      if (!interior) return;
+      const snap = this.engine.getSnapshotPublic();
+      const canPlayHere = !!interior.minigame && this.isAtMiniGameSpot(snap, interior.minigame);
+      this.roomPreview.open(interior, canPlayHere, () => {
+        this.engine.setTarget(dest.id);
+        this.infoCardEl.classList.add('hidden');
+        this.syncOverlayState();
+        if (!this.engine.getSnapshotPublic().autoWalking) this.handleToggleAutoWalk(true);
+      });
     });
     this.infoCardEl.querySelector('#info-close')!.addEventListener('click', () => {
       this.infoCardEl.classList.add('hidden');
@@ -1050,7 +1058,25 @@ export class CampusHUD {
     };
   }
 
-  /** 偵測玩家是否靠近籃球場、實驗室或圖書館，顯示定點小遊戲按鈕 */
+  /** 嚴格確認玩家目前是否真的站在該小遊戲對應的實際地點與樓層 */
+  private isAtMiniGameSpot(snap: EngineSnapshot, game: MiniGameId): boolean {
+    const { x, y, z } = snap.player;
+    if (game === 'basketball') {
+      const onOutdoorCourt = layout.ground.courts.some(
+        (c) => c.type.startsWith('bas') && Math.hypot(x - c.center[0], z - c.center[1]) < Math.max(c.lengthM, c.widthM) * 0.52 && y < 2.2,
+      );
+      const inMinglunCourt = x > 92 && x < 138 && z > 95 && z < 132 && y < 2.2;
+      return onOutdoorCourt || inMinglunCourt;
+    }
+    const b = this.engine.detectNearestBuilding(8);
+    if (!b) return false;
+    const fl = floorAt(b.id, y);
+    const dirText = roomDirectory(b.id)[fl] ?? '';
+    if (game === 'lab') return /實驗室|BioLab|地科專業/.test(dirText);
+    return /圖書館|閱覽/.test(dirText);
+  }
+
+  /** 偵測玩家是否靠近籃球場、實驗室或圖書館，只有真的到達現場才會顯示小遊戲按鈕 */
   private updateActivityPrompt(snap: EngineSnapshot) {
     const blocked =
       this.challenge.active ||
@@ -1062,32 +1088,18 @@ export class CampusHUD {
       this.activeMiniGame = null;
       return;
     }
-    const { x, y, z } = snap.player;
     let game: MiniGameId | null = null;
     let label = '';
 
-    // 1. 室外籃球場 or 明倫堂 1F 室內球場
-    const onOutdoorCourt = layout.ground.courts.some(
-      (c) => c.type.startsWith('bas') && Math.hypot(x - c.center[0], z - c.center[1]) < Math.max(c.lengthM, c.widthM) * 0.62 && y < 2.2,
-    );
-    const inMinglunCourt = x > 92 && x < 138 && z > 95 && z < 132 && y < 2.2;
-    if (onOutdoorCourt || inMinglunCourt) {
+    if (this.isAtMiniGameSpot(snap, 'basketball')) {
       game = 'basketball';
       label = '投籃小遊戲';
-    } else {
-      // 2. 靠近實驗室／圖書館所在大樓對應樓層
-      const b = this.engine.detectNearestBuilding(10);
-      if (b) {
-        const fl = floorAt(b.id, y);
-        const dirText = roomDirectory(b.id)[fl] ?? '';
-        if (/實驗室|BioLab|地科專業/.test(dirText)) {
-          game = 'lab';
-          label = '實驗室小遊戲';
-        } else if (/圖書館|閱覽/.test(dirText)) {
-          game = 'library';
-          label = '索書小遊戲';
-        }
-      }
+    } else if (this.isAtMiniGameSpot(snap, 'lab')) {
+      game = 'lab';
+      label = '實驗室小遊戲';
+    } else if (this.isAtMiniGameSpot(snap, 'library')) {
+      game = 'library';
+      label = '索書小遊戲';
     }
 
     if (game === this.activeMiniGame && !this.activityBtn.classList.contains('hidden')) return;
