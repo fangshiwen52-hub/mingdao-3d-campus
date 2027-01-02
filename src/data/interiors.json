@@ -1,0 +1,56 @@
+{
+  "schemaVersion": 1,
+  "note": "第 21 批室內示意資料。樓層與房間名稱依官方校園地圖與 115 學年度教室位置圖；隔間尺寸、樓梯位置與座椅排法無室內照片，皆為推估，不含舞台布置、標語或校徽。",
+  "zones": [
+    {
+      "id": "minglun-interior",
+      "buildingId": "minglun",
+      "layoutVerified": false,
+      "loadDistanceM": 25,
+      "unloadDistanceM": 40,
+      "origin": [87.18, 109.16],
+      "axisS": [0.136, -0.9907],
+      "axisD": [0.9907, 0.136],
+      "entrance": {
+        "s": 0,
+        "d": 0,
+        "widthM": 4.6,
+        "heightM": 3.5,
+        "y": 0.48
+      },
+      "span": {
+        "sMin": -15.4,
+        "sMax": 15.4,
+        "dMin": 0.35,
+        "dMax": 48.0
+      },
+      "basementHole": [
+        [87.77, 123.98],
+        [95.7, 125.07],
+        [96.1, 122.09],
+        [88.18, 121.01]
+      ],
+      "basementPoly": [
+        [85.88, 124.53],
+        [114.81, 128.5],
+        [119.0, 97.98],
+        [90.07, 94.01]
+      ],
+      "levels": {
+        "B1": -3.6,
+        "1F": 0.48,
+        "2F": 3.6,
+        "3F": 7.2,
+        "roof": 11.2
+      },
+      "rooms": [
+        { "name": "社團中心1", "floor": "B1", "s": -8.0, "d": 20.0, "y": -3.6, "estimated": true },
+        { "name": "學生會辦公室", "floor": "B1", "s": 8.0, "d": 20.0, "y": -3.6, "estimated": true },
+        { "name": "大禮堂", "floor": "1F", "s": 0.0, "d": 20.0, "y": 0.48, "estimated": true },
+        { "name": "大禮堂", "floor": "2F", "s": 0.0, "d": 12.0, "y": 3.6, "estimated": true },
+        { "name": "Chapel表演藝術教室", "floor": "3F", "s": -7.5, "d": 19.0, "y": 7.2, "estimated": true },
+        { "name": "Church表演藝術教室", "floor": "3F", "s": 7.5, "d": 19.0, "y": 7.2, "estimated": true }
+      ]
+    }
+  ]
+}

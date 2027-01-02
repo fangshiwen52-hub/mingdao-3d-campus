@@ -267,6 +267,7 @@ export function buildCampus(scene: THREE.Scene): CampusBuildResult {
   }
 
   const updateWaypoints: CampusBuildResult['updateWaypoints'] = (elapsed, dt, unlockedIds, camera) => {
+    world.updateInteriors?.(camera);
     for (const wp of waypoints) {
       const away = Math.hypot(wp.x - camera.x, wp.z - camera.z);
       const near = away < 140;

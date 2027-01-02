@@ -1,6 +1,7 @@
 // 依 campus.json 建立整座校園，同時收集碰撞與可行走面。
 import * as THREE from 'three';
 import { rng, area, inside, nearest, normal, offset, Buckets, makeMaterials, groundMaterials, courtTexture, textTexture, cv, tex, LOW } from './kit.js';
+import { initInteriors, getInteriorHoles } from './interiors.js';
 
 export function buildWorld(D, scene, roomKind = () => 0) { // roomKind(x, z, y)：0 教室、1 廁所、2 辦公室等，決定窗內看得到什麼
   const U = D.coordinateSystem.mapScale.metersPerPdfPoint / .1052; // 手放物件的座標是以舊比例 0.1052 量的
@@ -25,8 +26,8 @@ export function buildWorld(D, scene, roomKind = () => 0) { // roomKind(x, z, y)�
   // ---------- 地面 ----------
   const base = new THREE.Mesh(new THREE.PlaneGeometry(2600, 2600).rotateX(-Math.PI / 2), new THREE.MeshStandardMaterial({ map: GM.street.map.clone(), roughness: .95 }));
   base.material.map.repeat.set(520, 520); base.position.y = -.02; base.receiveShadow = true; base.renderOrder = -100; scene.add(base);
-  // 樓梯通往地下一樓的地方不畫地面
-  const holes = D.landmarks.filter(l => l.type === 'basement').map(l => l.hole);
+  // 樓梯通往地下一樓的地方不畫地面（含明倫堂 B1 梯洞）
+  const holes = D.landmarks.filter(l => l.type === 'basement').map(l => l.hole).concat(getInteriorHoles());
   if (holes.length) { const O = holes.map(h => new THREE.Vector4(h[0][0], h[0][1], h[1][0] - h[0][0], h[1][1] - h[0][1])), V = holes.map(h => new THREE.Vector2(h[3][0] - h[0][0], h[3][1] - h[0][1])), n = holes.length;
     for (const m of [base.material, ...Object.values(GM)]) { m.customProgramCacheKey = () => 'hole' + n; m.onBeforeCompile = s => { s.uniforms.hO = { value: O }; s.uniforms.hV = { value: V };
       s.vertexShader = 'varying vec2 vHole;\n' + s.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\n vHole = (modelMatrix * vec4(position, 1.)).xz;');
@@ -162,7 +163,7 @@ export function buildWorld(D, scene, roomKind = () => 0) { // roomKind(x, z, y)�
         }
       }
       if (V) S.cap('slabUnder', core, solidFrom, false);
-      if (!I) solid(core, solidFrom, top);
+      if (!I) { if (bd.id !== 'minglun') solid(core, solidFrom, top); }
       else {
         for (const q of I.solids) solid(q, solidFrom, top); if (I.levels < F) for (const q of I.hall) solid(q, y(B + I.levels), top);
         for (const q of I.ground ?? I.hall) S.cap('floor', orient(q), .05); for (const e of I.extra) { S.prism(orient(e.footprint), 0, e.y, 'granite', 'floor'); surface(e.footprint, e.y); }
@@ -545,7 +546,12 @@ export function buildWorld(D, scene, roomKind = () => 0) { // roomKind(x, z, y)�
       const bw = L / 7;
       for (let k = 0; k < 7; k++) {
         const A = q(k / 7), E = q((k + 1) / 7);
-        S.wall((k === 0 || k === 6 ? 'ac' : k > 1 && k < 5 ? 'ad' : 'a') + '*', A, E, 0, top, [0, 0, 1, 0, 1, 1, 0, 1]);
+        if (k === 3) {
+          // 中央拱門留出 4.6m 寬高 3.55m 通道可走進明倫堂大廳（第 21 批）
+          S.wall('ad*', A, E, 3.55, top, [0, 0, 1, 0, 1, 1 - 3.55 / top, 0, 1 - 3.55 / top]);
+        } else {
+          S.wall((k === 0 || k === 6 ? 'ac' : k > 1 && k < 5 ? 'ad' : 'a') + '*', A, E, 0, top, [0, 0, 1, 0, 1, 1, 0, 1]);
+        }
         // 拱圈內側平滑 16 段立體弧邊（使用 S.quad 依右手法則產生正確朝外法線，完全無階梯鋸齒）
         if (!LOW) {
           const mid = q((k + .5) / 7), rx = bw * (108 / 256), ry = top * (108 / 576), archY = top * (1 - 128 / 576);
@@ -1115,6 +1121,9 @@ export function buildWorld(D, scene, roomKind = () => 0) { // roomKind(x, z, y)�
     { const nr = near.filter(b => Math.hypot(b[0] + 20, b[1] - 110) < 270), tk = new THREE.InstancedMesh(new THREE.CylinderGeometry(.75, .75, 1.7, 8).translate(0, 1.55, 0), new THREE.MeshStandardMaterial({ color: 0xc3c9cc, roughness: .35, metalness: .6 }), nr.length), hd = new THREE.InstancedMesh(new THREE.BoxGeometry(3.2, 2.6, 3).translate(0, 1.3, 0), new THREE.MeshStandardMaterial({ color: 0xcfc8bc, roughness: .95 }), nr.length), m = new THREE.Matrix4(), q = new THREE.Quaternion(), one = new THREE.Vector3(1, 1, 1), none = new THREE.Vector3(0, 0, 0); nr.forEach((b, i) => { q.setFromAxisAngle(new THREE.Vector3(0, 1, 0), b[5]); const put = (o, dx, dz) => { const C = Math.cos(b[5]), Z = Math.sin(b[5]); m.compose(new THREE.Vector3(b[0] + dx * C + dz * Z, b[4], b[1] - dx * Z + dz * C), q, b[2] > 6 && b[3] > 6 ? one : none); o.setMatrixAt(i, m); }; put(hd, b[2] * .22, b[3] * .18); put(tk, -b[2] * .2, b[3] * .15); }); for (const o of [tk, hd]) { o.frustumCulled = false; scene.add(o); } }
     for (const b of near) solid(rect(b[0], b[1], b[2], b[3], Math.cos(b[5]), -Math.sin(b[5])), 0, b[4]); }
 
+  // ---------- 室內分區載入（第 21 批：明倫堂）----------
+  const interiors = initInteriors({ scene, M, solid, surface, basements, boxed });
+
   // ---------- 碰撞查詢 ----------
   const CELL = 8, hash = new Map(), key = (i, j) => i * 10007 + j, addHash = (c, tag) => { for (let i = Math.floor((c.x0 - .6) / CELL); i <= Math.floor((c.x1 + .6) / CELL); i++) for (let j = Math.floor((c.z0 - .6) / CELL); j <= Math.floor((c.z1 + .6) / CELL); j++) { const k = key(i, j); let h = hash.get(k); if (!h) hash.set(k, h = [[], [], []]); h[tag].push(c); } };
   for (const [list, tag] of [[colliders, 0], [walk, 1], [slabs, 2]]) for (const c of list) addHash(c, tag);
@@ -1128,5 +1137,5 @@ export function buildWorld(D, scene, roomKind = () => 0) { // roomKind(x, z, y)�
   const crossesFloor = (x, z, y0, y1) => { const lo = Math.min(y0, y1) - .1, hi = Math.max(y0, y1) + .45; for (const t of [1, 2]) for (const w of at(x, z, t)) if (x >= w.x0 && x <= w.x1 && z >= w.z0 && z <= w.z1) { const h = w.y(x, z); if ((h > .6 || lo < -.3) && h > lo && h < hi && (y1 > y0 ? h > y0 : h < y0 - .5) && inside(x, z, w.poly)) return true; } return false; };
   // 頭上有樓梯或平台、站不直的地方（例如樓梯正下方）
   const tooLow = (x, z, feet) => { for (const t of [1, 2]) for (const w of at(x, z, t)) if (x >= w.x0 && x <= w.x1 && z >= w.z0 && z <= w.z1) { const h = w.y(x, z); if (h > feet + STEP && h < feet + 2.2 && inside(x, z, w.poly)) return true; } return false; };
-  return { addCollider, tooLow, crossesFloor, basements, M, night, colliders, walk, ground, collide, blocked, lamps, signMeshes };
+  return { addCollider, tooLow, crossesFloor, basements, M, night, colliders, walk, ground, collide, blocked, lamps, signMeshes, updateInteriors: interiors.update, getInteriorStats: interiors.getStats };
 }
