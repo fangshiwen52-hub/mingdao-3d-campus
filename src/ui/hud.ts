@@ -15,6 +15,8 @@ import { WEATHER_LABEL, type Weather } from '../game/environment';
 import type { CampusEngine, EngineSnapshot, PlaytestState } from '../game/engine';
 import type { PlayerGender } from '../game/vrmCharacter';
 import { WayfindingChallenge } from './challenge';
+import { RoomPreviewModal, resolveRoomInterior } from './roomPreview';
+import { CampusMiniGames, type MiniGameId } from './minigames';
 
 const MINIMAP_COLORS: Record<string, string> = {
   cityblock: '#8a9099',
@@ -69,6 +71,10 @@ function ico(name: keyof typeof ICONS, size = 16): string {
 
 export class CampusHUD {
   public readonly challenge: WayfindingChallenge;
+  private roomPreview!: RoomPreviewModal;
+  private miniGames!: CampusMiniGames;
+  private activityBtn!: HTMLButtonElement;
+  private activeMiniGame: MiniGameId | null = null;
   private root: HTMLElement;
   private engine: CampusEngine;
   private buildTime: string;
@@ -106,6 +112,11 @@ export class CampusHUD {
     this.destinations = engine.getDestinations();
     this.buildDOM();
     this.challenge = new WayfindingChallenge(root, engine, (msg) => this.showToast(msg));
+    this.miniGames = new CampusMiniGames(root, (msg) => this.showToast(msg));
+    this.roomPreview = new RoomPreviewModal(root, (g) => {
+      this.closeOverlays();
+      this.miniGames.open(g);
+    });
     this.root.querySelector('#btn-challenge')!.addEventListener('click', () => this.openChallenge());
     this.renderDestList('');
     if (!new URLSearchParams(window.location.search).has('test')) this.showWelcome();
@@ -127,6 +138,16 @@ export class CampusHUD {
       this.nearExpanded = false;
       this.root.querySelector('#near-tip')?.classList.remove('expanded');
     }
+    this.syncOverlayState();
+  }
+
+  /** 打開任何面板時在 root 標註 hud-overlay-open，方便隱藏手機搖桿提示等輔助氣泡 */
+  private syncOverlayState() {
+    const anyOpen =
+      !this.infoCardEl?.classList.contains('hidden') ||
+      !this.drawerEl?.classList.contains('hidden') ||
+      !this.menuEl?.classList.contains('hidden');
+    this.root.classList.toggle('hud-overlay-open', anyOpen);
   }
 
   private openChallenge() {
@@ -277,6 +298,8 @@ export class CampusHUD {
 
       <button class="hud-card near-tip hidden" id="near-tip"></button>
 
+      <button type="button" class="hud-btn primary activity-btn hidden" id="btn-activity"></button>
+
       <div class="hud-card move-tip" id="move-tip" role="status" aria-live="polite"></div>
 
       <div class="hud-card nav-banner" id="nav-banner">
@@ -310,6 +333,12 @@ export class CampusHUD {
     this.playtestResultEl = this.root.querySelector('#playtest-result')!;
     this.toastEl = this.root.querySelector('#toast')!;
     this.moveTipEl = this.root.querySelector('#move-tip')!;
+    this.activityBtn = this.root.querySelector('#btn-activity')!;
+    this.activityBtn.addEventListener('click', () => {
+      if (!this.activeMiniGame || this.challenge.active || this.latestPlaytest?.active) return;
+      this.closeOverlays();
+      this.miniGames.open(this.activeMiniGame);
+    });
 
     this.root.querySelector('#btn-search')!.addEventListener('click', () => {
       if (this.latestPlaytest?.active) {
@@ -522,11 +551,17 @@ export class CampusHUD {
       })
       .filter((item) => item.hits);
 
-    // 教室與處室排最前面，可以直接導航到該樓層
+    // 教室與處室排前，但名稱「完全相同」的地點（如弘道 2F「圖書館」）永遠排第一，避免被「汪楊豐圖書館」蓋掉
     const here = this.engine.getSnapshotPublic().player;
     const rooms = searchRooms(query, 12, here);
     if (isToiletQuery(query)) matched.length = 0;
-    matched.unshift(...rooms.map((dest) => ({ dest, matchedFloors: [], hits: true })));
+    const merged = [
+      ...matched.map((item) => ({ ...item, pri: item.dest.name.toLowerCase() === q ? 0 : item.dest.kind === 'building' ? 2 : 3 })),
+      ...rooms.map((dest) => ({ dest, matchedFloors: [] as Array<[string, string]>, hits: true, pri: dest.name.toLowerCase() === q ? 0 : dest.name.toLowerCase().startsWith(q) ? 1 : 2 })),
+    ];
+    if (q) merged.sort((a, b) => a.pri - b.pri);
+    matched.length = 0;
+    matched.push(...merged);
 
     if (matched.length === 0) {
       this.destListEl.innerHTML = `<div class="dest-sub" style="padding:10px;text-align:center;">找不到符合「${query.replace(/</g, '&lt;')}」的建築或處室</div>`;
@@ -605,6 +640,7 @@ export class CampusHUD {
       return;
     }
     this.closeOverlays('info');
+    const interior = resolveRoomInterior(dest.name, dest.floorsLabel ?? '');
     const floorsHtml = dest.floorDirectory
       ? Object.entries(dest.floorDirectory)
           .map(([f, desc]) => `<div><strong>${f}</strong>：${desc}</div>`)
@@ -620,6 +656,7 @@ export class CampusHUD {
       ${dest.appearanceNotes && !arrived ? `<div class="info-meta">外觀：${dest.appearanceNotes}</div>` : ''}
       <div class="info-actions">
         <button type="button" class="hud-btn" id="info-close">關閉</button>
+        ${interior ? `<button type="button" class="hud-btn" id="info-interior">室內示意</button>` : ''}
         ${
           arrived
             ? `<button type="button" class="hud-btn primary" id="info-next">${ico('search', 14)}<span>找下一個地方</span></button>`
@@ -630,8 +667,13 @@ export class CampusHUD {
     `;
     this.infoCardEl.classList.toggle('arrived', arrived);
     this.infoCardEl.classList.remove('hidden');
+    this.syncOverlayState();
+    this.infoCardEl.querySelector('#info-interior')?.addEventListener('click', () => {
+      if (interior) this.roomPreview.open(interior);
+    });
     this.infoCardEl.querySelector('#info-close')!.addEventListener('click', () => {
       this.infoCardEl.classList.add('hidden');
+      this.syncOverlayState();
     });
     this.infoCardEl.querySelector('#info-next')?.addEventListener('click', () => {
       this.engine.setTarget(null);
@@ -1008,9 +1050,57 @@ export class CampusHUD {
     };
   }
 
+  /** 偵測玩家是否靠近籃球場、實驗室或圖書館，顯示定點小遊戲按鈕 */
+  private updateActivityPrompt(snap: EngineSnapshot) {
+    const blocked =
+      this.challenge.active ||
+      this.latestPlaytest?.active ||
+      this.miniGames.active ||
+      [this.infoCardEl, this.drawerEl, this.menuEl].some((e) => !e.classList.contains('hidden'));
+    if (blocked) {
+      this.activityBtn.classList.add('hidden');
+      this.activeMiniGame = null;
+      return;
+    }
+    const { x, y, z } = snap.player;
+    let game: MiniGameId | null = null;
+    let label = '';
+
+    // 1. 室外籃球場 or 明倫堂 1F 室內球場
+    const onOutdoorCourt = layout.ground.courts.some(
+      (c) => c.type.startsWith('bas') && Math.hypot(x - c.center[0], z - c.center[1]) < Math.max(c.lengthM, c.widthM) * 0.62 && y < 2.2,
+    );
+    const inMinglunCourt = x > 92 && x < 138 && z > 95 && z < 132 && y < 2.2;
+    if (onOutdoorCourt || inMinglunCourt) {
+      game = 'basketball';
+      label = '投籃小遊戲';
+    } else {
+      // 2. 靠近實驗室／圖書館所在大樓對應樓層
+      const b = this.engine.detectNearestBuilding(10);
+      if (b) {
+        const fl = floorAt(b.id, y);
+        const dirText = roomDirectory(b.id)[fl] ?? '';
+        if (/實驗室|BioLab|地科專業/.test(dirText)) {
+          game = 'lab';
+          label = '實驗室小遊戲';
+        } else if (/圖書館|閱覽/.test(dirText)) {
+          game = 'library';
+          label = '索書小遊戲';
+        }
+      }
+    }
+
+    if (game === this.activeMiniGame && !this.activityBtn.classList.contains('hidden')) return;
+    this.activeMiniGame = game;
+    this.activityBtn.classList.toggle('hidden', !game);
+    if (game) this.activityBtn.innerHTML = `${ico(game === 'basketball' ? 'compass' : game === 'lab' ? 'flask' : 'list', 15)}<span>${label}</span>`;
+  }
+
   public update(snap: EngineSnapshot) {
     this.challenge.update(snap);
     this.updateNearTip(snap);
+    this.updateActivityPrompt(snap);
+    this.syncOverlayState();
     const coord = this.root.querySelector('#coord-readout')!;
     coord.textContent = `${Math.round(snap.player.x)}, ${Math.round(snap.player.z)}`;
 
