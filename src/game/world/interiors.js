@@ -77,12 +77,14 @@ export function initInteriors({ scene, M, solid, surface, basements, boxed }) {
     // 舞台兩側階梯
     addWalk(-13.0, 13.0, 37.3, 37.9, 0.88);
     addWalk(-13.0, 13.0, 37.9, 38.5, 1.28);
+    addWall(-12.15, 12.15, 39.18, 39.34, L['1F'], 9.2); // 布幕：人和鏡頭都不會穿到後面
     addWalk(-15.4, -13.0, 38.5, 47.2, L['1F']);
     addWalk(13.0, 15.4, 38.5, 47.2, L['1F']);
     // 1F 大禮堂為開放平坦多功能地坪（集會時才擺椅或席地而坐，平時不放固定障礙）
     // 南側往 B1 樓梯開口護欄（北側與西側）
     addWall(-11.72, -11.48, 2.6, 10.6, L['1F'], L['1F'] + 1.15);
     addWall(-14.6, -11.6, 2.48, 2.72, L['1F'], L['1F'] + 1.15);
+    addWall(-11.72, -11.48, 3.0, 10.6, L.B1, L['1F']); // 往 B1 樓梯側牆，才不會從踏階側面踩空
 
     // === 樓梯：南側 1F(0.48) → B1(-3.60)，20 階（約 0.20m/階，可平順上下），沿 d: 10.6 → 2.6 ===
     const nB1 = 20;
@@ -115,13 +117,14 @@ export function initInteriors({ scene, M, solid, surface, basements, boxed }) {
       const d0 = 10.5 - ((k + 1) * 8.0) / n2F;
       const d1 = 10.5 - (k * 8.0) / n2F;
       const y = L['1F'] + ((L['2F'] - L['1F']) * (k + 1)) / n2F;
-      addWalk(12.0, 14.8, d0 - 0.06, d1 + 0.06, y);
+      addWalk(12.0, sMax, d0 - 0.06, d1 + 0.06, y);
     }
 
     // === 2F 大禮堂環繞式看台走廊 (U 型：西＋南＋北翼, y = 3.60) ===
-    addWalk(9.0, 14.8, dMin, 2.6, L['2F']); // 梯間轉台
+    addWalk(9.0, sMax, dMin, 2.6, L['2F']); // 梯間轉台
     addWalk(sMin, 9.0, dMin, 15.6, L['2F']); // 西側看台廊
     addWalk(9.0, 11.8, 10.6, 15.6, L['2F']);
+    addWalk(9.0, 11.8, 2.6, 10.6, L['2F']); // 2F→3F 樓梯正下方也要有樓板
     addWalk(sMin, sMin + 3.0, 15.6, 38.5, L['2F']); // 南翼環繞看台
     addWalk(sMax - 3.0, sMax, 15.6, 38.5, L['2F']); // 北翼環繞看台
     // 2F U 型看台欄杆
@@ -143,9 +146,9 @@ export function initInteriors({ scene, M, solid, surface, basements, boxed }) {
 
     // === 3F (y = 7.20)：走廊 + Chapel表演藝術教室 + Church表演藝術教室 ===
     addWalk(sMin, 8.6, 1.2, 12.2, L['3F']);
-    addWalk(8.6, 14.8, 10.4, 12.2, L['3F']);
-    addWalk(-14.8, -0.6, 12.2, 26.2, L['3F']); // Chapel表演藝術教室
-    addWalk(0.6, 14.8, 12.2, 26.2, L['3F']);   // Church表演藝術教室
+    addWalk(8.6, sMax, 10.4, 12.2, L['3F']);
+    addWalk(sMin, 0, 12.2, 26.2, L['3F']); // Chapel表演藝術教室
+    addWalk(0, sMax, 12.2, 26.2, L['3F']);   // Church表演藝術教室
     addWalk(-0.8, 0.8, 11.8, 12.4, L['3F']);
     // 3F 隔間牆（兩間教室各留寬 2.6m 門口）
     addWall(sMin, sMax, 26.1, 26.4, L['3F'], L.roof);
@@ -156,6 +159,10 @@ export function initInteriors({ scene, M, solid, surface, basements, boxed }) {
     // 3F 臨梯井護欄
     addWall(8.55, 8.85, 1.2, 10.4, L['3F'], L['3F'] + 1.15);
     addWall(sMin, 8.8, 1.05, 1.32, L['3F'], L['3F'] + 1.15);
+    addWall(11.62, 11.88, 2.6, 10.5, L['2F'], L['3F'] + 1.15); // 2F→3F 樓梯外側
+    addWall(8.72, 8.98, 3.4, 10.4, L['2F'], L['3F'] + 1.15); // 2F→3F 樓梯內側
+    addWall(11.72, 11.96, 2.6, 9.4, L['1F'], L['2F']); // 1F→2F 樓梯內側
+    addWall(11.62, sMax, 10.25, 10.5, L['3F'], L['3F'] + 1.15); // 3F 走廊北端
   }
 
   function buildZoneMesh(z) {
@@ -196,6 +203,7 @@ export function initInteriors({ scene, M, solid, surface, basements, boxed }) {
 
     // === 1F 大廳與平坦木地板球場大禮堂（舞台：深木框＋暗紅上簾＋暖橘金主布幕＋紅毯台階）===
     addHFloor('granite', -11.6, sMax, dMin, 11.5, L['1F']);
+    addHFloor('white', sMin + 0.2, sMax - 0.2, 11.5, 38.5, L['1F'] - 0.08); // 球場下的樓板，也是 B1 的天花板
     addHFloor('granite', sMin, -14.6, dMin, 11.5, L['1F']);
     addHFloor('granite', -14.6, -11.6, dMin, 2.6, L['1F']);
     addHFloor('granite', -14.6, -11.6, 10.6, 11.5, L['1F']);
@@ -344,11 +352,12 @@ export function initInteriors({ scene, M, solid, surface, basements, boxed }) {
       const d0 = 10.5 - ((k + 1) * 8.0) / 16;
       const d1 = 10.5 - (k * 8.0) / 16;
       const y = L['1F'] + ((L['2F'] - L['1F']) * (k + 1)) / 16;
-      addBox('granite', 12.0, 14.8, d0, d1, Math.max(L['1F'], y - 0.45), y);
+      addBox('granite', 12.0, sMax - 0.26, d0, d1, Math.max(L['1F'], y - 0.45), y);
     }
     addHFloor('neutral', 9.0, 14.8, dMin, 2.6, L['2F'], 0.18);
     addHFloor('neutral', sMin, 9.0, dMin, 15.6, L['2F'], 0.18);
     addHFloor('neutral', 9.0, 11.8, 10.6, 15.6, L['2F'], 0.18);
+    addHFloor('neutral', 9.0, 11.8, 2.6, 10.6, L['2F'], 0.18);
     // 南北兩翼環繞式看台走廊（淺米白底＋玻璃護欄＋金屬扶手）
     addHFloor('creamtile', sMin, sMin + 3.0, 15.6, 38.5, L['2F'], 0.22);
     addHFloor('creamtile', sMax - 3.0, sMax, 15.6, 38.5, L['2F'], 0.22);
@@ -372,13 +381,13 @@ export function initInteriors({ scene, M, solid, surface, basements, boxed }) {
 
     // === 3F 走廊 + Chapel + Church表演藝術教室（天花板與陽台底面改乾淨淺白色）===
     addHFloor('neutral', sMin, 8.6, 1.2, 12.2, L['3F'], 0.22);
-    addHFloor('neutral', 8.6, 14.8, 10.4, 12.2, L['3F'], 0.22);
-    addHFloor('neutral', -14.8, -0.6, 12.2, 26.2, L['3F'], 0.22);
-    addHFloor('neutral', 0.6, 14.8, 12.2, 26.2, L['3F'], 0.22);
+    addHFloor('neutral', 8.6, sMax - 0.1, 10.4, 12.2, L['3F'], 0.22);
+    addHFloor('neutral', sMin + 0.1, 0, 12.2, 26.2, L['3F'], 0.22);
+    addHFloor('neutral', 0, sMax - 0.1, 12.2, 26.2, L['3F'], 0.22);
     addHFloor('neutral', -0.8, 0.8, 11.8, 12.4, L['3F'], 0.22);
     // 2F/3F 上層地板鋪木紋（厚 0.04m 蓋在 neutral 結構板上方，避免從 1F 往上看成咖啡色）
-    addHFloor('woodtone', -14.8, -0.6, 12.2, 26.2, L['3F'] + 0.02, 0.04);
-    addHFloor('woodtone', 0.6, 14.8, 12.2, 26.2, L['3F'] + 0.02, 0.04);
+    addHFloor('woodtone', sMin + 0.1, 0, 12.2, 26.2, L['3F'] + 0.02, 0.04);
+    addHFloor('woodtone', 0, sMax - 0.1, 12.2, 26.2, L['3F'] + 0.02, 0.04);
     addBox('white', sMin, sMax, 26.15, 26.35, L['3F'], L.roof);
     addBox('white', -0.1, 0.1, 12.2, 26.2, L['3F'], L.roof);
     addBox('white', -14.8, -8.8, 12.1, 12.3, L['3F'], L.roof);
@@ -386,6 +395,14 @@ export function initInteriors({ scene, M, solid, surface, basements, boxed }) {
     addBox('white', 8.8, 14.8, 12.1, 12.3, L['3F'], L.roof);
     addBox('metal', 8.65, 8.75, 1.2, 10.4, L['3F'] + 0.95, L['3F'] + 1.05);
     addBox('metal', sMin, 8.8, 1.15, 1.25, L['3F'] + 0.95, L['3F'] + 1.05);
+    // 2F→3F 樓梯外側與 3F 走廊北端護欄、B1 樓梯側牆（對應上方碰撞）
+    addBox('clearglass', 11.7, 11.78, 2.6, 10.5, L['2F'] + 1.05, L['3F'] + 0.95);
+    addBox('clearglass', 8.82, 8.88, 3.4, 10.4, L['2F'], L['3F'] + 0.95);
+    addBox('clearglass', 11.84, 11.9, 2.6, 9.4, L['1F'], L['2F'] - 0.2);
+    addBox('metal', 11.69, 11.79, 2.6, 10.5, L['3F'] + 0.95, L['3F'] + 1.05);
+    addBox('clearglass', 11.7, sMax - 0.26, 10.34, 10.42, L['3F'], L['3F'] + 0.95);
+    addBox('metal', 11.7, sMax - 0.26, 10.33, 10.43, L['3F'] + 0.95, L['3F'] + 1.05);
+    addBox('neutral', -11.68, -11.52, 3.0, 10.6, L.B1, L['1F'] - 0.14);
     // 簡易講台（Chapel）
     addBox('darkwood', -8.3, -6.7, 23.6, 24.6, L['3F'], L['3F'] + 1.08);
     // Church 排練鏡牆示意（素面亮灰玻璃感）
