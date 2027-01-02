@@ -197,9 +197,8 @@ export class CampusHUD {
   private showMoveTipOnce() {
     if (this.moveTipDone) return;
     const touch = window.matchMedia('(pointer: coarse)').matches || document.body.classList.contains('touch');
-    this.moveTipEl.textContent = touch
-      ? '左下圓盤移動，滑動畫面轉向'
-      : 'WASD 移動 · 拖曳畫面轉向';
+    if (touch) return; // 手機的搖桿旁已經有一個提示，兩個會疊在一起
+    this.moveTipEl.textContent = 'WASD 移動 · 拖曳畫面轉向';
     this.moveTipEl.classList.add('show');
     const dismiss = () => {
       if (this.moveTipDone) return;
