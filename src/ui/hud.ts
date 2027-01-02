@@ -89,7 +89,10 @@ export class CampusHUD {
   private playtestEl!: HTMLElement;
   private playtestResultEl!: HTMLElement;
   private toastEl!: HTMLElement;
+  private moveTipEl!: HTMLElement;
+  private moveTipDone = false;
   private toastTimer = 0;
+  private autoBusy = false;
   private latestPlaytest: PlaytestState | null = null;
   private renderedPlaytestKey = '';
   private answerModalOpen = false;
@@ -135,61 +138,85 @@ export class CampusHUD {
     this.challenge.openMenu();
   }
 
-  /** 第一次打開的畫面：先選擇角色性別，再一鍵開始帶路或探索 */
+  /** 第一次打開的畫面：精簡聚焦於搜尋、探索校園、找路挑戰與常用清單 */
   private showWelcome() {
     const quick = QUICK_PLACES.map(([id, label]) => ({ id, label, dest: this.destinations.find((d) => d.id === id) })).filter((q) => q.dest);
-    const touch = window.matchMedia('(pointer: coarse)').matches;
-    const current = this.engine.getPlayerGender();
     const el = document.createElement('div');
     el.className = 'welcome';
     el.innerHTML = `
       <div class="welcome-card" role="dialog" aria-labelledby="welcome-title">
-        <h1 id="welcome-title">你要找明道中學的哪裡？</h1>
-        <p class="welcome-step">先選你的學生角色（進入後也能隨時切換）：</p>
-        <div class="welcome-gender" role="group" aria-label="選擇角色性別">
-          <button type="button" class="gender-btn ${current === 'male' ? 'active' : ''}" data-gender="male">${ico('user', 16)} 男同學</button>
-          <button type="button" class="gender-btn ${current === 'female' ? 'active' : ''}" data-gender="female">${ico('user', 16)} 女同學</button>
+        <h1 id="welcome-title">明道城</h1>
+        <form class="welcome-search-form" id="welcome-search-form">
+          <input type="text" class="welcome-search" id="welcome-search" placeholder="搜尋教室、處室或建築" aria-label="搜尋教室、處室或建築" autocomplete="off" />
+          <button type="submit" class="hud-btn welcome-search-btn" aria-label="開始搜尋">${ico('search', 16)}</button>
+        </form>
+        <div class="welcome-actions">
+          <button type="button" class="hud-btn primary welcome-cta" id="welcome-free">探索校園</button>
+          <button type="button" class="hud-btn welcome-cta" id="welcome-game">找路挑戰</button>
         </div>
-        <button class="welcome-search" id="welcome-search">輸入班級、教室或處室，例如 國三8</button>
-        <div class="welcome-quick">
-          ${quick.map((q) => `<button data-id="${q.id}"><strong>${q.label}</strong><span>${q.dest!.floorsLabel ?? ''}</span></button>`).join('')}
+        <div class="welcome-quick" role="list" aria-label="常用地點">
+          ${quick.map((q) => `<button type="button" role="listitem" data-id="${q.id}"><strong>${q.label}</strong><span>${q.dest!.floorsLabel ?? ''}</span></button>`).join('')}
         </div>
-        <div class="welcome-more">
-          <button class="welcome-free" id="welcome-game">玩找路挑戰</button>
-          <button class="welcome-free" id="welcome-free">開始逛校園</button>
-        </div>
-        <p class="welcome-help">${
-          touch ? '左下圓盤移動，在畫面上滑動可以轉頭。' : 'W A S D 或方向鍵移動，按住 Shift 跑步，拖曳滑鼠轉頭。'
-        }<br />位置依學校 2026 年 10 月地圖與 115 學年度教室圖推估，不是實測。<br />人物模型：fang</p>
+        <p class="welcome-help">位置為推估，非實測</p>
       </div>`;
     this.root.appendChild(el);
-    el.querySelectorAll<HTMLButtonElement>('.gender-btn').forEach((btn) =>
-      btn.addEventListener('click', () => {
-        const g = btn.dataset.gender as PlayerGender;
-        this.engine.setPlayerGender(g);
-        el.querySelectorAll('.gender-btn').forEach((b) => b.classList.toggle('active', b === btn));
-        this.syncDrawerGender(g);
-      }),
-    );
-    const close = () => el.remove();
+    const close = () => {
+      el.remove();
+      this.showMoveTipOnce();
+    };
+    const openSearchWith = (q: string) => {
+      close();
+      this.closeOverlays('drawer');
+      this.drawerEl.classList.remove('hidden');
+      this.searchInput.value = q;
+      this.renderDestList(q.trim());
+      this.searchInput.focus();
+    };
     el.querySelector('#welcome-free')!.addEventListener('click', close);
     el.querySelector('#welcome-game')!.addEventListener('click', () => {
       close();
       this.openChallenge();
     });
-    el.querySelector('#welcome-search')!.addEventListener('click', () => {
-      close();
-      this.closeOverlays('drawer');
-      this.drawerEl.classList.remove('hidden');
-      this.searchInput.focus();
+    const wInput = el.querySelector<HTMLInputElement>('#welcome-search')!;
+    wInput.addEventListener('keydown', (e) => e.stopPropagation());
+    wInput.addEventListener('keyup', (e) => e.stopPropagation());
+    el.querySelector('#welcome-search-form')!.addEventListener('submit', (e) => {
+      e.preventDefault();
+      openSearchWith(wInput.value);
     });
     el.querySelectorAll<HTMLElement>('.welcome-quick button').forEach((b) =>
       b.addEventListener('click', () => {
         close();
         this.engine.setTarget(b.dataset.id!);
-        this.showToast(`跟著黃色光點走，就會到${b.querySelector('strong')!.textContent}`);
+        this.showToast(`已設定目的地：${b.querySelector('strong')!.textContent}`);
       }),
     );
+  }
+
+  /** 進場後第一次移動前的短提示，開始移動就自動消失 */
+  private showMoveTipOnce() {
+    if (this.moveTipDone) return;
+    const touch = window.matchMedia('(pointer: coarse)').matches || document.body.classList.contains('touch');
+    this.moveTipEl.textContent = touch
+      ? '左下圓盤移動，滑動畫面轉向'
+      : 'WASD 移動 · 拖曳畫面轉向';
+    this.moveTipEl.classList.add('show');
+    const dismiss = () => {
+      if (this.moveTipDone) return;
+      this.moveTipDone = true;
+      this.moveTipEl.classList.remove('show');
+      window.removeEventListener('keydown', onKey);
+      window.removeEventListener('pointerdown', onPtr, true);
+    };
+    const onKey = (e: KeyboardEvent) => {
+      if (['KeyW', 'KeyA', 'KeyS', 'KeyD', 'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight'].includes(e.code)) dismiss();
+    };
+    const onPtr = (e: PointerEvent) => {
+      if (this.root.querySelector('#joy-pad')?.contains(e.target as Node)) dismiss();
+    };
+    window.addEventListener('keydown', onKey);
+    window.addEventListener('pointerdown', onPtr, true);
+    window.setTimeout(dismiss, 9000);
   }
 
   private buildDOM() {
@@ -232,6 +259,7 @@ export class CampusHUD {
           <span>動態模糊（預設關閉）</span>
         </label>
         <div class="menu-meta">
+          <div class="menu-about-title">關於</div>
           <div>位置依官方地圖推估，非實測</div>
           <div class="menu-controls">WASD 移動 · Shift 衝刺 · Space 跳躍 · 拖曳/Q/E 轉視角 · 滾輪縮放</div>
           <div>${verText} · 人物模型：fang</div>
@@ -240,7 +268,7 @@ export class CampusHUD {
 
       <div class="hud-card drawer hidden" id="search-drawer">
         <div class="drawer-head">
-          <input class="search-input" id="search-input" type="text" placeholder="搜尋：國三8、學務處、圖書館、廁所…" />
+          <input class="search-input" id="search-input" type="text" placeholder="搜尋教室、處室或建築" aria-label="搜尋教室、處室或建築" autocomplete="off" />
           <button type="button" class="hud-btn drawer-close" id="btn-drawer-close" aria-label="關閉搜尋">${ico('close', 16)}</button>
         </div>
         <div class="dest-list" id="dest-list"></div>
@@ -250,13 +278,15 @@ export class CampusHUD {
 
       <button class="hud-card near-tip hidden" id="near-tip"></button>
 
+      <div class="hud-card move-tip" id="move-tip" role="status" aria-live="polite"></div>
+
       <div class="hud-card nav-banner" id="nav-banner">
         <span class="dot" id="nav-dot"></span>
         <span class="nav-name"><span class="nav-label">前往：</span><strong>--</strong></span>
         <span id="nav-dist">-- m</span>
-        <button id="btn-auto" class="nav-auto">${ico('play', 14)}<span>帶我走</span></button>
-        <button id="btn-steps">${ico('list', 14)}<span>怎麼走</span></button>
-        <button id="btn-clear-nav">${ico('close', 14)}<span>取消</span></button>
+        <button type="button" id="btn-auto" class="nav-auto">${ico('play', 14)}<span>帶我走</span></button>
+        <button type="button" id="btn-steps">${ico('list', 14)}<span>怎麼走</span></button>
+        <button type="button" id="btn-clear-nav">${ico('close', 14)}<span>取消</span></button>
       </div>
 
       <div class="hud-card toast" id="toast"></div>
@@ -280,6 +310,7 @@ export class CampusHUD {
     this.playtestEl = this.root.querySelector('#playtest-card')!;
     this.playtestResultEl = this.root.querySelector('#playtest-result')!;
     this.toastEl = this.root.querySelector('#toast')!;
+    this.moveTipEl = this.root.querySelector('#move-tip')!;
 
     this.root.querySelector('#btn-search')!.addEventListener('click', () => {
       if (this.latestPlaytest?.active) {
@@ -345,10 +376,7 @@ export class CampusHUD {
       this.showToast(next ? '已開啟導航提示' : '已關閉導航提示（記憶找路模式）');
     });
     this.root.querySelector('#btn-auto')!.addEventListener('click', () => {
-      if (this.engine.toggleAutoWalk()) {
-        this.closeOverlays();
-        this.showToast('沿路線帶你走，想自己走就推搖桿或按方向鍵');
-      }
+      this.handleToggleAutoWalk();
     });
     this.root.querySelector('#btn-steps')!.addEventListener('click', () => {
       const showing = !this.infoCardEl.classList.contains('hidden') && this.infoCardEl.querySelector('.route-steps');
@@ -357,7 +385,10 @@ export class CampusHUD {
     });
     this.root.querySelector('#btn-clear-nav')!.addEventListener('click', () => {
       this.engine.setTarget(null);
+      this.showToast('已取消導航');
     });
+    this.searchInput.addEventListener('keydown', (e) => e.stopPropagation());
+    this.searchInput.addEventListener('keyup', (e) => e.stopPropagation());
     this.searchInput.addEventListener('input', () => {
       this.renderDestList(this.searchInput.value.trim());
     });
@@ -546,6 +577,29 @@ export class CampusHUD {
     });
   }
 
+  /** 防連按切換「帶我走／停止」，並給予明確狀態提示 */
+  private handleToggleAutoWalk(fromCard = false) {
+    if (this.autoBusy) return;
+    this.autoBusy = true;
+    window.setTimeout(() => {
+      this.autoBusy = false;
+    }, 260);
+    const wasWalking = this.engine.getSnapshotPublic().autoWalking;
+    const ok = this.engine.toggleAutoWalk();
+    if (ok) {
+      if (!wasWalking) {
+        this.closeOverlays();
+        this.showToast('開始帶路，移動搖桿或按方向鍵可隨時停止');
+      } else {
+        this.showToast('已停止帶路');
+      }
+    } else if (!wasWalking) {
+      this.showToast('目前無法自動帶路，請先確認目的地');
+    } else if (fromCard) {
+      this.infoCardEl.classList.add('hidden');
+    }
+  }
+
   public showInfoCard(dest: DestinationItem, arrived = false) {
     if (this.latestPlaytest?.active) {
       this.showToast(`已抵達「${dest.name}」`);
@@ -566,12 +620,12 @@ export class CampusHUD {
       ${floorsHtml ? `<div class="info-floors">${floorsHtml}</div>` : ''}
       ${dest.appearanceNotes && !arrived ? `<div class="info-meta">外觀：${dest.appearanceNotes}</div>` : ''}
       <div class="info-actions">
-        <button class="hud-btn" id="info-close">關閉</button>
+        <button type="button" class="hud-btn" id="info-close">關閉</button>
         ${
           arrived
-            ? `<button class="hud-btn primary" id="info-next">${ico('search', 14)}<span>找下一個地方</span></button>`
-            : `<button class="hud-btn" id="info-guide">${ico('compass', 14)}<span>設為導航</span></button>
-        <button class="hud-btn primary" id="info-tp">${dest.kind === 'room' ? '從這裡出發' : '傳送至此'}</button>`
+            ? `<button type="button" class="hud-btn primary" id="info-next">${ico('search', 14)}<span>找下一個地方</span></button>`
+            : `<button type="button" class="hud-btn" id="info-tp">${dest.kind === 'room' ? '從這裡出發' : '傳送至此'}</button>
+        <button type="button" class="hud-btn primary" id="info-auto">${ico('play', 14)}<span>帶我走</span></button>`
         }
       </div>
     `;
@@ -585,9 +639,12 @@ export class CampusHUD {
       this.infoCardEl.classList.add('hidden');
       this.root.querySelector<HTMLElement>('#btn-search')?.click();
     });
-    this.infoCardEl.querySelector('#info-guide')?.addEventListener('click', () => {
+    this.infoCardEl.querySelector('#info-auto')?.addEventListener('click', () => {
       this.engine.setTarget(dest.id);
       this.infoCardEl.classList.add('hidden'); // 收起卡片，才不會蓋住手機搖桿
+      if (!this.engine.getSnapshotPublic().autoWalking) {
+        this.handleToggleAutoWalk(true);
+      }
     });
     this.infoCardEl.querySelector('#info-tp')?.addEventListener('click', () => {
       this.engine.teleportTo(dest.id);
@@ -597,6 +654,7 @@ export class CampusHUD {
         this.showToast(`你在 ${dest.name}（${dest.floorsLabel}）。再搜尋要去的地方，就會從這裡帶路`);
         return;
       }
+      this.infoCardEl.classList.add('hidden');
       this.showToast(`已傳送至 ${dest.name}`);
     });
   }
@@ -963,7 +1021,9 @@ export class CampusHUD {
 
     const guideOff = this.latestPlaytest?.active || !snap.hintsEnabled || !snap.target || snap.target.routeDistance < 1.5;
     for (const id of ['#btn-steps', '#btn-auto']) this.root.querySelector<HTMLElement>(id)!.style.display = guideOff ? 'none' : '';
-    this.root.querySelector('#btn-auto')!.innerHTML = `${ico(snap.autoWalking ? 'pause' : 'play', 14)}<span>${snap.autoWalking ? '停下' : '帶我走'}</span>`;
+    const autoBtn = this.root.querySelector<HTMLButtonElement>('#btn-auto')!;
+    autoBtn.innerHTML = `${ico(snap.autoWalking ? 'pause' : 'play', 14)}<span>${snap.autoWalking ? '停止' : '帶我走'}</span>`;
+    autoBtn.setAttribute('aria-pressed', snap.autoWalking ? 'true' : 'false');
     if (this.latestPlaytest?.active) {
       const cur = this.latestPlaytest.stops[this.latestPlaytest.currentIndex];
       this.navBannerEl.style.display = 'flex';
@@ -1044,7 +1104,7 @@ export class CampusHUD {
     document.body.append(veil);
     window.setTimeout(() => {
       const d = this.destinations.find((x) => x.id === id);
-      if (this.engine.teleportToWaypoint(id) && d) this.showToast(`✦ 已傳送到${d.name}`);
+      if (this.engine.teleportToWaypoint(id) && d) this.showToast(`已傳送到${d.name}`);
     }, 260);
     window.setTimeout(() => veil.remove(), 900);
   }
