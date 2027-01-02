@@ -77,14 +77,14 @@ export function initInteriors({ scene, M, solid, surface, basements, boxed }) {
     // 舞台兩側階梯
     addWalk(-13.0, 13.0, 37.3, 37.9, 0.88);
     addWalk(-13.0, 13.0, 37.9, 38.5, 1.28);
+    addWall(-12.15, 12.15, 39.18, 39.34, L['1F'], 9.2); // 布幕：人和鏡頭都不會穿到後面
     addWalk(-15.4, -13.0, 38.5, 47.2, L['1F']);
     addWalk(13.0, 15.4, 38.5, 47.2, L['1F']);
-    // 座位區低矮碰撞（保留中央寬 3.6m 走道與兩側走道）
-    addWall(-10.8, -2.5, 14.0, 35.0, L['1F'], L['1F'] + 1.0);
-    addWall(2.5, 10.8, 14.0, 35.0, L['1F'], L['1F'] + 1.0);
+    // 1F 大禮堂為開放平坦多功能地坪（集會時才擺椅或席地而坐，平時不放固定障礙）
     // 南側往 B1 樓梯開口護欄（北側與西側）
     addWall(-11.72, -11.48, 2.6, 10.6, L['1F'], L['1F'] + 1.15);
     addWall(-14.6, -11.6, 2.48, 2.72, L['1F'], L['1F'] + 1.15);
+    addWall(-11.72, -11.48, 3.0, 10.6, L.B1, L['1F']); // 往 B1 樓梯側牆，才不會從踏階側面踩空
 
     // === 樓梯：南側 1F(0.48) → B1(-3.60)，20 階（約 0.20m/階，可平順上下），沿 d: 10.6 → 2.6 ===
     const nB1 = 20;
@@ -117,16 +117,23 @@ export function initInteriors({ scene, M, solid, surface, basements, boxed }) {
       const d0 = 10.5 - ((k + 1) * 8.0) / n2F;
       const d1 = 10.5 - (k * 8.0) / n2F;
       const y = L['1F'] + ((L['2F'] - L['1F']) * (k + 1)) / n2F;
-      addWalk(12.0, 14.8, d0 - 0.06, d1 + 0.06, y);
+      addWalk(12.0, sMax, d0 - 0.06, d1 + 0.06, y);
     }
 
-    // === 2F 大禮堂看台層 (y = 3.60) ===
-    addWalk(9.0, 14.8, dMin, 2.6, L['2F']); // 梯間轉台
-    addWalk(sMin, 9.0, dMin, 15.6, L['2F']); // 大禮堂看台廊
+    // === 2F 大禮堂環繞式看台走廊 (U 型：西＋南＋北翼, y = 3.60) ===
+    addWalk(9.0, sMax, dMin, 2.6, L['2F']); // 梯間轉台
+    addWalk(sMin, 9.0, dMin, 15.6, L['2F']); // 西側看台廊
     addWalk(9.0, 11.8, 10.6, 15.6, L['2F']);
-    // 2F 看台欄杆（面向大禮堂 d = 15.6）
-    addWall(sMin, 11.8, 15.45, 15.72, L['2F'], L['2F'] + 1.15);
+    addWalk(9.0, 11.8, 2.6, 10.6, L['2F']); // 2F→3F 樓梯正下方也要有樓板
+    addWalk(sMin, sMin + 3.0, 15.6, 38.5, L['2F']); // 南翼環繞看台
+    addWalk(sMax - 3.0, sMax, 15.6, 38.5, L['2F']); // 北翼環繞看台
+    // 2F U 型看台欄杆
+    addWall(sMin + 3.0, 11.8, 15.45, 15.72, L['2F'], L['2F'] + 1.15);
     addWall(11.68, 11.95, 2.6, 15.6, L['2F'], L['2F'] + 1.15);
+    addWall(sMin + 2.86, sMin + 3.12, 15.6, 38.5, L['2F'], L['2F'] + 1.15);
+    addWall(sMax - 3.12, sMax - 2.86, 15.6, 38.5, L['2F'], L['2F'] + 1.15);
+    addWall(sMin, sMin + 3.0, 38.35, 38.62, L['2F'], L['2F'] + 1.15);
+    addWall(sMax - 3.0, sMax, 38.35, 38.62, L['2F'], L['2F'] + 1.15);
 
     // === 樓梯：北側 2F(3.60) → 3F(7.20)，18 階（0.20m/階），s ∈ [9.0, 11.6]，沿 d: 2.5 → 10.5 ===
     const n3F = 18;
@@ -139,9 +146,9 @@ export function initInteriors({ scene, M, solid, surface, basements, boxed }) {
 
     // === 3F (y = 7.20)：走廊 + Chapel表演藝術教室 + Church表演藝術教室 ===
     addWalk(sMin, 8.6, 1.2, 12.2, L['3F']);
-    addWalk(8.6, 14.8, 10.4, 12.2, L['3F']);
-    addWalk(-14.8, -0.6, 12.2, 26.2, L['3F']); // Chapel表演藝術教室
-    addWalk(0.6, 14.8, 12.2, 26.2, L['3F']);   // Church表演藝術教室
+    addWalk(8.6, sMax, 10.4, 12.2, L['3F']);
+    addWalk(sMin, 0, 12.2, 26.2, L['3F']); // Chapel表演藝術教室
+    addWalk(0, sMax, 12.2, 26.2, L['3F']);   // Church表演藝術教室
     addWalk(-0.8, 0.8, 11.8, 12.4, L['3F']);
     // 3F 隔間牆（兩間教室各留寬 2.6m 門口）
     addWall(sMin, sMax, 26.1, 26.4, L['3F'], L.roof);
@@ -152,6 +159,10 @@ export function initInteriors({ scene, M, solid, surface, basements, boxed }) {
     // 3F 臨梯井護欄
     addWall(8.55, 8.85, 1.2, 10.4, L['3F'], L['3F'] + 1.15);
     addWall(sMin, 8.8, 1.05, 1.32, L['3F'], L['3F'] + 1.15);
+    addWall(11.62, 11.88, 2.6, 10.5, L['2F'], L['3F'] + 1.15); // 2F→3F 樓梯外側
+    addWall(8.72, 8.98, 3.4, 10.4, L['2F'], L['3F'] + 1.15); // 2F→3F 樓梯內側
+    addWall(11.72, 11.96, 2.6, 9.4, L['1F'], L['2F']); // 1F→2F 樓梯內側
+    addWall(11.62, sMax, 10.25, 10.5, L['3F'], L['3F'] + 1.15); // 3F 走廊北端
   }
 
   function buildZoneMesh(z) {
@@ -176,13 +187,13 @@ export function initInteriors({ scene, M, solid, surface, basements, boxed }) {
     };
     const addHFloor = (mat, s0, s1, d0, d1, y, thick = 0.14) => addBox(mat, s0, s1, d0, d1, y - thick, y);
 
-    // === 內部牆殼（全部內縮於紅磚外牆 8cm 以上，避免蓋住正面紅磚拱面與彩玻窗）===
-    addBox('neutral', sMin + 0.08, sMin + 0.26, dMin + 0.08, dMax - 0.08, L.B1, L.roof - 0.05);
-    addBox('neutral', sMax - 0.26, sMax - 0.08, dMin + 0.08, dMax - 0.08, L.B1, L.roof - 0.05);
-    addBox('neutral', sMin + 0.08, sMax - 0.08, dMax - 0.26, dMax - 0.08, L['1F'], L.roof - 0.05);
-    addBox('neutral', sMin + 0.08, -2.3, dMin + 0.08, dMin + 0.26, L['1F'], L.roof - 0.05);
-    addBox('neutral', 2.3, sMax - 0.08, dMin + 0.08, dMin + 0.26, L['1F'], L.roof - 0.05);
-    addBox('neutral', -2.3, 2.3, dMin + 0.08, dMin + 0.26, 3.55, L.roof - 0.05);
+    // === 內部牆殼（淺米白牆面，全部內縮於紅磚外牆 8cm 以上，不遮蓋正面紅磚拱面與彩玻窗）===
+    addBox('creamtile', sMin + 0.08, sMin + 0.26, dMin + 0.08, dMax - 0.08, L.B1, L.roof - 0.05);
+    addBox('creamtile', sMax - 0.26, sMax - 0.08, dMin + 0.08, dMax - 0.08, L.B1, L.roof - 0.05);
+    addBox('creamtile', sMin + 0.08, sMax - 0.08, dMax - 0.26, dMax - 0.08, L['1F'], L.roof - 0.05);
+    addBox('creamtile', sMin + 0.08, -2.3, dMin + 0.08, dMin + 0.26, L['1F'], L.roof - 0.05);
+    addBox('creamtile', 2.3, sMax - 0.08, dMin + 0.08, dMin + 0.26, L['1F'], L.roof - 0.05);
+    addBox('creamtile', -2.3, 2.3, dMin + 0.08, dMin + 0.26, 3.55, L.roof - 0.05);
     addHFloor('white', sMin + 0.08, sMax - 0.08, dMin + 0.08, dMax - 0.08, L.roof - 0.05, 0.22); // 室內頂板
 
     // === 門口玻璃鋁框 ===
@@ -190,19 +201,123 @@ export function initInteriors({ scene, M, solid, surface, basements, boxed }) {
     addBox('metal', 2.22, 2.34, -0.05, 0.35, L['1F'], 3.55);
     addBox('metal', -2.34, 2.34, -0.05, 0.35, 3.45, 3.58);
 
-    // === 1F 大廳與大禮堂 ===
+    // === 1F 大廳與平坦木地板球場大禮堂（舞台：深木框＋暗紅上簾＋暖橘金主布幕＋紅毯台階）===
     addHFloor('granite', -11.6, sMax, dMin, 11.5, L['1F']);
+    addHFloor('white', sMin + 0.2, sMax - 0.2, 11.5, 38.5, L['1F'] - 0.08); // 球場下的樓板，也是 B1 的天花板
     addHFloor('granite', sMin, -14.6, dMin, 11.5, L['1F']);
     addHFloor('granite', -14.6, -11.6, dMin, 2.6, L['1F']);
     addHFloor('granite', -14.6, -11.6, 10.6, 11.5, L['1F']);
-    addHFloor('woodtone', sMin, sMax, 11.5, 38.5, L['1F']);
-    addHFloor('woodtone', -13.0, 13.0, 38.5, 47.2, 1.28, 0.8);
-    addHFloor('woodtone', -13.0, 13.0, 37.3, 37.9, 0.88, 0.4);
-    addHFloor('woodtone', -13.0, 13.0, 37.9, 38.5, 1.28, 0.4);
+    // 舞台本體與紅毯台階（高 1.28m）
+    addHFloor('red', -13.0, 13.0, 38.5, 47.2, 1.28, 0.8);
+    addHFloor('red', -4.2, 4.2, 37.3, 37.9, 0.88, 0.4);
+    addHFloor('red', -4.2, 4.2, 37.9, 38.5, 1.28, 0.4);
     addHFloor('woodtone', -15.4, -13.0, 38.5, 47.2, L['1F']);
     addHFloor('woodtone', 13.0, 15.4, 38.5, 47.2, L['1F']);
-    // 舞台素面背板（不編造標語或校徽）
-    addBox('darkwood', -12.8, 12.8, 46.8, 47.1, 1.28, 9.6);
+    // 深木舞台外框（proscenium arch：左右粗柱＋上方深木橫樑）
+    addBox('darkwood', -13.1, -12.1, 38.6, 39.4, 1.28, 9.8);
+    addBox('darkwood', 12.1, 13.1, 38.6, 39.4, 1.28, 9.8);
+    addBox('darkwood', -13.3, 13.3, 38.55, 39.5, 9.2, 10.1);
+    // 暗紅上簾＋暖橘金主布幕（純程序化布褶 Canvas 貼圖，無校徽／標語／真人）
+    const stageTex = tex(cv(512, 256, (g, W = 512, H = 256) => {
+      // 主布幕：暖橘金垂直褶皺
+      for (let x = 0; x < W; x++) {
+        const wave = 0.5 + 0.5 * Math.sin(x * 0.48) * 0.65 + 0.35 * Math.sin(x * 0.17);
+        const r = Math.round(182 + wave * 64);
+        const gr = Math.round(104 + wave * 62);
+        const bl = Math.round(14 + wave * 28);
+        g.fillStyle = `rgb(${r},${gr},${bl})`;
+        g.fillRect(x, 0, 1, H);
+      }
+      // 底部微暗落地陰影
+      const bot = g.createLinearGradient(0, H * 0.78, 0, H);
+      bot.addColorStop(0, 'rgba(50,20,0,0)');
+      bot.addColorStop(1, 'rgba(40,12,0,0.45)');
+      g.fillStyle = bot;
+      g.fillRect(0, H * 0.78, W, H * 0.22);
+      // 上方暗紅上簾（valance）
+      for (let x = 0; x < W; x++) {
+        const w2 = 0.5 + 0.5 * Math.sin(x * 0.62);
+        const r = Math.round(78 + w2 * 36);
+        const gr = Math.round(14 + w2 * 10);
+        const bl = Math.round(20 + w2 * 12);
+        g.fillStyle = `rgb(${r},${gr},${bl})`;
+        g.fillRect(x, 0, 1, H * 0.22);
+      }
+      g.fillStyle = '#38090c';
+      g.fillRect(0, H * 0.215, W, 4);
+    }), false);
+    const stageMat = new THREE.MeshStandardMaterial({ map: stageTex, roughness: 0.88, side: THREE.DoubleSide });
+    const stageA = F.pt(-12.15, 39.25);
+    const stageB = F.pt(12.15, 39.25);
+    const sGeo = new THREE.BufferGeometry();
+    sGeo.setAttribute('position', new THREE.Float32BufferAttribute([
+      stageA[0], 1.28, stageA[1],
+      stageB[0], 1.28, stageB[1],
+      stageB[0], 9.22, stageB[1],
+      stageA[0], 9.22, stageA[1],
+    ], 3));
+    sGeo.setAttribute('uv', new THREE.Float32BufferAttribute([0, 0, 1, 0, 1, 1, 0, 1], 2));
+    sGeo.setIndex([0, 1, 2, 0, 2, 3]);
+    sGeo.computeVertexNormals();
+    group.add(new THREE.Mesh(sGeo, stageMat));
+    disposables.push(sGeo);
+    localMats.push(stageMat);
+    localTexs.push(stageTex);
+
+    // 1F 平坦木地板球場大廳（程序化黃楓木＋藍線界線）
+    const courtTex = tex(cv(512, 512, (g) => {
+      g.fillStyle = '#d4a62f';
+      g.fillRect(0, 0, 512, 512);
+      // 細緻木板拼縫色差
+      for (let y = 0; y < 512; y += 8) {
+        g.fillStyle = y % 16 === 0 ? 'rgba(255,235,170,0.14)' : 'rgba(120,76,10,0.10)';
+        g.fillRect(0, y, 512, 8);
+      }
+      // 藍邊籃球場標線
+      g.fillStyle = '#1b50a8';
+      g.fillRect(0, 0, 512, 26);
+      g.fillRect(0, 486, 512, 26);
+      g.fillRect(0, 0, 26, 512);
+      g.fillRect(486, 0, 26, 512);
+      g.strokeStyle = '#ffffff';
+      g.lineWidth = 4;
+      g.strokeRect(28, 28, 456, 456);
+      // 中線與中圈
+      g.beginPath();
+      g.moveTo(28, 256);
+      g.lineTo(484, 256);
+      g.stroke();
+      g.beginPath();
+      g.arc(256, 256, 54, 0, Math.PI * 2);
+      g.stroke();
+      // 兩端藍色禁區
+      g.fillStyle = '#1b50a8';
+      g.fillRect(190, 28, 132, 92);
+      g.fillRect(190, 392, 132, 92);
+      g.strokeRect(190, 28, 132, 92);
+      g.strokeRect(190, 392, 132, 92);
+    }), false);
+    const courtMat = new THREE.MeshStandardMaterial({ map: courtTex, roughness: 0.56 });
+    const c0 = F.pt(sMin + 0.2, 11.5);
+    const c1 = F.pt(sMax - 0.2, 11.5);
+    const c2 = F.pt(sMax - 0.2, 38.5);
+    const c3 = F.pt(sMin + 0.2, 38.5);
+    const cGeo = new THREE.BufferGeometry();
+    cGeo.setAttribute('position', new THREE.Float32BufferAttribute([
+      c0[0], L['1F'] + 0.015, c0[1],
+      c1[0], L['1F'] + 0.015, c1[1],
+      c2[0], L['1F'] + 0.015, c2[1],
+      c3[0], L['1F'] + 0.015, c3[1],
+    ], 3));
+    cGeo.setAttribute('uv', new THREE.Float32BufferAttribute([0, 0, 1, 0, 1, 1, 0, 1], 2));
+    cGeo.setIndex([0, 2, 1, 0, 3, 2]);
+    cGeo.computeVertexNormals();
+    const cMesh = new THREE.Mesh(cGeo, courtMat);
+    cMesh.receiveShadow = true;
+    group.add(cMesh);
+    disposables.push(cGeo);
+    localMats.push(courtMat);
+    localTexs.push(courtTex);
     // 1F 大禮堂頂燈
     for (const s of [-9, 0, 9]) for (const d of [6, 18, 28, 40]) addBox('ceillight', s - 1.2, s + 1.2, d - 0.3, d + 0.3, L.roof - 0.32, L.roof - 0.25);
 
@@ -237,14 +352,25 @@ export function initInteriors({ scene, M, solid, surface, basements, boxed }) {
       const d0 = 10.5 - ((k + 1) * 8.0) / 16;
       const d1 = 10.5 - (k * 8.0) / 16;
       const y = L['1F'] + ((L['2F'] - L['1F']) * (k + 1)) / 16;
-      addBox('granite', 12.0, 14.8, d0, d1, Math.max(L['1F'], y - 0.45), y);
+      addBox('granite', 12.0, sMax - 0.26, d0, d1, Math.max(L['1F'], y - 0.45), y);
     }
-    addHFloor('granite', 9.0, 14.8, dMin, 2.6, L['2F']);
-    addHFloor('granite', sMin, 9.0, dMin, 15.6, L['2F']);
-    addHFloor('granite', 9.0, 11.8, 10.6, 15.6, L['2F']);
-    addBox('metal', sMin, 11.8, 15.52, 15.62, L['2F'] + 0.95, L['2F'] + 1.05);
-    addBox('clearglass', sMin, 11.8, 15.54, 15.6, L['2F'] + 0.08, L['2F'] + 0.95);
+    addHFloor('neutral', 9.0, 14.8, dMin, 2.6, L['2F'], 0.18);
+    addHFloor('neutral', sMin, 9.0, dMin, 15.6, L['2F'], 0.18);
+    addHFloor('neutral', 9.0, 11.8, 10.6, 15.6, L['2F'], 0.18);
+    addHFloor('neutral', 9.0, 11.8, 2.6, 10.6, L['2F'], 0.18);
+    // 南北兩翼環繞式看台走廊（淺米白底＋玻璃護欄＋金屬扶手）
+    addHFloor('creamtile', sMin, sMin + 3.0, 15.6, 38.5, L['2F'], 0.22);
+    addHFloor('creamtile', sMax - 3.0, sMax, 15.6, 38.5, L['2F'], 0.22);
+    addBox('metal', sMin + 3.0, 11.8, 15.52, 15.62, L['2F'] + 0.95, L['2F'] + 1.05);
+    addBox('clearglass', sMin + 3.0, 11.8, 15.54, 15.6, L['2F'] + 0.08, L['2F'] + 0.95);
     addBox('metal', 11.75, 11.85, 2.6, 15.6, L['2F'] + 0.95, L['2F'] + 1.05);
+    // 南翼與北翼內側護欄
+    addBox('metal', sMin + 2.95, sMin + 3.05, 15.6, 38.5, L['2F'] + 0.95, L['2F'] + 1.05);
+    addBox('clearglass', sMin + 2.97, sMin + 3.03, 15.6, 38.5, L['2F'] + 0.08, L['2F'] + 0.95);
+    addBox('metal', sMax - 3.05, sMax - 2.95, 15.6, 38.5, L['2F'] + 0.95, L['2F'] + 1.05);
+    addBox('clearglass', sMax - 3.03, sMax - 2.97, 15.6, 38.5, L['2F'] + 0.08, L['2F'] + 0.95);
+    addBox('metal', sMin, sMin + 3.0, 38.45, 38.55, L['2F'] + 0.95, L['2F'] + 1.05);
+    addBox('metal', sMax - 3.0, sMax, 38.45, 38.55, L['2F'] + 0.95, L['2F'] + 1.05);
 
     for (let k = 0; k < 18; k++) {
       const d0 = 2.5 + (k * 8.0) / 18;
@@ -255,13 +381,13 @@ export function initInteriors({ scene, M, solid, surface, basements, boxed }) {
 
     // === 3F 走廊 + Chapel + Church表演藝術教室（天花板與陽台底面改乾淨淺白色）===
     addHFloor('neutral', sMin, 8.6, 1.2, 12.2, L['3F'], 0.22);
-    addHFloor('neutral', 8.6, 14.8, 10.4, 12.2, L['3F'], 0.22);
-    addHFloor('neutral', -14.8, -0.6, 12.2, 26.2, L['3F'], 0.22);
-    addHFloor('neutral', 0.6, 14.8, 12.2, 26.2, L['3F'], 0.22);
+    addHFloor('neutral', 8.6, sMax - 0.1, 10.4, 12.2, L['3F'], 0.22);
+    addHFloor('neutral', sMin + 0.1, 0, 12.2, 26.2, L['3F'], 0.22);
+    addHFloor('neutral', 0, sMax - 0.1, 12.2, 26.2, L['3F'], 0.22);
     addHFloor('neutral', -0.8, 0.8, 11.8, 12.4, L['3F'], 0.22);
     // 2F/3F 上層地板鋪木紋（厚 0.04m 蓋在 neutral 結構板上方，避免從 1F 往上看成咖啡色）
-    addHFloor('woodtone', -14.8, -0.6, 12.2, 26.2, L['3F'] + 0.02, 0.04);
-    addHFloor('woodtone', 0.6, 14.8, 12.2, 26.2, L['3F'] + 0.02, 0.04);
+    addHFloor('woodtone', sMin + 0.1, 0, 12.2, 26.2, L['3F'] + 0.02, 0.04);
+    addHFloor('woodtone', 0, sMax - 0.1, 12.2, 26.2, L['3F'] + 0.02, 0.04);
     addBox('white', sMin, sMax, 26.15, 26.35, L['3F'], L.roof);
     addBox('white', -0.1, 0.1, 12.2, 26.2, L['3F'], L.roof);
     addBox('white', -14.8, -8.8, 12.1, 12.3, L['3F'], L.roof);
@@ -269,6 +395,14 @@ export function initInteriors({ scene, M, solid, surface, basements, boxed }) {
     addBox('white', 8.8, 14.8, 12.1, 12.3, L['3F'], L.roof);
     addBox('metal', 8.65, 8.75, 1.2, 10.4, L['3F'] + 0.95, L['3F'] + 1.05);
     addBox('metal', sMin, 8.8, 1.15, 1.25, L['3F'] + 0.95, L['3F'] + 1.05);
+    // 2F→3F 樓梯外側與 3F 走廊北端護欄、B1 樓梯側牆（對應上方碰撞）
+    addBox('clearglass', 11.7, 11.78, 2.6, 10.5, L['2F'] + 1.05, L['3F'] + 0.95);
+    addBox('clearglass', 8.82, 8.88, 3.4, 10.4, L['2F'], L['3F'] + 0.95);
+    addBox('clearglass', 11.84, 11.9, 2.6, 9.4, L['1F'], L['2F'] - 0.2);
+    addBox('metal', 11.69, 11.79, 2.6, 10.5, L['3F'] + 0.95, L['3F'] + 1.05);
+    addBox('clearglass', 11.7, sMax - 0.26, 10.34, 10.42, L['3F'], L['3F'] + 0.95);
+    addBox('metal', 11.7, sMax - 0.26, 10.33, 10.43, L['3F'] + 0.95, L['3F'] + 1.05);
+    addBox('neutral', -11.68, -11.52, 3.0, 10.6, L.B1, L['1F'] - 0.14);
     // 簡易講台（Chapel）
     addBox('darkwood', -8.3, -6.7, 23.6, 24.6, L['3F'], L['3F'] + 1.08);
     // Church 排練鏡牆示意（素面亮灰玻璃感）
@@ -320,16 +454,7 @@ export function initInteriors({ scene, M, solid, surface, basements, boxed }) {
     disposables.push(seatGeo);
     localMats.push(seatMat);
     const positions = [];
-    // 1F 大禮堂左右各 10 排 × 8 張
-    for (const side of [-1, 1]) {
-      for (let row = 0; row < 10; row++) {
-        const d = 14.8 + row * 2.05;
-        for (let col = 0; col < 8; col++) {
-          const s = side * (3.1 + col * 0.96);
-          positions.push([s, d, L['1F']]);
-        }
-      }
-    }
+    // 僅在 3F Chapel 保留 48 張椅子（1F 大禮堂平時為平坦球場地坪，無固定座椅阻擋）
     // 3F Chapel 兩側各 4 排 × 6 張
     for (const side of [-1, 1]) {
       for (let row = 0; row < 4; row++) {
