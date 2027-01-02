@@ -81,10 +81,11 @@ export function initInteriors({ scene, M, solid, surface, basements, boxed }) {
     addWalk(-15.4, -13.0, 38.5, 47.2, L['1F']);
     addWalk(13.0, 15.4, 38.5, 47.2, L['1F']);
     // 1F 大禮堂為開放平坦多功能地坪（集會時才擺椅或席地而坐，平時不放固定障礙）
-    // 南側往 B1 樓梯開口護欄（北側與西側）
+    // 南側往 B1 樓梯開口護欄（北側、西側與南側，東側留給 1F 下梯入口）
     addWall(-11.72, -11.48, 2.6, 10.6, L['1F'], L['1F'] + 1.15);
     addWall(-14.6, -11.6, 2.48, 2.72, L['1F'], L['1F'] + 1.15);
-    addWall(-11.72, -11.48, 3.0, 10.6, L.B1, L['1F']); // 往 B1 樓梯側牆，才不會從踏階側面踩空
+    addWall(-14.72, -14.48, 2.6, 10.6, L['1F'], L['1F'] + 1.15);
+    addWall(-11.72, -11.48, 5.2, 10.6, L.B1, L['1F']); // 梯底留寬 4.4m（d: 0.8→5.2）明確通往 B1 走廊與社團中心
 
     // === 樓梯：南側 1F(0.48) → B1(-3.60)，20 階（約 0.20m/階，可平順上下），沿 d: 10.6 → 2.6 ===
     const nB1 = 20;
@@ -334,7 +335,7 @@ export function initInteriors({ scene, M, solid, surface, basements, boxed }) {
     addBox('neutral', -2.3, -2.08, 16.6, 29.0, L.B1, L['1F'] - 0.14);
     addBox('neutral', 2.08, 2.3, 10.25, 14.0, L.B1, L['1F'] - 0.14);
     addBox('neutral', 2.08, 2.3, 16.6, 29.0, L.B1, L['1F'] - 0.14);
-    for (const s of [-8, 0, 8]) for (const d of [16, 24]) addBox('ceillight', s - 0.9, s + 0.9, d - 0.2, d + 0.2, L['1F'] - 0.24, L['1F'] - 0.18);
+    for (const s of [-13.1, -6, 0, 8]) for (const d of [3.2, 16, 24]) addBox('ceillight', s - 0.9, s + 0.9, d - 0.2, d + 0.2, L['1F'] - 0.24, L['1F'] - 0.18);
     // 往 B1 樓梯踏階與扶手（20 階平順踏面＋立柱）
     for (let k = 0; k < 20; k++) {
       const d0 = 10.6 - ((k + 1) * 8.0) / 20;
@@ -402,7 +403,10 @@ export function initInteriors({ scene, M, solid, surface, basements, boxed }) {
     addBox('metal', 11.69, 11.79, 2.6, 10.5, L['3F'] + 0.95, L['3F'] + 1.05);
     addBox('clearglass', 11.7, sMax - 0.26, 10.34, 10.42, L['3F'], L['3F'] + 0.95);
     addBox('metal', 11.7, sMax - 0.26, 10.33, 10.43, L['3F'] + 0.95, L['3F'] + 1.05);
-    addBox('neutral', -11.68, -11.52, 3.0, 10.6, L.B1, L['1F'] - 0.14);
+    addBox('neutral', -11.68, -11.52, 5.2, 10.6, L.B1, L['1F'] - 0.14);
+    // 南側 B1 梯井外側護欄（防止誤走進外側窄平台）
+    addBox('metal', -14.65, -14.55, 2.6, 10.6, L['1F'] + 0.95, L['1F'] + 1.03);
+    for (const d of [2.65, 5.3, 7.9, 10.5]) addBox('metal', -14.64, -14.56, d - 0.04, d + 0.04, L['1F'], L['1F'] + 0.98);
     // 簡易講台（Chapel）
     addBox('darkwood', -8.3, -6.7, 23.6, 24.6, L['3F'], L['3F'] + 1.08);
     // Church 排練鏡牆示意（素面亮灰玻璃感）
@@ -481,6 +485,8 @@ export function initInteriors({ scene, M, solid, surface, basements, boxed }) {
 
     // === 室內簡易房名牌（合併為單張圖集＋單一網格，僅佔 1 次繪製）===
     const signs = [
+      ['B1 地下室 ↓', -13.1, 10.75, L['1F'] + 2.2, F.dx, F.dz],
+      ['← 社團中心1  |  學生會辦公室 →', 0, 10.18, L.B1 + 2.45, -F.dx, -F.dz],
       ['社團中心1', -2.35, 15.3, L.B1 + 2.5, F.sx, F.sz],
       ['學生會辦公室', 2.35, 15.3, L.B1 + 2.5, -F.sx, -F.sz],
       ['大禮堂 1F', 0, 11.4, L['1F'] + 2.8, -F.dx, -F.dz],

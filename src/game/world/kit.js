@@ -136,7 +136,29 @@ const FACADES = {
   // 明道／明仁／明智／輸智走廊牆面加深背光層次，突出白色連續欄板與橫樑
   c(g, w, h) { noise(g, w, h, '#d2cfc5', .055, 900); pane(g, 16, 82, 150, 86, '#233038', '#4f626a', '#c9ccca', 3); g.fillStyle = '#b4b0a4'; g.fillRect(16, 171, 150, 5); pane(g, 16, 48, 150, 26, '#2d3b42', '#596b72', '#c9ccca', 3); g.fillStyle = '#536b6b'; g.fillRect(183, 62, 60, 194); g.fillStyle = '#718d8d'; g.fillRect(187, 88, 52, 168); pane(g, 189, 66, 48, 18, '#2d3b42', '#596b72', '#c9ccca', 1); g.fillStyle = '#33444b'; g.fillRect(200, 100, 26, 46); g.strokeStyle = 'rgba(0,0,0,.28)'; g.lineWidth = 1.5; g.strokeRect(194, 160, 38, 80); g.fillStyle = '#d5d8d6'; g.fillRect(230, 168, 4, 12); g.fillStyle = '#b8b3a6'; g.fillRect(0, 236, 180, 20); shade(g, w, h, .22); return [[16, 82, 150, 86], [16, 48, 150, 26], [200, 100, 26, 46]]; },
   w(g, w, h) { noise(g, w, h, '#d6d6d1', .06, 1200); g.fillStyle = '#c0c0ba'; g.fillRect(0, 196, w, 60); pane(g, 22, 62, 212, 96, '#1f3b45', '#5a8895', '#d8dbd9', 4, 2); g.fillStyle = '#f0f0ec'; g.fillRect(0, 0, w, 34); g.fillStyle = 'rgba(0,0,0,.3)'; g.fillRect(0, 34, w, 8); return [[22, 62, 212, 96]]; },
-  s(g, w, h) { noise(g, w, h, '#f1f1ee', .035, 700); pane(g, 0, 66, 256, 104, '#1b2b3d', '#426180', '#cfd3d6', 4); g.fillStyle = '#fafaf8'; for (let i = 0; i <= 4; i++) g.fillRect(i * 64 - 8, 52, 16, 128); g.fillStyle = 'rgba(0,0,0,.28)'; g.fillRect(0, 52, w, 12); g.fillStyle = 'rgba(0,0,0,.1)'; g.fillRect(0, 180, w, 6); return [[8, 66, 48, 104], [72, 66, 48, 104], [136, 66, 48, 104], [200, 66, 48, 104]]; },
+  // 輸智大樓與第一校門上方：連續平滑的藍灰反光玻璃帶＋細鋁框（不畫粗白柱免與 3D 遮陽板打架破碎）
+  s(g, w, h) {
+    noise(g, w, h, '#e8e8e4', .025, 400);
+    g.fillStyle = '#f2f2ee'; g.fillRect(0, 0, w, 54); g.fillRect(0, 174, w, h - 174);
+    g.fillStyle = 'rgba(0,0,0,.22)'; g.fillRect(0, 54, w, 8);
+    // 連續平滑深藍灰反射玻璃帶
+    const gr = g.createLinearGradient(0, 58, 0, 174);
+    gr.addColorStop(0, '#23384a'); gr.addColorStop(.35, '#355770'); gr.addColorStop(.75, '#2b485e'); gr.addColorStop(1, '#1e3140');
+    g.fillStyle = gr; g.fillRect(0, 58, w, 116);
+    // 柔和斜向天空反光帶
+    g.save(); g.beginPath(); g.rect(0, 58, w, 116); g.clip();
+    g.fillStyle = 'rgba(205,224,240,.11)';
+    g.beginPath(); g.moveTo(28, 58); g.lineTo(96, 58); g.lineTo(52, 174); g.lineTo(-16, 174); g.fill();
+    g.beginPath(); g.moveTo(168, 58); g.lineTo(222, 58); g.lineTo(178, 174); g.lineTo(124, 174); g.fill();
+    g.restore();
+    // 均勻細鋁窗框（無隨機黑洞或高對比亮塊）
+    g.fillStyle = '#8b96a0';
+    for (let i = 0; i <= 4; i++) g.fillRect(i * 64 - 1.5, 58, 3, 116);
+    g.fillRect(0, 94, w, 2.5);
+    g.fillRect(0, 172, w, 3);
+    g.fillStyle = 'rgba(0,0,0,.14)'; g.fillRect(0, 175, w, 4);
+    return [[2, 60, 60, 112], [66, 60, 60, 112], [130, 60, 60, 112], [194, 60, 60, 112]];
+  },
   // 弘道大樓：加深直柱間的窗帶陰影，貼合對照圖 09
   n(g, w, h) { noise(g, w, h, '#dcdbd6', .045, 700); pane(g, 28, 74, 200, 88, '#28333a', '#4f5f68', '#c6cac9', 4); g.fillStyle = '#eeede9'; g.fillRect(0, 0, w, 40); g.fillStyle = 'rgba(0,0,0,.32)'; g.fillRect(0, 40, w, 10); return [[28, 74, 200, 88]]; },
   // 弘道大樓（對照圖 09）：窗帶略窄於下方白色箱形欄板，深暗凹退突出遮陽板與直柱
@@ -339,59 +361,65 @@ const FACADES = {
     return [[20, 40, 216, 190]];
   },
   p(g, w, h) { noise(g, w, h, '#eeeeeb', .035, 900); return []; },
-  a(g, w, h, coloured, door) { // 明倫堂（第 13 批，對照圖 08）：均勻橘紅細磚縫、三扇比例正確的深框彩窗（下窗最高兩欄三列）、深框玻璃門
+  a(g, w, h, coloured, door) { // 明倫堂（依實景照校正）：溫潤深紅磚、窄白框寬拱面、置中較窄的雙欄彩窗、純紅磚主立面（無黑氣窗）
     brick(g, w, h);
     if (coloured) {
-      // 上：拱頂兩欄三列；中：兩欄兩列；下：兩欄三列（最高）
+      // 實景照比例：兩側保留寬厚紅磚牆邊，彩窗寬度約 x=72..184（112px 寬）
       const wins = [
-        { y: 66, hh: 146, rows: 3, arch: true },
-        { y: 236, hh: 108, rows: 2, arch: false },
-        { y: 374, hh: 174, rows: 3, arch: false },
+        { y: 68, hh: 136, rows: 3, arch: true },
+        { y: 234, hh: 106, rows: 2, arch: false },
+        { y: 374, hh: 170, rows: 3, arch: false },
       ];
       const pal = [
-        ['#d92646', '#f2b71c'],
-        ['#23549e', '#d92646'],
-        ['#f2b71c', '#23549e'],
+        ['#9e2d32', '#cf9f26'],
+        ['#264b78', '#222b33'],
+        ['#cf9f26', '#9e2d32'],
       ];
       for (const win of wins) {
         g.save();
         if (win.arch) {
           g.beginPath();
-          g.arc(128, win.y + 72, 72, Math.PI, 0);
-          g.lineTo(200, win.y + win.hh);
-          g.lineTo(56, win.y + win.hh);
+          g.arc(128, win.y + 56, 56, Math.PI, 0);
+          g.lineTo(184, win.y + win.hh);
+          g.lineTo(72, win.y + win.hh);
           g.closePath();
           g.clip();
         }
-        // 深色外框退縮陰影
+        // 深炭灰窗框與微內凹陰影
         g.fillStyle = '#1b2024';
-        g.fillRect(54, win.y - 4, 148, win.hh + 8);
-        const rh = (win.hh - 12) / win.rows;
+        g.fillRect(69, win.y - 3, 118, win.hh + 6);
+        const rh = (win.hh - 10) / win.rows;
         for (let r = 0; r < win.rows; r++) for (let c = 0; c < 2; c++) {
-          const px = 62 + c * 68, py = win.y + 6 + r * rh, pw = 64, ph = rh - 5;
-          g.fillStyle = pal[(r + (win.arch ? 0 : 1)) % 3][(c + r) % 2];
+          const px = 75 + c * 55, py = win.y + 5 + r * rh, pw = 51, ph = rh - 4;
+          const isTiltSash = !win.arch && win.rows === 3 && r === 2 && c === 1;
+          g.fillStyle = isTiltSash ? '#202a33' : pal[(r + (win.arch ? 0 : 1)) % 3][(c + r) % 2];
           g.fillRect(px, py, pw, ph);
-          g.fillStyle = 'rgba(255,255,255,.16)';
-          g.fillRect(px, py, pw, ph * .28);
+          g.fillStyle = 'rgba(255,255,255,.11)';
+          g.fillRect(px, py, pw, ph * .26);
+          if (isTiltSash) {
+            g.strokeStyle = 'rgba(220,232,240,.35)'; g.lineWidth = 2;
+            g.beginPath(); g.moveTo(px + 2, py + ph - 3); g.lineTo(px + pw - 2, py + ph - 10); g.stroke();
+          }
         }
-        g.fillStyle = 'rgba(0,0,0,.38)';
-        g.fillRect(56, win.y, 144, 12);
+        g.fillStyle = 'rgba(0,0,0,.34)';
+        g.fillRect(72, win.y, 112, 10);
         g.restore();
+        if (!win.arch) {
+          g.fillStyle = 'rgba(0,0,0,.22)'; g.fillRect(69, win.y + win.hh + 3, 118, 4);
+        }
       }
     }
-    // 拱頂與兩側白牆內緣柔和陰影（表現白柱凸出、磚面內退）
-    const sh = g.createLinearGradient(0, 0, 0, 48); sh.addColorStop(0, 'rgba(20,16,12,.38)'); sh.addColorStop(1, 'rgba(20,16,12,0)');
-    g.fillStyle = sh; g.fillRect(20, 0, 216, 48);
-    g.fillStyle = '#f2f0ea'; g.beginPath(); g.rect(0, 0, w, h); g.moveTo(236, h); g.lineTo(236, 128); g.arc(128, 128, 108, 0, Math.PI, true); g.lineTo(20, h); g.closePath(); g.fill('evenodd');
-    // 拱圈內緣立體暗邊
-    g.strokeStyle = 'rgba(30,24,18,.34)'; g.lineWidth = 7;
-    g.beginPath(); g.moveTo(234, h); g.lineTo(234, 128); g.arc(128, 128, 106, 0, Math.PI, true); g.lineTo(22, h); g.stroke();
+    // 拱頂與兩側白邊收窄（10px，半徑 118），保留飽滿紅磚拱面
+    const sh = g.createLinearGradient(0, 0, 0, 44); sh.addColorStop(0, 'rgba(20,14,10,.34)'); sh.addColorStop(1, 'rgba(20,14,10,0)');
+    g.fillStyle = sh; g.fillRect(10, 0, 236, 44);
+    g.fillStyle = '#eceae3'; g.beginPath(); g.rect(0, 0, w, h); g.moveTo(246, h); g.lineTo(246, 128); g.arc(128, 128, 118, 0, Math.PI, true); g.lineTo(10, h); g.closePath(); g.fill('evenodd');
+    // 拱圈內緣柔和暗邊
+    g.strokeStyle = 'rgba(26,18,14,.28)'; g.lineWidth = 5;
+    g.beginPath(); g.moveTo(244, h); g.lineTo(244, 128); g.arc(128, 128, 116, 0, Math.PI, true); g.lineTo(12, h); g.stroke();
     if (door) {
-      // 深色框反光玻璃門（取代原本整塊死黑簾子感）
       g.fillStyle = '#25292d'; g.fillRect(20, 386, 216, 190);
       g.fillStyle = '#181c20'; g.fillRect(24, 392, 208, 184);
       pane(g, 32, 404, 192, 168, '#2d3f4d', '#628091', '#384046', 4, 1);
-      // 玻璃門內微透暖色大廳門光
       const lobby = g.createLinearGradient(0, 430, 0, 560);
       lobby.addColorStop(0, 'rgba(255,232,196,.04)');
       lobby.addColorStop(1, 'rgba(255,232,196,.18)');
@@ -399,7 +427,7 @@ const FACADES = {
       g.fillStyle = '#d4d8dc';
       for (const x of [76, 126, 176]) g.fillRect(x, 488, 3, 22);
     }
-    return coloured ? [[56, 66, 144, 146], [56, 236, 144, 108], [56, 374, 144, 174]] : door ? [[32, 404, 192, 168]] : [];
+    return coloured ? [[72, 68, 112, 136], [72, 234, 112, 106], [72, 374, 112, 170]] : door ? [[32, 404, 192, 168]] : [];
   },
   m(g, w, h) { noise(g, w, h, '#a7a8a6', .05, 1200); const P = ['#3f86a3', '#8c5b43', '#54804a', '#b98a35']; g.fillStyle = '#ebeae5'; g.fillRect(0, 0, w, 28); for (let i = 0; i < 2; i++) { g.fillStyle = P[(R() * 4) | 0]; g.fillRect(10 + i * 124, 40, 112, 116); g.fillStyle = 'rgba(255,255,255,.35)'; for (let k = 0; k < 5; k++) g.fillRect(16 + i * 124 + R() * 80, 56 + R() * 70, 20, 26); } g.fillStyle = '#7e9fb2'; g.fillRect(0, 168, w, 92); for (let x = 0; x < w; x += 8) { g.fillStyle = 'rgba(0,0,0,.22)'; g.fillRect(x, 168, 2, 92); g.fillStyle = 'rgba(255,255,255,.18)'; g.fillRect(x + 2, 168, 2, 92); } g.fillStyle = 'rgba(18,22,26,.42)'; g.fillRect(6, 274, 244, 8); pane(g, 8, 280, 240, 74, '#243c36', '#567a6c', '#b4b6b0', 4); g.fillStyle = '#e4e2dc'; g.fillRect(0, 378, w, 26); g.fillStyle = 'rgba(0,0,0,.46)'; g.fillRect(0, 404, w, 40); pane(g, 20, 444, 216, 120, '#1f2625', '#46504d', '#8b8d88', 4); return [[8, 280, 240, 74], [20, 444, 216, 120]]; },
 };
@@ -462,24 +490,57 @@ function relief(c, w, h, lit, key) {
 function shade(g, w, h, a) { const s = g.createLinearGradient(0, 0, 0, h * .8); s.addColorStop(0, `rgba(20,25,32,${a})`); s.addColorStop(1, 'rgba(20,25,32,0)'); g.fillStyle = s; g.fillRect(0, 0, w, h); }
 function stain(g, w, h) { for (let i = 0; i < 26; i++) { g.fillStyle = `rgba(50,45,40,${R() * .09})`; g.fillRect(R() * w, 0, 2 + R() * 8, h * R()); } }
 function brick(g, w, h) {
-  // 細而整齊的橫向淺灰磚縫＋均勻溫潤的橘紅磚色（減少遠看斑點感）
-  g.fillStyle = '#dfd8cf'; g.fillRect(0, 0, w, h);
+  // 依實景照調整為溫潤低飽和赤陶紅磚＋柔和淺灰磚縫（降低橙紅玩具感）
+  g.fillStyle = '#c8beb5'; g.fillRect(0, 0, w, h);
   for (let y = 0, r = 0; y < h; y += 6, r++) {
     for (let x = (r % 2) * -8; x < w; x += 16) {
-      g.fillStyle = `hsl(${13 + (R() - .5) * 2.2} ${62 + (R() - .5) * 4}% ${48 + (R() - .5) * 3.5}%)`;
+      g.fillStyle = `hsl(${8 + (R() - .5) * 2.4} ${44 + (R() - .5) * 4}% ${39 + (R() - .5) * 3.8}%)`;
       g.fillRect(x + .5, y + .6, 14.8, 4.9);
     }
   }
 }
 
-const LOW = typeof matchMedia === 'function' && matchMedia('(pointer:coarse)').matches, HD = LOW ? 1 : 2;
+const _qTier = typeof location === 'object' ? new URLSearchParams(location.search).get('quality') : null;
+const LOW = _qTier === 'mobile' ? true : _qTier === 'pc' ? false : typeof matchMedia === 'function' && matchMedia('(pointer:coarse)').matches, HD = LOW ? 1 : 2;
+const PBR_BASE = `${import.meta.env.BASE_URL ?? '/'}textures/pbr/`;
+const _pbrLoader = !LOW ? new THREE.TextureLoader() : null;
+const _pbrCache = new Map();
+
+/** 僅電腦版（!LOW）載入免費 CC0 ambientCG 1K PBR 貼圖；手機版完全不下載、不佔記憶體。 */
+function loadPbrMap(file, isColor, repX = 1, repY = 1) {
+  if (!_pbrLoader) return null;
+  const key = `${file}:${repX}:${repY}`;
+  if (_pbrCache.has(key)) return _pbrCache.get(key);
+  const t = _pbrLoader.load(PBR_BASE + file);
+  t.wrapS = t.wrapT = THREE.RepeatWrapping;
+  t.repeat.set(repX, repY);
+  t.anisotropy = 8;
+  t.colorSpace = isColor ? THREE.SRGBColorSpace : THREE.NoColorSpace;
+  _pbrCache.set(key, t);
+  return t;
+}
+
+function applyPbr(mat, name, { repX = 1, repY = 1, useColor = true, normal = 0.85, roughness = 1.0, tint = null } = {}) {
+  if (LOW || !mat) return mat;
+  if (useColor) {
+    mat.map = loadPbrMap(`${name}_color.jpg`, true, repX, repY);
+    if (tint !== null) mat.color.setHex(tint);
+  }
+  mat.normalMap = loadPbrMap(`${name}_normalgl.jpg`, false, repX, repY);
+  mat.normalScale = new THREE.Vector2(normal, normal);
+  mat.roughnessMap = loadPbrMap(`${name}_roughness.jpg`, false, repX, repY);
+  mat.roughness = roughness;
+  mat.needsUpdate = true;
+  return mat;
+}
 // 以世界座標產生程序化噪點：打散重複貼圖、加入白牆大範圍深淺不均、窗台/女兒牆下微雨痕與牆腳 0.55 m 髒污
 // 僅套用在牆面與地面材質，絕不覆蓋 environment.ts 的樹葉擺動與 SSS onBeforeCompile
 function applyWorldNoise(mat, { tag, mode = 'wall', macro = 0.09, streak = 0.1, grime = 0.22 }) {
   if (!mat || mat.alphaTest > 0 || mat.transparent || mat.userData?.worldNoise) return mat;
   mat.userData.worldNoise = tag;
   const prevCompile = mat.onBeforeCompile;
-  mat.customProgramCacheKey = () => `md-wn-${tag}`;
+  const prevKey = mat.customProgramCacheKey ? mat.customProgramCacheKey() : '';
+  mat.customProgramCacheKey = () => `${prevKey}|md-wn-${tag}`;
   mat.onBeforeCompile = (shader, renderer) => {
     if (prevCompile) prevCompile(shader, renderer);
     shader.uniforms.uWnMacro = { value: macro };
@@ -550,9 +611,13 @@ export function makeMaterials() {
     const glassy = 'gkeDGjW'.includes(key[0]), N = LOW ? Math.min(2, VARY[key] ?? 1) : VARY[key] ?? 1, rep = t => { t.repeat.set(1 / N, 1); return t; };
     const draw = k0 => { const lit = [], c = cv(w * HD * N, h * HD, g => { g.scale(HD, HD); for (let k = 0; k < N; k++) { CURT = [.16, .5, .3, .72][(k + k0) % 4]; g.save(); g.translate(k * w, 0); g.beginPath(); g.rect(0, 0, w, h); g.clip(); for (const q of FACADES[key[0]](g, w, h, ...arg)) lit.push([q[0] + k * w, ...q.slice(1)]); weather(g, w, h, key[0]); g.restore(); } }); CURT = .3; return [c, lit]; };
     const sheet = (bg, fg, lit, blur, srgb = true) => { const t = tex(cv(w * N, h, g => { g.fillStyle = bg; g.fillRect(0, 0, w * N, h); if (blur) g.filter = 'blur(3px)'; g.fillStyle = fg; for (const r of lit) g.fillRect(...r); g.filter = 'none'; })); if (!srgb) t.colorSpace = THREE.NoColorSpace; return rep(t); };
-    const [a, lit] = draw(0), gloss = lit.length ? { roughness: 1, roughnessMap: sheet('#e0e0e0', glassy ? '#141414' : '#1e1e1e', lit, false, false), ...(glassy ? { metalness: .24, envMapIntensity: 1.6 } : { envMapIntensity: 1.15 }) } : { roughness: .88 };
-    // 切線空間法線貼圖：磚縫、窗框與百葉斜光更銳利；手機 LOW 檔自動關閉省記憶體與運算
-    if (!LOW) {
+    const [a, lit] = draw(0), gloss = key[0] === 's'
+      ? { roughness: .42, metalness: .08, envMapIntensity: .35 }
+      : lit.length
+        ? { roughness: 1, roughnessMap: sheet('#e0e0e0', glassy ? '#141414' : '#1e1e1e', lit, false, false), ...(glassy ? { metalness: .24, envMapIntensity: 1.6 } : { envMapIntensity: 1.15 }) }
+        : { roughness: .88 };
+    // 切線空間法線貼圖：磚縫、窗框與百葉斜光更銳利；輸智玻璃窗帶暫關閉法線與低粗糙度以隔離反光破面
+    if (!LOW && key[0] !== 's') {
       const ns = glassy ? 0.8 : 1.5;
       Object.assign(gloss, {
         normalMap: rep(relief(a, w * N, h, lit, key[0])),
@@ -684,6 +749,26 @@ export function makeMaterials() {
   for (const k of wallLight) if (M[k]) applyWorldNoise(M[k], { tag: 'wl', mode: 'wall', macro: 0.07, streak: 0.045, grime: 0.28 });
   for (const k of wallHeavy) if (M[k]) applyWorldNoise(M[k], { tag: 'wh', mode: 'wall', macro: 0.1, streak: 0.1, grime: 0.36 });
   for (const k of wallBrick) if (M[k]) applyWorldNoise(M[k], { tag: 'wb', mode: 'wall', macro: 0.09, streak: 0.06, grime: 0.26 });
+  // 電腦版（!LOW）掛載真實 CC0 ambientCG 1K 攝影 PBR 貼圖（擴及室內牆、地坪、石材與屋頂；手機版完全跳過、維持原預算）
+  if (!LOW) {
+    applyPbr(M.white, 'tile', { repX: 1.15, repY: 1.15, useColor: true, normal: 0.72, roughness: 0.94, tint: 0xf6f5f0 });
+    applyPbr(M.concrete, 'concrete', { repX: 0.75, repY: 0.75, useColor: true, normal: 0.95, roughness: 0.98, tint: 0xd9d6ce });
+    applyPbr(M.neutral, 'concrete', { repX: 0.75, repY: 0.75, useColor: true, normal: 0.75, roughness: 0.95, tint: 0xe6e4de });
+    applyPbr(M.aged, 'concrete', { repX: 0.65, repY: 0.65, useColor: true, normal: 0.85, roughness: 0.98, tint: 0xeae8e0 });
+    applyPbr(M.brick, 'brick', { repX: 0.9, repY: 0.9, useColor: true, normal: 1.55, roughness: 0.98, tint: 0xe8cfc0 });
+    // 擴充主要結構／石材／磚牆與室內壁面的攝影法線凹凸與粗糙度（保留原識別色調）
+    for (const k of ['creamtile', 'floor']) applyPbr(M[k], 'tile', { repX: 0.95, repY: 0.95, useColor: false, normal: 0.82, roughness: 0.92 });
+    for (const k of ['granite', 'gray', 'mjgray', 'roof', 'slabUnder', 'stagefloor', 'darkstone', 'mjstone']) {
+      if (M[k]) applyPbr(M[k], 'concrete', { repX: 0.85, repY: 0.85, useColor: false, normal: 0.92, roughness: 0.96 });
+    }
+    for (const k of ['whitebrick', 'mrbbrick']) {
+      if (M[k]) applyPbr(M[k], 'brick', { repX: 1.2, repY: 1.2, useColor: false, normal: 1.15, roughness: 0.96 });
+    }
+    // 明倫堂拱面保留原有彩窗與門片顏色，額外疊加真實紅磚攝影法線凹凸與粗糙度
+    for (const k of ['a', 'a*', 'ac', 'ac*', 'ad', 'ad*']) {
+      if (M[k]) applyPbr(M[k], 'brick', { repX: 2.2, repY: 3.6, useColor: false, normal: 1.45, roughness: 0.95 });
+    }
+  }
   return { M, night };
 }
 
@@ -717,6 +802,21 @@ export function groundMaterials() {
   }
   for (const k of ['track', 'courtgray', 'courtgreen']) {
     if (out[k]) applyWorldNoise(out[k], { tag: 'gt', mode: 'ground', macro: 0.045, streak: 0, grime: 0 });
+  }
+  // 電腦版（!LOW）地面疊加真實 CC0 ambientCG 1K PBR 法線凹凸與粗糙度（壓低 envMapIntensity 消除第一校門廣場藍色塑膠反光）
+  if (!LOW) {
+    applyPbr(out.asphalt, 'asphalt', { repX: 0.72, repY: 0.72, useColor: false, normal: 1.05, roughness: 1.0 });
+    applyPbr(out.street, 'asphalt', { repX: 0.62, repY: 0.62, useColor: false, normal: 1.0, roughness: 1.0 });
+    applyPbr(out.parking, 'asphalt', { repX: 0.68, repY: 0.68, useColor: false, normal: 0.95, roughness: 1.0 });
+    applyPbr(out.lane, 'asphalt', { repX: 0.75, repY: 0.75, useColor: false, normal: 0.95, roughness: 1.0 });
+    applyPbr(out.grass, 'grass', { repX: 0.65, repY: 0.65, useColor: false, normal: 1.25, roughness: 1.0 });
+    applyPbr(out.pitch, 'grass', { repX: 0.55, repY: 0.55, useColor: false, normal: 1.1, roughness: 1.0 });
+    applyPbr(out.concrete, 'concrete', { repX: 0.58, repY: 0.58, useColor: true, normal: 0.95, roughness: 1.0, tint: 0xd9d6ce });
+    applyPbr(out.paver, 'tile', { repX: 0.72, repY: 0.72, useColor: false, normal: 0.85, roughness: 1.0 });
+    applyPbr(out.brick, 'brick', { repX: 0.78, repY: 0.78, useColor: true, normal: 1.35, roughness: 1.0, tint: 0xdabcae });
+    for (const k of ['cityblock', 'paver', 'concrete', 'parking', 'lane', 'asphalt', 'street', 'trail', 'brick', 'grass', 'pitch']) {
+      if (out[k]) out[k].envMapIntensity = 0.16;
+    }
   }
   return out;
 }

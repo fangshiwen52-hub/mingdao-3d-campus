@@ -34,12 +34,12 @@ const LOOK: Record<Weather, {
   hemi: number; hemiSky: string; hemiGround: string; env: number; near: number; far: number; wet: number; lit: number; exposure: number; dust: number; sss: number;
   grade: ColorGradeConfig;
 }> = {
-  // 晴天曝光維持 0.9（避免白牆過曝）；對比與冷暖分離由後製 ColorGrade 處理，維持純白牆、招牌紅、跑道藍不偏色
+  // 晴天維持適中對比與暖冷平衡，避免白牆遮陽板與深色窗帶過曝／死黑撕裂
   sunny: {
-    dir: HIGH_SUN, top: '#2474cf', hor: '#c3dff2', cloud: [1.8, 1.8, 1.8], cover: 0, glow: 1, sun: 3.5, sunColor: '#fff0d6',
-    hemi: 1.5, hemiSky: '#eef2f8', hemiGround: '#bdb09a', env: 0.56, near: 260, far: 980, wet: 0, lit: 0,
-    exposure: 0.9, dust: 0.52, sss: 0.44,
-    grade: { contrast: 1.07, saturation: 1.02, shadowTint: [0.99, 0.992, 1.012], highlightTint: [1.015, 1.008, 0.99] },
+    dir: HIGH_SUN, top: '#1e6fd9', hor: '#bddcf2', cloud: [1.85, 1.85, 1.85], cover: 0, glow: 1, sun: 3.75, sunColor: '#ffefd6',
+    hemi: 1.24, hemiSky: '#d8e5f4', hemiGround: '#998f80', env: 0.62, near: 260, far: 980, wet: 0, lit: 0,
+    exposure: 0.94, dust: 0.5, sss: 0.48,
+    grade: { contrast: 1.06, saturation: 1.04, shadowTint: [0.97, 0.98, 1.02], highlightTint: [1.02, 1.01, 0.98] },
   },
   cloudy: {
     dir: HIGH_SUN, top: '#8d9cab', hor: '#cfd7dd', cloud: [1.02, 1.02, 1.02], cover: 0.62, glow: 0.05, sun: 1.05, sunColor: '#f1f4f8',
@@ -244,19 +244,20 @@ export function buildEnvironment(scene: THREE.Scene, renderer: THREE.WebGLRender
   const hemi = new THREE.HemisphereLight();
   scene.add(hemi);
 
-  // 手機與平板：解析度與陰影貼圖小一點，畫面才順
-  const touch = window.matchMedia('(pointer: coarse)').matches;
+  // 手機與平板維持 1024；電腦版直上 4096 銳利建築陰影（支援 ?quality=mobile / ?quality=pc 切換）
+  const qTier = new URLSearchParams(window.location.search).get('quality');
+  const touch = qTier === 'mobile' ? true : qTier === 'pc' ? false : window.matchMedia('(pointer: coarse)').matches;
   if (touch) renderer.setPixelRatio(Math.min(window.devicePixelRatio, 1.5));
 
   const reach = 85;
   const sun = new THREE.DirectionalLight();
   sun.castShadow = true;
-  sun.shadow.mapSize.setScalar(touch ? 1024 : 2048);
+  sun.shadow.mapSize.setScalar(touch ? 1024 : 4096);
   // 陰影維持每三格重畫一次，微調柔和半徑與 bias 讓影子邊緣自然不鋸齒、不脫離牆腳
   renderer.shadowMap.autoUpdate = false;
-  sun.shadow.bias = -0.00035;
-  sun.shadow.normalBias = 0.045;
-  sun.shadow.radius = 2.6;
+  sun.shadow.bias = touch ? -0.00035 : -0.00028;
+  sun.shadow.normalBias = touch ? 0.045 : 0.032;
+  sun.shadow.radius = touch ? 2.6 : 1.9;
   Object.assign(sun.shadow.camera, { left: -reach, right: reach, top: reach, bottom: -reach, near: 20, far: 520 });
   sun.shadow.camera.updateProjectionMatrix();
   scene.add(sun, sun.target);
