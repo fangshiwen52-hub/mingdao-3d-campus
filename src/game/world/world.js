@@ -583,8 +583,8 @@ export function buildWorld(D, scene, roomKind = () => 0) { // roomKind(x, z, y)�
       }
       for (const k of [2, 3, 4, 5]) { const s = q(k / 7); block('white', s[0] + N[0] * 3.85, s[1] + N[1] * 3.85, .36, .36, 0, 4.5, ...u); }
       for (let k = 0; k < 3; k++) { const w = L * .62 + (2 - k) * 1.2, d = 5 + (2 - k) * .5; f(d / 2, w, d, 0, .16 * (k + 1), 'granite', k === 2 ? 'brick' : 'granite'); surface(rect(c[0] + N[0] * d / 2, c[1] + N[1] * d / 2, w, d, ...u), .16 * (k + 1)); }
-      // 「明倫堂」三金字放大至約 1.5 倍（2.02m），完整置於薄白雨棚上方中間拱面，絕不被遮住
-      sign({ text: '明倫堂', x: c[0] + N[0] * .2, z: c[1] + N[1] * .2, y: 8.85, nx: N[0], nz: N[1], h: 2.02, color: '#ffd03a', vertical: true });
+      // 「明倫堂」三金字完整置於紅磚牆面上方（避開下方黑色玻璃氣窗）
+      sign({ text: '明倫堂', x: c[0] + N[0] * .2, z: c[1] + N[1] * .2, y: 9.85, nx: N[0], nz: N[1], h: 1.62, color: '#ffd03a', vertical: true });
     }
   }
   const partAll = D.buildings.flatMap(b => b.model.parts.map(p => p.footprint));
