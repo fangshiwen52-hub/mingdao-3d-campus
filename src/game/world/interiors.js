@@ -176,14 +176,14 @@ export function initInteriors({ scene, M, solid, surface, basements, boxed }) {
     };
     const addHFloor = (mat, s0, s1, d0, d1, y, thick = 0.14) => addBox(mat, s0, s1, d0, d1, y - thick, y);
 
-    // === 內部牆殼（從室內往外看皆不透明）===
-    addBox('neutral', sMin - 0.1, sMin + 0.15, dMin, dMax, L.B1, L.roof);
-    addBox('neutral', sMax - 0.15, sMax + 0.1, dMin, dMax, L.B1, L.roof);
-    addBox('neutral', sMin, sMax, dMax - 0.15, dMax + 0.1, L['1F'], L.roof);
-    addBox('neutral', sMin, -2.3, dMin - 0.08, dMin + 0.12, L['1F'], L.roof);
-    addBox('neutral', 2.3, sMax, dMin - 0.08, dMin + 0.12, L['1F'], L.roof);
-    addBox('neutral', -2.3, 2.3, dMin - 0.08, dMin + 0.12, 3.55, L.roof);
-    addHFloor('white', sMin, sMax, dMin, dMax, L.roof, 0.25); // 室內頂板
+    // === 內部牆殼（全部內縮於紅磚外牆 8cm 以上，避免蓋住正面紅磚拱面與彩玻窗）===
+    addBox('neutral', sMin + 0.08, sMin + 0.26, dMin + 0.08, dMax - 0.08, L.B1, L.roof - 0.05);
+    addBox('neutral', sMax - 0.26, sMax - 0.08, dMin + 0.08, dMax - 0.08, L.B1, L.roof - 0.05);
+    addBox('neutral', sMin + 0.08, sMax - 0.08, dMax - 0.26, dMax - 0.08, L['1F'], L.roof - 0.05);
+    addBox('neutral', sMin + 0.08, -2.3, dMin + 0.08, dMin + 0.26, L['1F'], L.roof - 0.05);
+    addBox('neutral', 2.3, sMax - 0.08, dMin + 0.08, dMin + 0.26, L['1F'], L.roof - 0.05);
+    addBox('neutral', -2.3, 2.3, dMin + 0.08, dMin + 0.26, 3.55, L.roof - 0.05);
+    addHFloor('white', sMin + 0.08, sMax - 0.08, dMin + 0.08, dMax - 0.08, L.roof - 0.05, 0.22); // 室內頂板
 
     // === 門口玻璃鋁框 ===
     addBox('metal', -2.34, -2.22, -0.05, 0.35, L['1F'], 3.55);
