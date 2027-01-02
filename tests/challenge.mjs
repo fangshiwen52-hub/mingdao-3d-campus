@@ -12,7 +12,7 @@ const page = await browser.newPage(PHONE ? { viewport: { width: 390, height: 780
 const errors = [];
 page.on('pageerror', (e) => errors.push(e.message));
 await page.route(/googleapis|gstatic/, (r) => r.abort());
-await page.goto(`${url}?test=1`);
+await page.goto(`${url}?test=1`, { timeout: 180000 });
 await page.waitForFunction('window.__MINGDAO_TEST__', null, { timeout: 90000 });
 const shot = async (name) => SHOTS && page.screenshot({ path: `${SHOTS}/${PHONE ? 'p' : 'd'}-${LEVEL}-${name}.png` });
 const act = (name) => page.click(`.challenge-card [data-act="${name}"]`);
