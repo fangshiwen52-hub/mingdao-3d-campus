@@ -1,3 +1,5 @@
+import { getInteriorRoomSpot } from '../game/world/interiors.js';
+
 /**
  * 各棟各樓的教室與處室，抄自「明道高級中學 115 學年度教室與空間位置圖」
  * （教務處設備組，115/07/08 修改，115/07/27 起用；圖上註明如有異動以網路公告為主）。
@@ -230,6 +232,10 @@ export function getRoom(id: string): RoomDef | undefined {
  */
 export function getRoomSpot(id: string): { x: number; y: number; z: number } | null {
   const r = roomById.get(id);
+  if (r) {
+    const interior = getInteriorRoomSpot(r.buildingId, r.floor, r.name);
+    if (interior) return interior;
+  }
   if (r?.floor === 'B1') return basementSpot(r);
   const out = r?.buildingId === 'mingzhi-building' && r.floor === '1F' ? OUTSIDE_SPOTS[r.name] : undefined;
   if (out) return { x: out[0], y: 0, z: out[1] };

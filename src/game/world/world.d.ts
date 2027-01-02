@@ -29,6 +29,17 @@ export interface CampusWorld {
   lamps: number[][];
   /** 就地把 p 推出牆外，回傳是否碰到東西 */
   collide(p: { x: number; z: number }, feet: number): boolean;
+  /** 分區載入室內空間（靠近 25 m 建立，離開 40 m 移除釋放） */
+  updateInteriors?(pos: { x: number; z: number }): void;
+  getInteriorStats?(): {
+    loadedZones: string[];
+    activeGeos: number;
+    activeMats: number;
+    activeTexs: number;
+    createdGeos: number;
+    createdMats: number;
+    createdTexs: number;
+  };
 }
 
 export function buildWorld(layout: unknown, scene: THREE.Scene, roomKind?: (x: number, z: number, y: number) => number): CampusWorld;
