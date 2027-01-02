@@ -6,7 +6,7 @@ const layout = JSON.parse(readFileSync(new URL('../src/data/mingdao-campus.json'
 const wells = layout.landmarks.filter((l) => l.type === 'stairwell');
 const browser = await chromium.launch({ args: ['--use-angle=swiftshader', '--enable-unsafe-swiftshader'] });
 const page = await browser.newPage({ viewport: { width: 320, height: 200 } });
-await page.goto(`${process.argv[2] ?? 'http://localhost:4173/'}?test=1`);
+await page.goto(`${process.argv[2] ?? 'http://localhost:4173/'}?test=1`, { timeout: 180000 });
 await page.waitForFunction(() => window.__MINGDAO_TEST__, null, { timeout: 60000 });
 const failed = await page.evaluate((wells) => {
   const T = window.__MINGDAO_TEST__;

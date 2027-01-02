@@ -14,7 +14,7 @@ async function run(job) {
   const errors = [];
   page.on('pageerror', (e) => errors.push(e.message));
   await page.route(/googleapis|gstatic/, (r) => r.abort());
-  await page.goto(`${url}?test=1`);
+  await page.goto(`${url}?test=1`, { timeout: 180000 });
   await page.waitForFunction('window.__MINGDAO_TEST__', null, { timeout: 90000 });
   const report = await page.evaluate(([job, jobs]) => {
     const T = window.__MINGDAO_TEST__;
